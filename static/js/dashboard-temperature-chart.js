@@ -628,6 +628,7 @@ function renderFilters() {
 
         // Flow/Energy
         'volumetric_flow': '💧 Volumenstrom',
+        'pressure_supply': '⏲️ Anlagendruck',
         'thermal_power': '🔥 Thermische Leistung',
         'cop': '📊 moment. Arbeitszahl (AZ)',
 
@@ -653,7 +654,7 @@ function renderFilters() {
                       'compressor_oil_temp', 'compressor_motor_temp', 'compressor_inlet_temp', 'compressor_outlet_temp',
                       'compressor_hours', 'compressor_starts', 'compressor_power'],
         'Info': [...circulationPumpFields, 'dhw_pump_active', 'internal_pump_active', 'four_way_valve_target', 'four_way_valve_current'],
-        'Energie': ['volumetric_flow', 'thermal_power', 'cop'],
+        'Energie': ['volumetric_flow', 'pressure_supply', 'thermal_power', 'cop'],
         'Betrieb': ['burner_modulation', 'secondary_heat_generator_status']
     };
 
@@ -790,6 +791,7 @@ function renderTemperatureChart(data) {
         'compressor_starts': { type: 'line', yAxisIndex: 2, color: '#7cb342', smooth: true },
         'compressor_power': { type: 'line', yAxisIndex: 2, color: '#e91e63', smooth: true },
         'volumetric_flow': { type: 'line', yAxisIndex: 2, color: '#2196f3', smooth: true },
+        'pressure_supply': { type: 'line', yAxisIndex: 3, color: '#00e5ff', smooth: true },
         'thermal_power': { type: 'line', yAxisIndex: 2, color: '#ff5722', smooth: true },
         'cop': { type: 'line', yAxisIndex: 2, color: '#4caf50', smooth: true },
         'burner_modulation': { type: 'line', yAxisIndex: 2, color: '#ff6f00', smooth: true }
@@ -858,6 +860,7 @@ function renderTemperatureChart(data) {
         'internal_pump_active': 'Int. Pumpe',
 		// Power/COP/Flow
         'volumetric_flow': 'Volumenstrom',
+        'pressure_supply': 'Anlagendruck (bar)',
         'thermal_power': 'Therm. Leistung',
         'cop': 'AZ',
         'burner_modulation': 'Brenner Mod.'
@@ -904,6 +907,8 @@ function renderTemperatureChart(data) {
     // Determine axis formatter based on time range
     const hours = parseTimeRange(currentTimeRange);
     const xAxisFormatter = hours <= 24 ? '{HH}:{mm}' : '{MM}-{dd} {HH}:{mm}';
+    const showPressureAxis = selectedFields.has('pressure_supply');
+    const hasAxis2Fields = [...selectedFields].some(f => fieldConfig[f]?.yAxisIndex === 2);
 
     // Chart options
     const option = {
@@ -946,7 +951,7 @@ function renderTemperatureChart(data) {
             right: '4%',
             bottom: '80px',
             top: '100px',
-            containLabel: true
+            containLabel: false
         },
         xAxis: {
             type: 'time',
@@ -993,8 +998,13 @@ function renderTemperatureChart(data) {
             },
             {
                 type: 'value',
+                show: hasAxis2Fields,
                 name: 'Leistung;\nFlow',
-				nameTextStyle: {color: "#ffffff"},
+                nameTextStyle: {
+                    color: "#ffffff",
+                    align: 'left',        // Alignment for Y-axis header
+                    padding: [0, 0, 5, 0] // space between header and values
+                },                
 				axisLabel: {color: "#ffffff"},
                 position: 'right',
                 // Dynamic Y-axis scaling based on value range
@@ -1011,8 +1021,26 @@ function renderTemperatureChart(data) {
 					if (value.max > 1000.0) return value.max;
 					return Math.ceil(1.005 * value.max);
 				},
-                offset: 60
-            }
+                offset: 55
+            },
+            {
+                type: 'value',
+                show: showPressureAxis,
+                name: 'Druck\n(bar)',
+                position: 'right',
+                nameTextStyle: {
+                    color: '#00e5ff',
+                    align: 'left',        // Alignment for Y-axis header
+                    padding: [0, 0, 5, 0] // space between header and values
+                },
+                min: 0.8, //min value for pressure   
+                max: 1.8, //max value for pressure  
+                axisLabel: {color: '#00e5ff'},
+                splitLine: {
+                    show: false // Keine zusätzlichen Gitterlinien, damit das Bild ruhig bleibt
+                },
+                offset: hasAxis2Fields ? 110 : 55
+            }            
         ],
         dataZoom: [
             {
