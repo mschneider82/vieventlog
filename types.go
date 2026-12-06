@@ -394,11 +394,12 @@ type TemperatureSnapshot struct {
 	HeatingCircuit3DeltaT *float64 `json:"heating_circuit_3_delta_t,omitempty"` // Circuit 3 supply minus shared return
 
 	// Operating state
-	FourWayValve                 *string  `json:"four_way_valve,omitempty"`
-	FourWayValveCurrent          *float64 `json:"four_way_valve_current,omitempty"` // 4/3 valve current position
-	FourWayValveTarget           *float64 `json:"four_way_valve_target,omitempty"`  // 4/3 valve target position
-	BurnerModulation             *float64 `json:"burner_modulation,omitempty"`
-	SecondaryHeatGeneratorStatus *string  `json:"secondary_heat_generator_status,omitempty"`
+	FourWayValve                             *string  `json:"four_way_valve,omitempty"`
+	FourWayValveCurrent                      *float64 `json:"four_way_valve_current,omitempty"` // 4/3 valve current position
+	FourWayValveTarget                       *float64 `json:"four_way_valve_target,omitempty"`  // 4/3 valve target position
+	BurnerModulation                         *float64 `json:"burner_modulation,omitempty"`
+	SecondaryHeatGeneratorStatus             *string  `json:"secondary_heat_generator_status,omitempty"`
+	SecondaryHeatGeneratorTemperatureCurrent *float64 `json:"secondary_heat_generator_temperature_current,omitempty"`
 }
 
 // TemperatureLogSettings holds configuration for temperature logging

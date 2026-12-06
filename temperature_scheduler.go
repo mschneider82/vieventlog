@@ -80,7 +80,7 @@ func StartTemperatureScheduler() error {
 	remainder := minute % settings.SampleInterval
 	if remainder != 0 {
 		// Jump to next aligned minute
-		nextMinute = nextMinute.Add(time.Duration(settings.SampleInterval - remainder) * time.Minute)
+		nextMinute = nextMinute.Add(time.Duration(settings.SampleInterval-remainder) * time.Minute)
 	}
 
 	initialDelay := nextMinute.Sub(now)
@@ -445,8 +445,7 @@ func extractFeatureIntoSnapshot(feature Feature, snapshot *TemperatureSnapshot, 
 	case "heating.sensors.temperature.return":
 		snapshot.ReturnTemp = getFloatValue(feature.Properties)
 
-	
-// remove, this is not an API Data Point (20.01.2026)
+		// remove, this is not an API Data Point (20.01.2026)
 	// Keep for backward compatibility (legacy devices may still use this)
 	//	case "heating.sensors.temperature.supply":
 	//	snapshot.SupplyTemp = getFloatValue(feature.Properties)
@@ -546,8 +545,10 @@ func extractFeatureIntoSnapshot(feature Feature, snapshot *TemperatureSnapshot, 
 			snapshot.CompressorHours = getFloatValue(props)
 		}
 		// Extract starts from nested structure
-		if props, ok := feature.Properties["starts"].(map[string]interface{}); ok { snapshot.CompressorStarts = getFloatValue(props) }
-		
+		if props, ok := feature.Properties["starts"].(map[string]interface{}); ok {
+			snapshot.CompressorStarts = getFloatValue(props)
+		}
+
 	case "heating.inverters.0.sensors.power.output":
 		// Instantaneous electrical power output from inverter (Watt)
 		// Some devices report this as "notConnected" without a value - don't overwrite a fallback then
@@ -611,7 +612,7 @@ func extractFeatureIntoSnapshot(feature Feature, snapshot *TemperatureSnapshot, 
 		snapshot.HeatingCircuit3PumpActive = getPumpStatus(feature.Properties)
 	case "heating.dhw.pumps.circulation":
 		snapshot.DHWPumpActive = getPumpStatus(feature.Properties)
-	case "heating.boiler.pumps.internal":  // changed to use vaild keyword "heating.pumps.primary":
+	case "heating.boiler.pumps.internal": // changed to use vaild keyword "heating.pumps.primary":
 		snapshot.InternalPumpActive = getPumpStatus(feature.Properties)
 
 	// Flow/Energy
@@ -641,9 +642,12 @@ func extractFeatureIntoSnapshot(feature Feature, snapshot *TemperatureSnapshot, 
 	case "heating.burners.0.modulation":
 		snapshot.BurnerModulation = getFloatValue(feature.Properties)
 
-// info: this feature migth have no properties/no information
+		// info: this feature migth have no properties/no information
 	case "heating.secondaryHeatGenerator.status":
 		snapshot.SecondaryHeatGeneratorStatus = getStringValue(feature.Properties)
+
+	case "heating.secondaryHeatGenerator.temperature.current":
+		snapshot.SecondaryHeatGeneratorTemperatureCurrent = getFloatValue(feature.Properties)
 	}
 }
 
@@ -759,12 +763,12 @@ func calculateDerivedValues(snapshot *TemperatureSnapshot, fallbacks *powerFallb
 	var supplyTemp, returnTemp *float64
 	deltaT := 0.0
 
-//  snapshot values extractet from JSON
-// 	case "heating.circuits.0.sensors.temperature.supply":		snapshot.HeatingCircuit0SupplyTemp = getFloatValue(feature.Properties) // Preferred: Explicit heating circuit 0
-// 	case "heating.secondaryCircuit.sensors.temperature.supply":	snapshot.HPSecondaryCircuitSupplyTemp = getFloatValue(feature.Properties) // HP secondary circuit supply
-//
-//	case "heating.sensors.temperature.return":					snapshot.ReturnTemp = getFloatValue(feature.Properties)
-// Dashboard uses: heating.sensors.temperature.return 
+	//  snapshot values extractet from JSON
+	// 	case "heating.circuits.0.sensors.temperature.supply":		snapshot.HeatingCircuit0SupplyTemp = getFloatValue(feature.Properties) // Preferred: Explicit heating circuit 0
+	// 	case "heating.secondaryCircuit.sensors.temperature.supply":	snapshot.HPSecondaryCircuitSupplyTemp = getFloatValue(feature.Properties) // HP secondary circuit supply
+	//
+	//	case "heating.sensors.temperature.return":					snapshot.ReturnTemp = getFloatValue(feature.Properties)
+	// Dashboard uses: heating.sensors.temperature.return
 
 	// any deltaT calculation is based on returnTemp
 	returnTemp = snapshot.ReturnTemp
@@ -880,7 +884,6 @@ func calculateDerivedValues(snapshot *TemperatureSnapshot, fallbacks *powerFallb
 		snapshot.COP = &cop
 	}
 }
-
 
 // IsTemperatureSchedulerRunning returns whether the scheduler is currently running
 func IsTemperatureSchedulerRunning() bool {

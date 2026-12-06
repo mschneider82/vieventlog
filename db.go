@@ -8,9 +8,9 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"time"
-	"strconv"
 
 	_ "modernc.org/sqlite"
 )
@@ -144,7 +144,8 @@ func InitEventDatabase(dbPath string) error {
 		cop REAL,
 		four_way_valve TEXT,
 		burner_modulation REAL,
-		secondary_heat_generator_status TEXT
+		secondary_heat_generator_status TEXT,
+		secondary_heat_generator_temperature_current REAL
 	);
 
 	CREATE INDEX IF NOT EXISTS idx_temp_timestamp ON temperature_snapshots(timestamp);
@@ -568,7 +569,7 @@ func runSchemaMigrations() error {
 		log.Println("Running migration 6: Adding compressor_starts field")
 
 		// Add compressor_starts field
-		if !columnExists("temperature_snapshots","compressor_starts") {
+		if !columnExists("temperature_snapshots", "compressor_starts") {
 			_, err := eventDB.Exec("ALTER TABLE temperature_snapshots ADD COLUMN compressor_starts REAL")
 			if err != nil {
 				return fmt.Errorf("migration 6 failed (compressor_starts): %v", err)
@@ -586,21 +587,21 @@ func runSchemaMigrations() error {
 		log.Println("Running migration 7: Adding 4/3 valve fields and pressure field")
 
 		// Add 4/3 valve current
-		if !columnExists("temperature_snapshots","four_way_valve_current") {
+		if !columnExists("temperature_snapshots", "four_way_valve_current") {
 			_, err := eventDB.Exec("ALTER TABLE temperature_snapshots ADD COLUMN four_way_valve_current REAL")
 			if err != nil {
 				return fmt.Errorf("migration 7 failed (4/3 valve current): %v", err)
 			}
 		}
 		// Add 4/3 valve target
-		if !columnExists("temperature_snapshots","four_way_valve_target") {
+		if !columnExists("temperature_snapshots", "four_way_valve_target") {
 			_, err := eventDB.Exec("ALTER TABLE temperature_snapshots ADD COLUMN four_way_valve_target REAL")
 			if err != nil {
 				return fmt.Errorf("migration 7 failed (4/3 valve target): %v", err)
 			}
 		}
 		// Add pressure supply
-		if !columnExists("temperature_snapshots","pressure_supply") {
+		if !columnExists("temperature_snapshots", "pressure_supply") {
 			_, err := eventDB.Exec("ALTER TABLE temperature_snapshots ADD COLUMN pressure_supply REAL")
 			if err != nil {
 				return fmt.Errorf("migration 7 failed (pressure supply): %v", err)
@@ -667,6 +668,24 @@ func runSchemaMigrations() error {
 			return fmt.Errorf("failed to record migration 9: %v", err)
 		}
 		log.Println("Migration 9 completed: Added heating_circuit_1-3_pump_active fields")
+	}
+
+	// Migration 10: Add Secondary Heat Generator Temperature Current field
+	if !migrationApplied("add_secondary_heat_generator_temperature_current") {
+		log.Println("Running migration 10: Adding Secondary Heat Generator Temperature Current field")
+
+		colName := "secondary_heat_generator_temperature_current"
+		if !columnExists("temperature_snapshots", colName) {
+			_, err := eventDB.Exec("ALTER TABLE temperature_snapshots ADD COLUMN secondary_heat_generator_temperature_current REAL")
+			if err != nil {
+				return fmt.Errorf("migration 10 failed (secondary_heat_generator_temperature_current): %v", err)
+			}
+		}
+
+		if err := recordMigration(10, "add_secondary_heat_generator_temperature_current", "Add Secondary Heat Generator Temperature Current field"); err != nil {
+			return fmt.Errorf("failed to record migration 10: %v", err)
+		}
+		log.Println("Migration 10 completed: Added Secondary Heat Generator Temperature Current field")
 	}
 
 	return nil
@@ -1042,9 +1061,9 @@ func SaveTemperatureSnapshot(snapshot *TemperatureSnapshot) error {
 			circulation_pump_active, dhw_pump_active, internal_pump_active,
 			volumetric_flow, thermal_power, cop,
 			heating_circuit_0_delta_t, heating_circuit_1_delta_t, heating_circuit_2_delta_t, heating_circuit_3_delta_t,
-			four_way_valve, burner_modulation, secondary_heat_generator_status,four_way_valve_current,four_way_valve_target,pressure_supply,
+			four_way_valve, burner_modulation, secondary_heat_generator_status, secondary_heat_generator_temperature_current, four_way_valve_current,four_way_valve_target,pressure_supply,
 			heating_circuit_1_pump_active, heating_circuit_2_pump_active, heating_circuit_3_pump_active
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`
 
 	_, err := eventDB.Exec(insertSQL,
@@ -1098,6 +1117,7 @@ func SaveTemperatureSnapshot(snapshot *TemperatureSnapshot) error {
 		snapshot.FourWayValve,
 		snapshot.BurnerModulation,
 		snapshot.SecondaryHeatGeneratorStatus,
+		snapshot.SecondaryHeatGeneratorTemperatureCurrent,
 		snapshot.FourWayValveCurrent,
 		snapshot.FourWayValveTarget,
 		snapshot.PressureSupply,
@@ -1137,7 +1157,7 @@ func GetTemperatureSnapshots(installationID, gatewayID, deviceID string, startTi
 			circulation_pump_active, dhw_pump_active, internal_pump_active,
 			volumetric_flow, thermal_power, cop,
 			heating_circuit_0_delta_t, heating_circuit_1_delta_t, heating_circuit_2_delta_t, heating_circuit_3_delta_t,
-			four_way_valve, burner_modulation, secondary_heat_generator_status,four_way_valve_current,four_way_valve_target,pressure_supply,
+			four_way_valve, burner_modulation, secondary_heat_generator_status, secondary_heat_generator_temperature_current, four_way_valve_current, four_way_valve_target, pressure_supply,
 			heating_circuit_1_pump_active, heating_circuit_2_pump_active, heating_circuit_3_pump_active
 		FROM temperature_snapshots
 		WHERE installation_id = ? AND timestamp >= ? AND timestamp <= ?
@@ -1226,6 +1246,7 @@ func GetTemperatureSnapshots(installationID, gatewayID, deviceID string, startTi
 			&snapshot.FourWayValve,
 			&snapshot.BurnerModulation,
 			&snapshot.SecondaryHeatGeneratorStatus,
+			&snapshot.SecondaryHeatGeneratorTemperatureCurrent,
 			&snapshot.FourWayValveCurrent,
 			&snapshot.FourWayValveTarget,
 			&snapshot.PressureSupply,
