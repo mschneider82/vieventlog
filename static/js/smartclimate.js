@@ -103,15 +103,20 @@ function renderSmartClimateDevices(devicesData, roomsData) {
 
     // Add rooms category first
     if (hasRooms) {
+        const sortedRooms = [...roomsData.rooms].sort((a, b) => {
+            const nameA = (a.roomName || '').trim();
+            const nameB = (b.roomName || '').trim();
+            return nameA.localeCompare(nameB, 'de', { sensitivity: 'base' });
+        });        
         html += `
             <div class="category-section">
                 <h2 class="category-header">
                     <span class="category-icon">🚪</span>
                     Räume
-                    <span class="device-count">${roomsData.rooms.length}</span>
+                    <span class="device-count">${sortedRooms.length}</span>
                 </h2>
                 <div class="devices-grid">
-                    ${roomsData.rooms.map(room => renderRoomCard(room)).join('')}
+                    ${sortedRooms.map(room => renderRoomCard(room)).join('')}
                 </div>
             </div>
         `;
@@ -146,6 +151,8 @@ function renderDeviceCard(device) {
     switch(category) {
         case 'climate_sensors':
             return renderClimateSensorCard(device);
+        case 'climate_sensors_e3':
+            return renderClimateSensorE3Card(device);            
         case 'radiator_thermostats':
             return renderRadiatorThermostatCard(device);
         case 'floor_thermostats':
@@ -338,8 +345,19 @@ function renderRepeaterCard(device) {
     return `
         <div class="device-card repeater">
             <div class="device-header">
-                <h3>${device.name}</h3>
-                <span class="device-id">${device.deviceId}</span>
+                <div class="device-name-container">
+                    <h3 class="device-name-display" id="name-display-${device.deviceId}">${device.name}</h3>
+                    <input type="text" class="device-name-edit" id="name-edit-${device.deviceId}" value="${device.name}" style="display: none;" maxlength="40">
+                </div>
+                <div class="device-header-actions">
+                    <span class="device-id">${device.deviceId}</span>
+                    <button class="edit-name-btn"
+                            data-device-id="${device.deviceId}"
+                            data-gateway="${device.gatewaySerial}"
+                            data-installation="${device.installationId}"
+                            data-account="${device.accountId}"
+                            title="Namen bearbeiten">✏️</button>
+                </div>
             </div>
             <div class="device-body">
                 <div class="sensor-reading main">
@@ -350,6 +368,41 @@ function renderRepeaterCard(device) {
             </div>
             <div class="device-footer">
                 <span class="status-indicator online">✓ Online</span>
+            </div>
+        </div>
+    `;
+}
+
+function renderClimateSensorE3Card(device) {
+    const temp = device.features.temperature ? device.features.temperature.toFixed(1) : '-';
+    const humidity = device.features.humidity ? Math.round(device.features.humidity) : '-';
+    const battery = device.battery !== null ? device.battery : '-';
+    const signal = device.signalStrength !== null ? device.signalStrength : '-';
+
+    return `
+        <div class="device-card climate-sensor" data-device-id="${device.deviceId}">
+            <div class="device-header">
+                <div class="device-name-container">
+                    <h3 class="device-name-display" id="name-display-${device.deviceId}">${device.name}</h3>
+                    <input type="text" class="device-name-edit" id="name-edit-${device.deviceId}" value="${device.name}" style="display: none;" maxlength="40">
+                </div>
+                <div class="device-header-actions">
+                    <span class="device-id">${device.deviceId}</span>
+                    <button class="edit-name-btn"
+                            data-device-id="${device.deviceId}"
+                            data-gateway="${device.gatewaySerial}"
+                            data-installation="${device.installationId}"
+                            data-account="${device.accountId}"
+                            title="Namen bearbeiten">✏️</button>
+                </div>
+            </div>
+            <div class="device-body">
+                <p>Model: ${device.modelId}</p>
+                <p>Type: ${device.deviceType}</p>
+            </div>
+            <div class="device-footer">
+                <span class="battery ${getBatteryClass(device.battery)}">🔋 ${battery}%</span>
+                <span class="signal ${getSignalClass(device.signalStrength)}">📶 ${signal}%</span>
             </div>
         </div>
     `;
@@ -373,7 +426,7 @@ function renderRoomControlCard(device) {
 }
 
 function renderGenericCard(device) {
-    return `
+      return `
         <div class="device-card generic">
             <div class="device-header">
                 <h3>${device.name}</h3>

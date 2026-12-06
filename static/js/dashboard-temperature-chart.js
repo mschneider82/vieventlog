@@ -759,7 +759,7 @@ function renderTemperatureChart(data) {
         'compressor_motor_temp': { type: 'line', yAxisIndex: 0, color: '#8d6e63', smooth: true },
         'compressor_inlet_temp': { type: 'line', yAxisIndex: 0, color: '#0288d1', smooth: true },
         'compressor_outlet_temp': { type: 'line', yAxisIndex: 0, color: '#d32f2f', smooth: true },
-        'secondary_heat_generator_temperature_current': { type: 'line', yAxisIndex: 0, color: '#ff0077', smooth: true },
+        'secondary_heat_generator_temperature_current': { type: 'line', yAxisIndex: 0, color: '#fff700', smooth: true },
         // Heat pump circuits
         'hp_primary_circuit_supply_temp': { type: 'line', yAxisIndex: 0, color: '#e74c3c', smooth: true },
         'hp_secondary_circuit_supply_temp': { type: 'line', yAxisIndex: 0, color: '#9b59b6', smooth: true },
@@ -786,7 +786,7 @@ function renderTemperatureChart(data) {
         'heating_circuit_3_pump_active': { type: 'line', yAxisIndex: 1, color: '#f06292', step: 'end' },
         'dhw_pump_active': { type: 'line', yAxisIndex: 1, color: '#4285f4', step: 'end' },
         'internal_pump_active': { type: 'line', yAxisIndex: 1, color: '#9c27b0', step: 'end' },
-        'secondary_heat_generator_status': { type: 'line', yAxisIndex: 1, color: '#ff1744', step: 'end' },
+        'secondary_heat_generator_status': { type: 'line', yAxisIndex: 1, color: '#fff700ce', step: 'end' },
 
         // Power/COP/Flow (tertiary axis)
         'compressor_speed': { type: 'line', yAxisIndex: 2, color: '#ff9800', smooth: true },
