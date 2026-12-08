@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zigbee Baumansicht - ViEventLog</title>
+    <link rel="stylesheet" href="/static/css/smartclimate.css">
+
+</head>
+<body>
+    <h1>🌳 Zigbee-Netzwerk Topologie</h1>
+    <div class="subtitle" id="subtitle">Lade aufgezeichnete Geräte...</div>
+    <div class="actions">
+        <a href="/smartclimate" class="btn" data-tooltip="Zurück zur SmartClimate-Geräteübersicht">← Zurück zu SmartClimate</a>
+        <button class="btn" onclick="loadZigbeeTree()" data-tooltip="Aktualisiert die Baumansicht aus dem Speicher (ohne API-Calls)">🔄 Ansicht aktualisieren</button>
+        <a href="/api/zigbee-topology" class="btn" data-tooltip="Zeigt die aufbereiteten Zigbee-Verbindungen als JSON">📄 Topologie JSON</a>
+        <a href="/api/raw-features/export" class="btn" data-tooltip="Lädt alle aufgezeichneten Viessmann Raw-Features herunter">📦 Raw-Features Download</a>
+    </div>
+    <div class="tree" id="treeContainer"></div>
+
+    <script>
+        async function loadZigbeeTree() {
+            const container = document.getElementById('treeContainer');
+            const subtitle = document.getElementById('subtitle');
+
+            try {
+                const response = await fetch('/api/zigbee-topology');
+                const data = await response.json();
+                const coordinatorName = data.coordinatorName || 'Zentrale / Koordinator';
+                const entries = data.devices || [];
+
+                subtitle.textContent = `Aufgezeichnete Zigbee-Geräte: ${entries.length} (ohne zusätzliche API-Calls)`;
+
+                const childrenByParent = new Map();
+                const knownIEEE = new Set(entries.map(e => e.zigbeeIeee));
+
+                const rootChildren = [];
+                entries.forEach(entry => {
+                    if (entry.parentId && knownIEEE.has(entry.parentId)) {
+                        if (!childrenByParent.has(entry.parentId)) {
+                            childrenByParent.set(entry.parentId, []);
+                        }
+                        childrenByParent.get(entry.parentId).push(entry);
+                    } else {
+                        // Nicht gefundene parent.id hängt direkt am Hauptgerät
+                        rootChildren.push(entry);
+                    }
+                });
+
+                function isRepeaterNode(node) {
+                    const kids = childrenByParent.get(node.zigbeeIeee) || [];
+                    return kids.length > 0 || (node.modelId || '').toLowerCase().includes('repeater');
+                }
+
+                // Sortiert jede Ebene: Erst Endgeräte alphabetisch, danach Repeater alphabetisch
+                function sortLevelNodes(nodes) {
+                    return [...nodes].sort((a, b) => {
+                        const repA = isRepeaterNode(a);
+                        const repB = isRepeaterNode(b);
+                        if (repA !== repB) {
+                            return repA ? 1 : -1;
+                        }
+                        return (a.deviceName || '').localeCompare(b.deviceName || '', 'de', { sensitivity: 'base', numeric: true });
+                    });
+                }
+
+                function renderNode(node) {
+                    const kids = sortLevelNodes(childrenByParent.get(node.zigbeeIeee) || []);
+                    let lqiBadge = '';
+                    if (node.signalStrength !== null && node.signalStrength !== undefined) {
+                        let color = '#10b981';
+                        if (node.signalStrength < 30) color = '#ef4444';
+                        else if (node.signalStrength < 55) color = '#f59e0b';
+                        lqiBadge = `<span class="badge" style="border-color:${color};color:${color};" data-tooltip="Signalqualität (LQI) zum übergeordneten Master">📶 ${node.signalStrength}%</span>`;
+                    }
+
+                    let rxTxBadge = '';
+                    if (node.parentRx !== undefined || node.parentTx !== undefined) {
+                        rxTxBadge = `<span class="badge muted" data-tooltip="Empfangene / gesendete Pakete zum Master">RX:${node.parentRx ?? 0} / TX:${node.parentTx ?? 0}</span>`;
+                    }
+
+                    const icon = isRepeaterNode(node) ? '📡' : '🌡️';
+                    const countBadge = kids.length > 0 ? `<span class="badge">${kids.length} verbunden</span>` : '';
+
+                    let html = `<li>
+                        <div class="node-card">
+                            <span>${icon} <strong>${escapeHtml(node.deviceName)}</strong></span>
+                            <span class="badge muted">${escapeHtml(node.modelId || '')}</span>
+                            <span class="badge muted">IEEE: ${escapeHtml(node.zigbeeIeee)}</span>
+                            ${lqiBadge} ${rxTxBadge} ${countBadge}
+                        </div>`;
+
+                    if (kids.length > 0) {
+                        html += '<ul>' + kids.map(renderNode).join('') + '</ul>';
+                    }
+                    html += '</li>';
+                    return html;
+                }
+
+                const sortedRootChildren = sortLevelNodes(rootChildren);
+
+                container.innerHTML = `
+                    <ul>
+                        <li>
+                            <div class="node-card root-card">
+                                <span>🏠 <strong>${escapeHtml(coordinatorName)}</strong> (Master / Koordinator)</span>
+                                <span class="badge">${sortedRootChildren.length} direkte Verbindungen</span>
+                            </div>
+                            <ul>${sortedRootChildren.map(renderNode).join('')}</ul>
+                        </li>
+                    </ul>`;
+            } catch (err) {
+                subtitle.textContent = 'Fehler beim Laden der Topologie: ' + err.message;
+            }
+        }
+
+        function escapeHtml(str) {
+            return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+        }
+
+        loadZigbeeTree();
+    </script>
+</body>
+</html>

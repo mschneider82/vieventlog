@@ -117,6 +117,7 @@ func main() {
 	http.HandleFunc("/accounts", accountsPageHandler)
 	http.HandleFunc("/dashboard", dashboardPageHandler)
 	http.HandleFunc("/smartclimate", smartClimatePageHandler)
+	http.HandleFunc("/zigbee-tree", zigbeeTreePageHandler)
 	http.HandleFunc("/vitovent", vitoventPageHandler)
 	http.HandleFunc("/vitocharge", vitochargePageHandler)
 	http.HandleFunc("/apitest", apiTestPageHandler)
@@ -181,6 +182,9 @@ func main() {
 	http.HandleFunc("/api/smartclimate/trv/temperature/set", trvSetTemperatureHandler)
 	http.HandleFunc("/api/smartclimate/device/name/set", deviceSetNameHandler)
 	http.HandleFunc("/api/smartclimate/trv/childlock/toggle", childLockToggleHandler)
+
+	http.HandleFunc("/api/raw-features/export", rawFeaturesExportHandler)
+	http.HandleFunc("/api/zigbee-topology", zigbeeTopologyHandler)
 
 	// Vitovent endpoints
 	http.HandleFunc("/api/vitovent/devices", vitoventDevicesHandler)

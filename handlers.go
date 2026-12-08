@@ -83,6 +83,15 @@ func accountsPageHandler(w http.ResponseWriter, r *http.Request) {
 	tmpl.Execute(w, newTemplateData())
 }
 
+func zigbeeTreePageHandler(w http.ResponseWriter, r *http.Request) {
+	tmpl, err := template.ParseFS(templatesFS, "templates/zigbee-tree.html")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	tmpl.Execute(w, newTemplateData())
+}
+
 func smartClimatePageHandler(w http.ResponseWriter, r *http.Request) {
 	tmpl, err := template.ParseFS(templatesFS, "templates/smartclimate.html")
 	if err != nil {

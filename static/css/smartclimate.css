@@ -620,6 +620,51 @@ button:active {
     min-width: 60px;
     text-align: center;
 }
+        
+/*Zigbee-Tree*/
+.subtitle { color: #94a3b8; font-size: 14px; margin-bottom: 24px; }
+
+.actions { margin-bottom: 20px; display: flex; gap: 10px; flex-wrap: wrap; }
+
+.btn { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; padding: 8px 14px; border-radius: 6px; text-decoration: none; font-size: 13px; cursor: pointer; }
+
+.btn:hover { background: #334155; }
+
+/* Baumstruktur */
+.tree ul { list-style: none; padding-left: 28px; position: relative; margin: 0; }
+
+.tree ul::before { content: ""; position: absolute; top: 0; bottom: 18px; left: 10px; border-left: 2px solid #334155; }
+.tree li { position: relative; padding-top: 10px; }
+.tree li::before { content: ""; position: absolute; top: 26px; left: -18px; width: 18px; border-top: 2px solid #334155; }
+.tree > ul { padding-left: 0; }
+.tree > ul::before, .tree > ul > li::before { display: none; }
+
+.node-card { display: inline-flex; align-items: center; gap: 10px; background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 10px 14px; flex-wrap: wrap; }
+.root-card { background: linear-gradient(135deg, #1e3a8a 0%, #1e293b 100%); border-color: #3b82f6; }
+.badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid #475569; }
+.badge.muted { color: #94a3b8; border-color: #334155; }
+
+/* Sofortige CSS-Tooltips */
+[data-tooltip] { position: relative; }
+[data-tooltip]::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    bottom: 125%;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #020617;
+    color: #f8fafc;
+    border: 1px solid #3b82f6;
+    padding: 6px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s ease-in-out;
+    z-index: 100;
+}
+[data-tooltip]:hover::after { opacity: 1; }
 
 /* Responsive design */
 @media (max-width: 768px) {

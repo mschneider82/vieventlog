@@ -398,6 +398,9 @@ func fetchFeaturesWithCustomCache(installationID, gatewayID, deviceID, accessTok
 	featuresCache[cacheKey] = features
 	featuresCacheMutex.Unlock()
 
+	// Record fresh raw features without causing extra API calls
+	recordRawFeatures(installationID, gatewayID, deviceID, features.RawFeatures)
+
 	return features, nil
 }
 
