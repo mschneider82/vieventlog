@@ -635,6 +635,7 @@ function renderFilters() {
 
         // Flow/Energy
         'volumetric_flow': '💧 Volumenstrom',
+        'pressure_supply': '⏲️ Anlagendruck',
         'thermal_power': '🔥 Thermische Leistung',
         'cop': '📊 moment. Arbeitszahl (AZ)',
 
@@ -643,12 +644,13 @@ function renderFilters() {
         'four_way_valve_target': '🔀 4-Wege-Ventil soll',
         'four_way_valve_current': '🔀 4-Wege-Ventil ist',
         'burner_modulation': '🔥 Brenner Modulation',
-        'secondary_heat_generator_status': '🔥 Zusatzheizung'
+        'secondary_heat_generator_status': '🔥 Zusatzheizung',
+        'secondary_heat_generator_temperature_current': '🔥 Zusatzheizung Temperatur'
     };
 
     const categories = {
         'Temperaturen': ['outside_temp', 'calculated_outside_temp', 'dhw_temp', 'dhw_cylinder_middle_temp', 'boiler_temp',
-                        'buffer_temp', 'buffer_temp_top'],
+                        'buffer_temp', 'buffer_temp_top', 'secondary_heat_generator_temperature_current'],
         'Kreise': ['supply_temp', 'return_temp',
                    'hp_primary_circuit_supply_temp', 'hp_secondary_circuit_supply_temp',
                    'heating_circuit_0_supply_temp', 'heating_circuit_1_supply_temp',
@@ -662,7 +664,7 @@ function renderFilters() {
                       'compressor_oil_temp', 'compressor_motor_temp', 'compressor_inlet_temp', 'compressor_outlet_temp',
                       'compressor_hours', 'compressor_starts', 'compressor_power'],
         'Info': [...circulationPumpFields, 'dhw_pump_active', 'internal_pump_active', 'internal_pump_target', 'internal_pump_current', 'four_way_valve_target', 'four_way_valve_current'],
-        'Energie': ['volumetric_flow', 'thermal_power', 'cop'],
+        'Energie': ['volumetric_flow', 'pressure_supply', 'thermal_power', 'cop'],
         'Betrieb': ['burner_modulation', 'secondary_heat_generator_status']
     };
 
@@ -764,6 +766,7 @@ function renderTemperatureChart(data) {
         'compressor_motor_temp': { type: 'line', yAxisIndex: 0, color: '#8d6e63', smooth: true },
         'compressor_inlet_temp': { type: 'line', yAxisIndex: 0, color: '#0288d1', smooth: true },
         'compressor_outlet_temp': { type: 'line', yAxisIndex: 0, color: '#d32f2f', smooth: true },
+        'secondary_heat_generator_temperature_current': { type: 'line', yAxisIndex: 0, color: '#ff0077', smooth: true },
         // Heat pump circuits
         'hp_primary_circuit_supply_temp': { type: 'line', yAxisIndex: 0, color: '#e74c3c', smooth: true },
         'hp_secondary_circuit_supply_temp': { type: 'line', yAxisIndex: 0, color: '#9b59b6', smooth: true },
@@ -794,18 +797,21 @@ function renderTemperatureChart(data) {
         'heating_circuit_3_pump_active': { type: 'line', yAxisIndex: 1, color: '#f06292', step: 'end' },
         'dhw_pump_active': { type: 'line', yAxisIndex: 1, color: '#4285f4', step: 'end' },
         'internal_pump_active': { type: 'line', yAxisIndex: 1, color: '#9c27b0', step: 'end' },
+        'secondary_heat_generator_status': { type: 'line', yAxisIndex: 1, color: '#ff1744', step: 'end' },
 
         // Power/COP/Flow (tertiary axis)
         'compressor_speed': { type: 'line', yAxisIndex: 2, color: '#ff9800', smooth: true },
         'compressor_speed_setpoint': { type: 'line', yAxisIndex: 2, color: '#ff9800', step: 'end', lineStyle: { type: 'dotted' } },
-        'internal_pump_current': { type: 'line', yAxisIndex: 2, color: '#9c27b0', smooth: true },
-        'internal_pump_target': { type: 'line', yAxisIndex: 2, color: '#9c27b0', step: 'end', lineStyle: { type: 'dotted' } },
+        // Percent on the left axis like the 4/3 valve position, flow (l/h) on the right axis would squash it
+        'internal_pump_current': { type: 'line', yAxisIndex: 0, color: '#9c27b0', smooth: true },
+        'internal_pump_target': { type: 'line', yAxisIndex: 0, color: '#9c27b0', step: 'end', lineStyle: { type: 'dotted' } },
         'compressor_current': { type: 'line', yAxisIndex: 2, color: '#3f51b5', smooth: true },
         'compressor_pressure': { type: 'line', yAxisIndex: 2, color: '#00bcd4', smooth: true },
         'compressor_hours': { type: 'line', yAxisIndex: 2, color: '#607d8b', smooth: true },
         'compressor_starts': { type: 'line', yAxisIndex: 2, color: '#7cb342', smooth: true },
         'compressor_power': { type: 'line', yAxisIndex: 2, color: '#e91e63', smooth: true },
         'volumetric_flow': { type: 'line', yAxisIndex: 2, color: '#2196f3', smooth: true },
+        'pressure_supply': { type: 'line', yAxisIndex: 3, color: '#00e5ff', smooth: true },
         'thermal_power': { type: 'line', yAxisIndex: 2, color: '#ff5722', smooth: true },
         'cop': { type: 'line', yAxisIndex: 2, color: '#4caf50', smooth: true },
         'burner_modulation': { type: 'line', yAxisIndex: 2, color: '#ff6f00', smooth: true }
@@ -881,9 +887,12 @@ function renderTemperatureChart(data) {
         'heating_circuit_3_supply_temp_target': 'HK3 VL soll',
 		// Power/COP/Flow
         'volumetric_flow': 'Volumenstrom',
+        'pressure_supply': 'Anlagendruck (bar)',
         'thermal_power': 'Therm. Leistung',
         'cop': 'AZ',
-        'burner_modulation': 'Brenner Mod.'
+        'burner_modulation': 'Brenner Mod.',
+        'secondary_heat_generator_status': 'Zusatzheizung',
+        'secondary_heat_generator_temperature_current': 'Zusatzheizung Temp.'
     };
 
     // Series with on/off states (names may contain user-defined circuit names) and with numbers
@@ -902,6 +911,10 @@ function renderTemperatureChart(data) {
             if (typeof value === 'boolean') {
                 booleanSeries.add(fieldNames[field] || field);
                 numValue = value ? 1 : 0;
+            } else if (field === 'secondary_heat_generator_status' && typeof value === 'string') {
+                // standby/off = off, heating/on = on (see #291)
+                booleanSeries.add(fieldNames[field] || field);
+                numValue = (value.toLowerCase() === 'heating' || value.toLowerCase() === 'on') ? 1 : 0;
             } else {
                 if (typeof value === 'number') numericSeries.add(fieldNames[field] || field);
                 numValue = value;
@@ -929,6 +942,9 @@ function renderTemperatureChart(data) {
     // Determine axis formatter based on time range
     const hours = parseTimeRange(currentTimeRange);
     const xAxisFormatter = hours <= 24 ? '{HH}:{mm}' : '{MM}-{dd} {HH}:{mm}';
+    // Only show the right-hand axes that have series
+    const hasAxis2Fields = [...selectedFields].some(f => fieldConfig[f]?.yAxisIndex === 2);
+    const showPressureAxis = selectedFields.has('pressure_supply');
 
     // Chart options
     const option = {
@@ -1020,6 +1036,7 @@ function renderTemperatureChart(data) {
             },
             {
                 type: 'value',
+                show: hasAxis2Fields,
                 name: 'Leistung;\nFlow',
 				nameTextStyle: {color: "#ffffff"},
 				axisLabel: {color: "#ffffff"},
@@ -1030,15 +1047,31 @@ function renderTemperatureChart(data) {
                 // For very large values (>=1000, e.g. compressor hours, starts): no padding
 				min: function(value) {
                     if (value.min < 100.0) return Math.floor(value.min - 0.1 * Math.abs(value.min));
-					if (value.min > 1000.0) return value.min;
+					if (value.min > 1000.0) return Math.floor(value.min);
                     return Math.floor(value.min - 0.005 * Math.abs(value.min));
                 },
                 max: function(value){
 					if (value.max < 100.0) return Math.ceil(1.1 * value.max);
-					if (value.max > 1000.0) return value.max;
+					if (value.max > 1000.0) return Math.ceil(value.max);
 					return Math.ceil(1.005 * value.max);
 				},
                 offset: 60
+            },
+            {
+                type: 'value',
+                show: showPressureAxis,
+                name: 'Druck\n(bar)',
+                nameTextStyle: {color: '#00e5ff'},
+                position: 'right',
+                min: function(value) {
+                    return Math.max(0, Math.floor((value.min - 0.5) * 10) / 10);
+                },
+                max: function(value) {
+                    return Math.ceil((value.max + 0.5) * 10) / 10;
+                },
+                axisLabel: {color: '#00e5ff'},
+                splitLine: {show: false},
+                offset: hasAxis2Fields ? 120 : 60
             }
         ],
         dataZoom: [

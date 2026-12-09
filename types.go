@@ -367,18 +367,18 @@ type TemperatureSnapshot struct {
 	BufferTempTop *float64 `json:"buffer_temp_top,omitempty"`
 
 	// Compressor data
-	CompressorActive     *bool    `json:"compressor_active,omitempty"`
+	CompressorActive        *bool    `json:"compressor_active,omitempty"`
 	CompressorSpeed         *float64 `json:"compressor_speed,omitempty"`
 	CompressorSpeedSetpoint *float64 `json:"compressor_speed_setpoint,omitempty"` // heating.compressors.0.speed.setpoint (#300)
 	CompressorCurrent       *float64 `json:"compressor_current,omitempty"`
-	CompressorPressure   *float64 `json:"compressor_pressure,omitempty"`
-	CompressorOilTemp    *float64 `json:"compressor_oil_temp,omitempty"`
-	CompressorMotorTemp  *float64 `json:"compressor_motor_temp,omitempty"`
-	CompressorInletTemp  *float64 `json:"compressor_inlet_temp,omitempty"`
-	CompressorOutletTemp *float64 `json:"compressor_outlet_temp,omitempty"`
-	CompressorHours      *float64 `json:"compressor_hours,omitempty"`
-	CompressorStarts     *float64 `json:"compressor_starts,omitempty"`
-	CompressorPower      *float64 `json:"compressor_power,omitempty"`
+	CompressorPressure      *float64 `json:"compressor_pressure,omitempty"`
+	CompressorOilTemp       *float64 `json:"compressor_oil_temp,omitempty"`
+	CompressorMotorTemp     *float64 `json:"compressor_motor_temp,omitempty"`
+	CompressorInletTemp     *float64 `json:"compressor_inlet_temp,omitempty"`
+	CompressorOutletTemp    *float64 `json:"compressor_outlet_temp,omitempty"`
+	CompressorHours         *float64 `json:"compressor_hours,omitempty"`
+	CompressorStarts        *float64 `json:"compressor_starts,omitempty"`
+	CompressorPower         *float64 `json:"compressor_power,omitempty"`
 
 	// Pump status
 	CirculationPumpActive     *bool `json:"circulation_pump_active,omitempty"` // heating.circuits.0.circulation.pump
@@ -412,6 +412,8 @@ type TemperatureSnapshot struct {
 	FourWayValveTarget           *float64 `json:"four_way_valve_target,omitempty"`  // 4/3 valve target position
 	BurnerModulation             *float64 `json:"burner_modulation,omitempty"`
 	SecondaryHeatGeneratorStatus *string  `json:"secondary_heat_generator_status,omitempty"`
+	// heating.secondaryHeatGenerator.temperature.current (hybrid systems, #295)
+	SecondaryHeatGeneratorTemperatureCurrent *float64 `json:"secondary_heat_generator_temperature_current,omitempty"`
 }
 
 // TemperatureLogSettings holds configuration for temperature logging

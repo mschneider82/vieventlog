@@ -661,6 +661,8 @@ func extractFeatureIntoSnapshot(feature Feature, snapshot *TemperatureSnapshot, 
 // info: this feature migth have no properties/no information
 	case "heating.secondaryHeatGenerator.status":
 		snapshot.SecondaryHeatGeneratorStatus = getStringValue(feature.Properties)
+	case "heating.secondaryHeatGenerator.temperature.current":
+		snapshot.SecondaryHeatGeneratorTemperatureCurrent = getFloatValue(feature.Properties)
 	}
 }
 

@@ -669,9 +669,26 @@ func runSchemaMigrations() error {
 		log.Println("Migration 9 completed: Added heating_circuit_1-3_pump_active fields")
 	}
 
-	// Migration 10: Add internal pump power, compressor speed setpoint and target supply temperatures (#300)
+	// Migration 10: Add secondary heat generator temperature (#295, from MattisBLN/vieventlog, same id and name as there)
+	if !migrationApplied("add_secondary_heat_generator_temperature_current") {
+		log.Println("Running migration 10: Adding secondary heat generator temperature field")
+
+		if !columnExists("temperature_snapshots", "secondary_heat_generator_temperature_current") {
+			_, err := eventDB.Exec("ALTER TABLE temperature_snapshots ADD COLUMN secondary_heat_generator_temperature_current REAL")
+			if err != nil {
+				return fmt.Errorf("migration 10 failed (secondary_heat_generator_temperature_current): %v", err)
+			}
+		}
+
+		if err := recordMigration(10, "add_secondary_heat_generator_temperature_current", "Add Secondary Heat Generator Temperature Current field"); err != nil {
+			return fmt.Errorf("failed to record migration 10: %v", err)
+		}
+		log.Println("Migration 10 completed: Added secondary_heat_generator_temperature_current field")
+	}
+
+	// Migration 11: Add internal pump power, compressor speed setpoint and target supply temperatures (#300)
 	if !migrationApplied("add_pump_power_and_setpoints") {
-		log.Println("Running migration 10: Adding pump power, compressor speed setpoint and target supply temperatures")
+		log.Println("Running migration 11: Adding pump power, compressor speed setpoint and target supply temperatures")
 
 		cols := []string{"internal_pump_target", "internal_pump_current", "compressor_speed_setpoint"}
 		for i := 0; i <= 3; i++ {
@@ -681,15 +698,15 @@ func runSchemaMigrations() error {
 			if !columnExists("temperature_snapshots", colName) {
 				_, err := eventDB.Exec(fmt.Sprintf("ALTER TABLE temperature_snapshots ADD COLUMN %s REAL", colName))
 				if err != nil {
-					return fmt.Errorf("migration 10 failed (%s): %v", colName, err)
+					return fmt.Errorf("migration 11 failed (%s): %v", colName, err)
 				}
 			}
 		}
 
-		if err := recordMigration(10, "add_pump_power_and_setpoints", "Add internal pump power, compressor speed setpoint and target supply temperatures (#300)"); err != nil {
-			return fmt.Errorf("failed to record migration 10: %v", err)
+		if err := recordMigration(11, "add_pump_power_and_setpoints", "Add internal pump power, compressor speed setpoint and target supply temperatures (#300)"); err != nil {
+			return fmt.Errorf("failed to record migration 11: %v", err)
 		}
-		log.Println("Migration 10 completed: Added internal_pump_target/current, compressor_speed_setpoint, heating_circuit_0-3_supply_temp_target")
+		log.Println("Migration 11 completed: Added internal_pump_target/current, compressor_speed_setpoint, heating_circuit_0-3_supply_temp_target")
 	}
 
 	return nil
@@ -1068,9 +1085,10 @@ func SaveTemperatureSnapshot(snapshot *TemperatureSnapshot) error {
 			four_way_valve, burner_modulation, secondary_heat_generator_status,four_way_valve_current,four_way_valve_target,pressure_supply,
 			heating_circuit_1_pump_active, heating_circuit_2_pump_active, heating_circuit_3_pump_active,
 			internal_pump_target, internal_pump_current, compressor_speed_setpoint,
-			heating_circuit_0_supply_temp_target, heating_circuit_1_supply_temp_target, heating_circuit_2_supply_temp_target, heating_circuit_3_supply_temp_target
+			heating_circuit_0_supply_temp_target, heating_circuit_1_supply_temp_target, heating_circuit_2_supply_temp_target, heating_circuit_3_supply_temp_target,
+			secondary_heat_generator_temperature_current
 		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-			?, ?, ?, ?, ?, ?, ?)
+			?, ?, ?, ?, ?, ?, ?, ?)
 	`
 
 	_, err := eventDB.Exec(insertSQL,
@@ -1137,6 +1155,7 @@ func SaveTemperatureSnapshot(snapshot *TemperatureSnapshot) error {
 		snapshot.HeatingCircuit1SupplyTempTarget,
 		snapshot.HeatingCircuit2SupplyTempTarget,
 		snapshot.HeatingCircuit3SupplyTempTarget,
+		snapshot.SecondaryHeatGeneratorTemperatureCurrent,
 	)
 
 	if err != nil {
@@ -1173,7 +1192,8 @@ func GetTemperatureSnapshots(installationID, gatewayID, deviceID string, startTi
 			four_way_valve, burner_modulation, secondary_heat_generator_status,four_way_valve_current,four_way_valve_target,pressure_supply,
 			heating_circuit_1_pump_active, heating_circuit_2_pump_active, heating_circuit_3_pump_active,
 			internal_pump_target, internal_pump_current, compressor_speed_setpoint,
-			heating_circuit_0_supply_temp_target, heating_circuit_1_supply_temp_target, heating_circuit_2_supply_temp_target, heating_circuit_3_supply_temp_target
+			heating_circuit_0_supply_temp_target, heating_circuit_1_supply_temp_target, heating_circuit_2_supply_temp_target, heating_circuit_3_supply_temp_target,
+			secondary_heat_generator_temperature_current
 		FROM temperature_snapshots
 		WHERE installation_id = ? AND timestamp >= ? AND timestamp <= ?
 	`
@@ -1274,6 +1294,7 @@ func GetTemperatureSnapshots(installationID, gatewayID, deviceID string, startTi
 			&snapshot.HeatingCircuit1SupplyTempTarget,
 			&snapshot.HeatingCircuit2SupplyTempTarget,
 			&snapshot.HeatingCircuit3SupplyTempTarget,
+			&snapshot.SecondaryHeatGeneratorTemperatureCurrent,
 		)
 
 		if err != nil {
