@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"sort"
 	"strings"
 )
 
@@ -51,6 +52,11 @@ func categorizeDevice(deviceType, modelID string) string {
 		return "climate_sensors"
 	}
 
+	// E3_Klimasensoren
+	if strings.Contains(modelLower, "e3_roomsensor") {
+		return "climate_sensors_e3"
+	}
+
 	// Heizkörper-Thermostate
 	if strings.Contains(modelLower, "etrv") || strings.Contains(modelLower, "radiatoractuator") {
 		return "radiator_thermostats"
@@ -82,6 +88,7 @@ func categorizeDevice(deviceType, modelID string) string {
 func getCategoryDisplayName(category string) string {
 	names := map[string]string{
 		"climate_sensors":      "Klimasensoren",
+		"climate_sensors_e3":   "Klimasensoren (E3)",
 		"radiator_thermostats": "Heizkörper-Thermostate",
 		"floor_thermostats":    "Fußboden-Thermostate",
 		"repeaters":            "Repeater",
@@ -98,6 +105,7 @@ func getCategoryDisplayName(category string) string {
 func getCategoryIcon(category string) string {
 	icons := map[string]string{
 		"climate_sensors":      "🌡️",
+		"climate_sensors_e3":   "🌡️",
 		"radiator_thermostats": "🔥",
 		"floor_thermostats":    "🏠",
 		"repeaters":            "📡",
@@ -343,14 +351,19 @@ func smartClimateDevicesHandler(w http.ResponseWriter, r *http.Request) {
 	categoryOrder := []string{
 		"climate_sensors",
 		"radiator_thermostats",
+		"climate_sensors_e3",
 		"floor_thermostats",
-		"room_control",
 		"repeaters",
+		"room_control",
 		"other",
 	}
 
 	for _, catKey := range categoryOrder {
 		if devices, ok := categoriesMap[catKey]; ok && len(devices) > 0 {
+			// Sort devices alphabetically by Name (room/device name)
+			sort.SliceStable(devices, func(i, j int) bool {
+				return strings.ToLower(devices[i].Name) < strings.ToLower(devices[j].Name)
+			})
 			categories = append(categories, SmartClimateCategory{
 				Name:    getCategoryDisplayName(catKey),
 				Icon:    getCategoryIcon(catKey),
