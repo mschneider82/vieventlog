@@ -1,15 +1,15 @@
 Package: vieventlog
-Version: 0.0.237
+Version: 0.0.238
 Architecture: amd64
 Maintainer: Matthias Schneider <mschneider82@users.noreply.github.com>
-Installed-Size: 25114
+Installed-Size: 25142
 Depends: ca-certificates, systemd
 Recommends: adduser
-Filename: pool/main/v/vieventlog/vieventlog_0.0.237_amd64.deb
-Size: 9937082
-MD5sum: d8170b5d37879216a5016751dfc3b3df
-SHA1: 2de06cc4f2146fde30ab052dff8c3ac666d7cba1
-SHA256: 45e3b1f369acb9f03739c67dc070c2c0faf1dbb6e19be47c302c66c9dc5afda9
+Filename: pool/main/v/vieventlog/vieventlog_0.0.238_amd64.deb
+Size: 9941634
+MD5sum: b2077c9b1d02369864743f5c25100937
+SHA1: 25a6903ff5152c07487e32bc0e617debd06501ae
+SHA256: a5392ed82123e7099052d75122154ce82d3d725d58666103d71012bf9726fda4
 Section: net
 Priority: optional
 Homepage: https://github.com/mschneider82/vieventlog
