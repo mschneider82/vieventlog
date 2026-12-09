@@ -995,7 +995,7 @@ function renderTemperatureChart(data) {
             right: '4%',
             bottom: '80px',
             top: '100px',
-            containLabel: false
+            containLabel: true
         },
         xAxis: {
             type: 'time',
@@ -1044,11 +1044,7 @@ function renderTemperatureChart(data) {
                 type: 'value',
                 show: hasAxis2Fields,
                 name: 'Leistung;\nFlow',
-                nameTextStyle: {
-                    color: "#ffffff",
-                    align: 'left',        // Alignment for Y-axis header
-                    padding: [0, 0, 5, 0] // space between header and values
-                },                
+				nameTextStyle: {color: "#ffffff"},
 				axisLabel: {color: "#ffffff"},
                 position: 'right',
                 // Dynamic Y-axis scaling based on value range
