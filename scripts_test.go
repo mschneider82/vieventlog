@@ -63,6 +63,22 @@ if t > 18 {
 	}
 }
 
+func TestScriptNoiseReductionNeedsCommand(t *testing.T) {
+	// Feature without setMode command, as reported by many heat pumps (#298): no API call, clear error
+	rc := testScriptRun(map[string]map[string]any{noiseReductionFeature: {}}, time.Now())
+	res := rc.run(`setNoiseReductionMode("maxReduced")`)
+	if res.Status != "error" || !strings.Contains(res.Error, "nicht über die Viessmann-API") || len(res.Actions) != 0 {
+		t.Fatalf("got %s %q, actions %v", res.Status, res.Error, res.Actions)
+	}
+
+	rc = testScriptRun(map[string]map[string]any{noiseReductionFeature: value("notReduced")}, time.Now())
+	rc.features.RawFeatures[0].Executable = []string{"setMode"}
+	res = rc.run(`setNoiseReductionMode("maxReduced")`)
+	if res.Status != "ok" || len(res.Actions) != 1 || res.Actions[0].Status != "dry-run" {
+		t.Fatalf("got %s %q, actions %v", res.Status, res.Error, res.Actions)
+	}
+}
+
 func TestScriptTimeAndState(t *testing.T) {
 	now := time.Date(2026, 10, 24, 23, 30, 0, 0, time.Local) // Saturday
 	rc := testScriptRun(nil, now)

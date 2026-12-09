@@ -29,12 +29,6 @@
             schedule: '0 17 * * *',
             code: 'startDhwOneTimeCharge()',
         },
-        noise: {
-            name: 'Nachts leiser',
-            description: 'Geräuschreduzierung zwischen 22 und 6 Uhr',
-            schedule: '*/10 * * * *',
-            code: 'setNoiseReductionMode(timeBetween("22:00", "06:00") ? "maxReduced" : "notReduced")',
-        },
         sun: {
             name: 'Warmwasser bei Sonne',
             description: 'Mittags bei sonniger Vorhersage einmal täglich Warmwasser bereiten (z.B. mit PV-Strom)',

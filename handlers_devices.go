@@ -1544,6 +1544,11 @@ func roomTempSetHandler(w http.ResponseWriter, r *http.Request) {
 
 // Other Device Control Handlers
 
+const (
+	noiseReductionFeature     = "heating.noise.reduction.operating.programs.active"
+	noiseReductionUnavailable = "Die Geräuschreduzierung lässt sich bei diesem Gerät nicht über die Viessmann-API einstellen (kein Befehl setMode)"
+)
+
 func noiseReductionModeSetHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -1604,9 +1609,21 @@ func noiseReductionModeSetHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Many heat pumps report the feature without a setMode command; the API then answers 403
+	// "action requires user context" (#298). If the features can't be loaded, try anyway.
+	if features, err := fetchFeaturesWithCache(req.InstallationID, req.GatewaySerial, req.DeviceID, token.AccessToken); err == nil &&
+		!features.canExecute(noiseReductionFeature, "setMode") {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"success": false,
+			"error":   noiseReductionUnavailable,
+		})
+		return
+	}
+
 	// Build Viessmann API URL
-	url := fmt.Sprintf("https://api.viessmann-climatesolutions.com/iot/v2/features/installations/%s/gateways/%s/devices/%s/features/heating.noise.reduction.operating.programs.active/commands/setMode",
-		req.InstallationID, req.GatewaySerial, req.DeviceID)
+	url := fmt.Sprintf("https://api.viessmann-climatesolutions.com/iot/v2/features/installations/%s/gateways/%s/devices/%s/features/%s/commands/setMode",
+		req.InstallationID, req.GatewaySerial, req.DeviceID, noiseReductionFeature)
 
 	// Prepare request body
 	requestBody := map[string]string{

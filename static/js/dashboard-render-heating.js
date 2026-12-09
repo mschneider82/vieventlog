@@ -1884,8 +1884,8 @@
             }
 
             // Noise Reduction (heat pump) - Read-only display
-            if (kf.noiseReductionExists) {
-                const currentApiMode = kf.noiseReductionMode ? kf.noiseReductionMode.value : 'notReduced';
+            if (kf.noiseReductionMode) {
+                const currentApiMode = kf.noiseReductionMode.value;
                 const modeLabels = {
                     'notReduced': 'Aus',
                     'slightlyReduced': 'Leicht reduziert',

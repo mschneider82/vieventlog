@@ -6,6 +6,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -291,6 +292,12 @@ func parseFeatures(features []Feature, installationID, gatewayID, deviceID strin
 		if schedule, ok := parseSchedule(feature); ok {
 			df.Schedules[feature.Feature] = schedule
 		}
+		for name, cmd := range feature.Commands {
+			if cmd.IsExecutable {
+				features[i].Executable = append(features[i].Executable, name)
+			}
+		}
+		slices.Sort(features[i].Executable)
 		// Commands are only needed for parsing - keep the response small
 		features[i].Commands = nil
 
@@ -313,6 +320,21 @@ func parseFeatures(features []Feature, installationID, gatewayID, deviceID strin
 	}
 
 	return df
+}
+
+// canExecute reports whether the API offers the command for this feature
+func (f *Feature) canExecute(command string) bool {
+	return f != nil && slices.Contains(f.Executable, command)
+}
+
+// canExecute reports whether the device offers the command for the feature
+func (df *DeviceFeatures) canExecute(feature, command string) bool {
+	for i := range df.RawFeatures {
+		if df.RawFeatures[i].Feature == feature {
+			return df.RawFeatures[i].canExecute(command)
+		}
+	}
+	return false
 }
 
 // parseSchedule extracts a schedule feature (entries + setSchedule constraints).

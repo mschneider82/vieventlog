@@ -173,3 +173,21 @@ func TestParseSchedule(t *testing.T) {
 		t.Fatal("empty schedule feature must be ignored")
 	}
 }
+
+func TestParseFeaturesKeepsExecutableCommands(t *testing.T) {
+	df := parseFeatures([]Feature{
+		{Feature: "heating.dhw.temperature.main", Commands: map[string]FeatureCommand{
+			"setTargetTemperature": {IsExecutable: true}, "setOther": {IsExecutable: false},
+		}},
+		{Feature: noiseReductionFeature}, // reported without commands (#298)
+	}, "i", "g", "0")
+	if df.RawFeatures[0].Commands != nil {
+		t.Error("commands must be stripped")
+	}
+	if !df.canExecute("heating.dhw.temperature.main", "setTargetTemperature") || df.canExecute("heating.dhw.temperature.main", "setOther") {
+		t.Errorf("got executable %v", df.RawFeatures[0].Executable)
+	}
+	if df.canExecute(noiseReductionFeature, "setMode") || df.canExecute("missing", "setMode") {
+		t.Error("missing commands must not be executable")
+	}
+}

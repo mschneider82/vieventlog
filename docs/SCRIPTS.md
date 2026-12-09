@@ -126,7 +126,7 @@ stehen ebenfalls zur Verfügung (siehe expr-Dokumentation). Schleifen gibt es ni
 | `setHeatingMode(circuit, mode)` | Setzt die Betriebsart eines Heizkreises: "heating", "standby", "cooling", "heatingCooling". | `setHeatingMode(0, "standby")` |
 | `setSupplyTempMax(circuit, celsius)` | Setzt die maximale Vorlauftemperatur eines Heizkreises. |  |
 | `setRoomTemperature(circuit, program, celsius)` | Setzt die Raum-Solltemperatur eines Programms: "normal", "comfort", "reduced". | `setRoomTemperature(0, "normal", 21)` |
-| `setNoiseReductionMode(mode)` | Setzt die Geräuschreduzierung: "notReduced", "slightlyReduced", "maxReduced". | `setNoiseReductionMode(timeBetween("22:00", "06:00") ? "maxReduced" : "notReduced")` |
+| `setNoiseReductionMode(mode)` | Setzt die Geräuschreduzierung: "notReduced", "slightlyReduced", "maxReduced". Viele Wärmepumpen bieten das über die Viessmann-API nicht an; dann bricht das Skript mit einer Fehlermeldung ab, ohne die API aufzurufen. | `setNoiseReductionMode(timeBetween("22:00", "06:00") ? "maxReduced" : "notReduced")` |
 
 ## Pfade: Werte aus externen Daten herausziehen
 
@@ -257,12 +257,6 @@ if t > 16 {
 } else {
   false
 }
-```
-
-**Nachts leiser** (Zeitplan `*/10 * * * *`):
-
-```
-setNoiseReductionMode(timeBetween("22:00", "06:00") ? "maxReduced" : "notReduced")
 ```
 
 **Wartungshinweis Filter** (Zeitplan `0 * * * *`, benötigt Temperatur-Logging): Ein verschmutzter Filter in der

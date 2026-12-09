@@ -148,6 +148,8 @@ type Feature struct {
 	Timestamp  string                 `json:"timestamp,omitempty"`
 	// Commands is only used while parsing (e.g. schedule constraints) and stripped afterwards
 	Commands map[string]FeatureCommand `json:"commands,omitempty"`
+	// Executable lists the commands the API allows for this feature (kept after Commands is stripped)
+	Executable []string `json:"executable,omitempty"`
 }
 
 // FeatureCommand represents a command offered by a feature (e.g. setSchedule)

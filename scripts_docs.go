@@ -208,12 +208,6 @@ if t > 16 {
 }
 ` + "```" + `
 
-**Nachts leiser** (Zeitplan ` + "`*/10 * * * *`" + `):
-
-` + "```" + `
-setNoiseReductionMode(timeBetween("22:00", "06:00") ? "maxReduced" : "notReduced")
-` + "```" + `
-
 **Wartungshinweis Filter** (Zeitplan ` + "`0 * * * *`" + `, benötigt Temperatur-Logging): Ein verschmutzter Filter in der
 Außeneinheit lässt den Volumenstrom schleichend sinken. Das Skript vergleicht den höchsten Volumenstrom der letzten 24 Stunden
 (Pumpe auf voller Drehzahl) mit einem Referenzwert und zeigt einen Hinweis an, bis der Wert wieder normal ist:

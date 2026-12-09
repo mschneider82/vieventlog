@@ -916,7 +916,7 @@ if t > 18.5 {
 ### Ein Skript anlegen
 
 1. `/scripts` öffnen (Link „⚙️ Skripte“ auf der Startseite, im Dashboard oder im Assistenten).
-2. Eine **Vorlage** wählen (Warmwasser nach Außentemperatur, Warmwasser um 17 Uhr, Nachts leiser, Warmwasser bei Sonne, PV-Überschuss aus evcc, Wartungshinweis Filter) oder ein leeres Skript.
+2. Eine **Vorlage** wählen (Warmwasser nach Außentemperatur, Warmwasser um 17 Uhr, Warmwasser bei Sonne, PV-Überschuss aus evcc, Wartungshinweis Filter) oder ein leeres Skript.
 3. **Gerät** auswählen. Alle Funktionen im Skript beziehen sich auf dieses Gerät.
 4. **Zeitplan** im Cron-Format eintragen oder aus „Vorlage …“ wählen:
 

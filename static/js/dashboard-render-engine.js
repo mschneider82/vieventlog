@@ -485,24 +485,8 @@
                 compressorHeatProductionCurrent: find(['heating.compressors.0.heat.production.current']),
 
                 // Noise reduction (heat pump - Vitocal)
+                // Many heat pumps report this feature disabled and without value (#298), find() then returns nothing
                 noiseReductionMode: find(['heating.noise.reduction.operating.programs.active']),
-
-                // Also check if noise reduction feature exists (even without value)
-                noiseReductionExists: (() => {
-                    // Check in categories first
-                    for (const category of [features.operatingModes, features.other]) {
-                        if (category && category['heating.noise.reduction.operating.programs.active']) {
-                            return true;
-                        }
-                    }
-                    // Check in raw features as fallback
-                    if (features.rawFeatures) {
-                        return features.rawFeatures.some(f =>
-                            f.feature === 'heating.noise.reduction.operating.programs.active'
-                        );
-                    }
-                    return false;
-                })(),
 
                 // Burner (gas heating - Vitodens)
                 burnerModulation: find(['heating.burners.0.modulation']),

@@ -231,7 +231,8 @@ func aiTools() []aiTool {
 				"program":     map[string]interface{}{"type": "string", "enum": []string{"normal", "comfort", "reduced"}},
 				"temperature": map[string]interface{}{"type": "integer"},
 			}, "circuit", "program", "temperature"),
-		writeTool("set_noise_reduction_mode", "Setzt die Geräuschreduzierung: notReduced, slightlyReduced, maxReduced.", noiseReductionModeSetHandler,
+		writeTool("set_noise_reduction_mode", "Setzt die Geräuschreduzierung: notReduced, slightlyReduced, maxReduced. "+
+			"Viele Wärmepumpen bieten das über die API nicht an (dann Fehlermeldung).", noiseReductionModeSetHandler,
 			map[string]interface{}{"mode": map[string]interface{}{"type": "string", "enum": []string{"notReduced", "slightlyReduced", "maxReduced"}}}, "mode"),
 		writeTool("set_schedule", "Setzt ein Zeitprogramm (z.B. heating.dhw.schedule, heating.dhw.pumps.circulation.schedule, heating.circuits.0.heating.schedule). "+
 			"Vorher das aktuelle Programm per get_live_features lesen und vollständig (alle Wochentage mon..sun) übergeben.", scheduleSetHandler,

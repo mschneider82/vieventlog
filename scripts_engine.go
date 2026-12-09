@@ -763,14 +763,23 @@ func scriptFunctions() []scriptFunc {
 				return rc.action("setRoomTemperature", args, sameNumber(cur, t), roomTempSetHandler,
 					map[string]any{"circuit": int(c), "program": resolved, "temperature": int(t)})
 			}},
-		{Name: "setNoiseReductionMode", Category: "Aktionen", Action: true, Sig: "setNoiseReductionMode(mode)", Desc: "Setzt die Geräuschreduzierung: \"notReduced\", \"slightlyReduced\", \"maxReduced\".",
+		{Name: "setNoiseReductionMode", Category: "Aktionen", Action: true, Sig: "setNoiseReductionMode(mode)",
+			Desc: "Setzt die Geräuschreduzierung: \"notReduced\", \"slightlyReduced\", \"maxReduced\". Viele Wärmepumpen bieten das über die " +
+				"Viessmann-API nicht an; dann bricht das Skript mit einer Fehlermeldung ab, ohne die API aufzurufen.",
 			Example: "setNoiseReductionMode(timeBetween(\"22:00\", \"06:00\") ? \"maxReduced\" : \"notReduced\")",
 			Impl: func(rc *scriptRun, args []any) (any, error) {
 				mode, err := argStr(args, 0, "mode")
 				if err != nil {
 					return nil, err
 				}
-				cur, err := rc.firstFeatureValue("heating.noise.reduction.operating.programs.active")
+				f, err := rc.findFeature(noiseReductionFeature)
+				if err != nil {
+					return nil, err
+				}
+				if !f.canExecute("setMode") {
+					return nil, fmt.Errorf("%s", noiseReductionUnavailable)
+				}
+				cur, err := rc.featureProp(noiseReductionFeature, "value")
 				if err != nil {
 					return nil, err
 				}
