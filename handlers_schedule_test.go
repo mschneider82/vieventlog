@@ -36,6 +36,18 @@ func TestHeatingCommandTarget(t *testing.T) {
 	if !isHeatingCommandTarget(token, "test-installation", "test-gateway", "0") {
 		t.Fatal("an explicit gateway should resolve ambiguity")
 	}
+
+	// E3 gateway: the TCU (and HEMS) get device ID "0" like the heat pump (see auth.go)
+	token.Installations["test-installation"].Gateways[0].Devices = []GatewayDevice{
+		{DeviceID: "0", DeviceType: "tcu"}, {DeviceID: "0", DeviceType: "heating"}, {DeviceID: "0", DeviceType: "hems"},
+	}
+	if !isHeatingCommandTarget(token, "test-installation", "test-gateway", "0") {
+		t.Fatal("heat pump next to a TCU with the same device ID must be accepted")
+	}
+	token.Installations["test-installation"].Gateways[0].Devices = []GatewayDevice{{DeviceID: "0", DeviceType: "tcu"}}
+	if isHeatingCommandTarget(token, "test-installation", "test-gateway", "0") {
+		t.Fatal("a gateway without heating device must be rejected")
+	}
 }
 
 func TestDashboardDeviceEligibility(t *testing.T) {

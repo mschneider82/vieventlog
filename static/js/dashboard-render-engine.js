@@ -8,18 +8,18 @@
             })[char]);
             const featureNames = (features.rawFeatures || []).map(feature => feature.feature).filter(Boolean);
             const details = [
-                ['Device type', deviceInfo.deviceType],
-                ['Model', deviceInfo.modelId],
-                ['Serial number', keyFeatures.deviceSerial?.value],
-                ['Variant', keyFeatures.deviceVariant?.value]
+                ['Gerätetyp', deviceInfo.deviceType],
+                ['Modell', deviceInfo.modelId],
+                ['Seriennummer', keyFeatures.deviceSerial?.value],
+                ['Variante', keyFeatures.deviceVariant?.value]
             ].filter(([, value]) => value !== null && value !== undefined && value !== '');
 
             return `
                 <div class="card wide">
-                    <div class="card-header"><h2>${escapeHTML(deviceInfo.displayName || deviceInfo.modelId || 'Indoor unit')}</h2></div>
+                    <div class="card-header"><h2>${escapeHTML(deviceInfo.displayName || deviceInfo.modelId || 'Inneneinheit')}</h2></div>
                     <div class="status-list">
                         ${details.map(([label, value]) => `<div class="status-item"><span class="status-label">${label}</span><span class="status-value">${escapeHTML(value)}</span></div>`).join('')}
-                        <div class="status-item"><span class="status-label">Available features</span><span class="status-value">${featureNames.length}</span></div>
+                        <div class="status-item"><span class="status-label">Verfügbare Features</span><span class="status-value">${featureNames.length}</span></div>
                     </div>
                     ${featureNames.length ? `<div class="status-list">${featureNames.map(name => `<div class="status-item"><span class="status-value">${escapeHTML(name)}</span></div>`).join('')}</div>` : ''}
                 </div>

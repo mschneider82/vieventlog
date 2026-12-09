@@ -116,9 +116,9 @@
                     option.dataset.gatewaySerial = device.gatewaySerial || '';
                     option.dataset.deviceId = device.deviceId;
                     const deviceTypeLabels = {
-                        systemController: 'System controller',
-                        indoorUnit: 'Indoor unit',
-                        outdoorUnit: 'Outdoor unit'
+                        systemController: 'Systemregler',
+                        indoorUnit: 'Inneneinheit',
+                        outdoorUnit: 'Außeneinheit'
                     };
                     const defaultName = deviceTypeLabels[device.deviceType]
                         ? `${deviceTypeLabels[device.deviceType]} (${device.modelId})`

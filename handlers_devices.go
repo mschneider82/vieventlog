@@ -20,18 +20,16 @@ func isHeatingCommandTarget(token *AccountToken, installationID, gatewaySerial, 
 		return false
 	}
 
+	// Only heating devices count: auth.go maps gateway devices (tcu, vitoconnect, hems, EEBus) to ID "0" too,
+	// so on E3 gateways the TCU shares the ID with the heat pump
 	matches := 0
 	for _, gateway := range installation.Gateways {
 		if gatewaySerial != "" && gateway.Serial != gatewaySerial {
 			continue
 		}
 		for _, device := range gateway.Devices {
-			if device.DeviceID != deviceID {
-				continue
-			}
-			matches++
-			if device.DeviceType != "heating" {
-				return false
+			if device.DeviceID == deviceID && device.DeviceType == "heating" {
+				matches++
 			}
 		}
 	}

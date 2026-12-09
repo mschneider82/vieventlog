@@ -15,9 +15,9 @@
             // Prefer device.name feature over modelId/displayName
             let deviceTitle = deviceInfo.modelId || deviceInfo.displayName;
             const typeLabels = {
-                systemController: 'System controller',
-                indoorUnit: 'Indoor unit',
-                outdoorUnit: 'Outdoor unit'
+                systemController: 'Systemregler',
+                indoorUnit: 'Inneneinheit',
+                outdoorUnit: 'Außeneinheit'
             };
             if (window.currentDeviceReadOnly && typeLabels[deviceInfo.deviceType]) {
                 deviceTitle = `${typeLabels[deviceInfo.deviceType]} (${deviceInfo.modelId})`;
