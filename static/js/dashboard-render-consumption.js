@@ -85,6 +85,18 @@ async function renderConsumptionTile(deviceInfo, features) {
         return;
     }
 
+    // Without electrical power in the history no consumption can be calculated (#281)
+    try {
+        const params = new URLSearchParams({ installationId, gatewaySerial, deviceId, period: 'today' });
+        const consumption = await (await fetch(`/api/consumption/stats?${params}`)).json();
+        if (consumption.success && consumption.hasPowerData === false) {
+            document.getElementById('consumption-stats-section')?.remove();
+            return;
+        }
+    } catch (err) {
+        console.error('Failed to check electricity data:', err);
+    }
+
     const dashboardContent = document.getElementById('dashboardContent');
     if (!dashboardContent) return;
 

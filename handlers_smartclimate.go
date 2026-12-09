@@ -361,7 +361,7 @@ func smartClimateDevicesHandler(w http.ResponseWriter, r *http.Request) {
 	for _, catKey := range categoryOrder {
 		if devices, ok := categoriesMap[catKey]; ok && len(devices) > 0 {
 			// Sort devices alphabetically by Name (room/device name)
-			sort.Slice(devices, func(i, j int) bool {
+			sort.SliceStable(devices, func(i, j int) bool {
 				return strings.ToLower(devices[i].Name) < strings.ToLower(devices[j].Name)
 			})
 			categories = append(categories, SmartClimateCategory{

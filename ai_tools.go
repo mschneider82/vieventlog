@@ -187,7 +187,7 @@ func aiTools() []aiTool {
 				if args["deviceId"] == nil {
 					args["deviceId"] = "0"
 				}
-				status, body := aiCallHandler(h, http.MethodPost, "/", args)
+				status, body := aiCallHandler(requireHeatingCommandTarget(h), http.MethodPost, "/", args)
 				if status != http.StatusOK {
 					return "", fmt.Errorf("Status %d: %s", status, strings.TrimSpace(body))
 				}
@@ -231,7 +231,8 @@ func aiTools() []aiTool {
 				"program":     map[string]interface{}{"type": "string", "enum": []string{"normal", "comfort", "reduced"}},
 				"temperature": map[string]interface{}{"type": "integer"},
 			}, "circuit", "program", "temperature"),
-		writeTool("set_noise_reduction_mode", "Setzt die Geräuschreduzierung: notReduced, slightlyReduced, maxReduced.", noiseReductionModeSetHandler,
+		writeTool("set_noise_reduction_mode", "Setzt die Geräuschreduzierung: notReduced, slightlyReduced, maxReduced. "+
+			"Viele Wärmepumpen bieten das über die API nicht an (dann Fehlermeldung).", noiseReductionModeSetHandler,
 			map[string]interface{}{"mode": map[string]interface{}{"type": "string", "enum": []string{"notReduced", "slightlyReduced", "maxReduced"}}}, "mode"),
 		writeTool("set_schedule", "Setzt ein Zeitprogramm (z.B. heating.dhw.schedule, heating.dhw.pumps.circulation.schedule, heating.circuits.0.heating.schedule). "+
 			"Vorher das aktuelle Programm per get_live_features lesen und vollständig (alle Wochentage mon..sun) übergeben.", scheduleSetHandler,
@@ -339,6 +340,10 @@ const aiSchemaNotes = `Hinweise:
   cop = momentane Leistungszahl. compressor_active 0/1. compressor_speed in U/s bzw. %.
   compressor_starts und compressor_hours sind kumulative Zähler (Differenz max-min = Starts/Stunden im Zeitraum).
   volumetric_flow in l/h. four_way_valve = Ventilstellung (Text, z.B. domesticHotWater, climateCircuitOne).
+  internal_pump_target/internal_pump_current = Leistung der internen Pumpe in % (Soll/Ist), compressor_speed_setpoint = Soll-Drehzahl,
+  heating_circuit_N_supply_temp_target = Vorlauf-Solltemperatur von Heizkreis N. pressure_supply = Anlagendruck in bar.
+  secondary_heat_generator_status (Text: heating/on/standby/off) und secondary_heat_generator_temperature_current = Zusatzheizung (Hybrid).
+  fan_0_speed/fan_1_speed = Drehzahl der Lüfter der Außeneinheit in % (0 = aus).
   supply_temp/return_temp = Vor-/Rücklauf, dhw_temp = Warmwasserspeicher, outside_temp = Außentemperatur.
   burner_modulation in % (Gasheizung).
   Energie eines Intervalls: compressor_power * sample_interval / 60 = Wh, thermal_power * sample_interval / 60 = kWh.

@@ -107,7 +107,7 @@ function renderSmartClimateDevices(devicesData, roomsData) {
             const nameA = (a.roomName || '').trim();
             const nameB = (b.roomName || '').trim();
             return nameA.localeCompare(nameB, 'de', { sensitivity: 'base' });
-        });        
+        });
         html += `
             <div class="category-section">
                 <h2 class="category-header">
@@ -152,7 +152,7 @@ function renderDeviceCard(device) {
         case 'climate_sensors':
             return renderClimateSensorCard(device);
         case 'climate_sensors_e3':
-            return renderClimateSensorE3Card(device);            
+            return renderClimateSensorE3Card(device);
         case 'radiator_thermostats':
             return renderRadiatorThermostatCard(device);
         case 'floor_thermostats':
@@ -373,9 +373,14 @@ function renderRepeaterCard(device) {
     `;
 }
 
+// E3 room sensors usually report temperature/humidity via the room (rooms.N.sensors.*), not as device features
 function renderClimateSensorE3Card(device) {
-    const temp = device.features.temperature ? device.features.temperature.toFixed(1) : '-';
-    const humidity = device.features.humidity ? Math.round(device.features.humidity) : '-';
+    const hasTemp = typeof device.features.temperature === 'number';
+    const hasHumidity = typeof device.features.humidity === 'number';
+    const readings = hasTemp || hasHumidity ? `
+                ${hasTemp ? `<div class="sensor-reading main"><span class="icon">🌡️</span><span class="value">${device.features.temperature.toFixed(1)}°C</span></div>` : ''}
+                ${hasHumidity ? `<div class="sensor-reading"><span class="icon">💧</span><span class="value">${Math.round(device.features.humidity)}%</span></div>` : ''}` : `
+                <p>Modell: ${device.modelId}</p>`;
     const battery = device.battery !== null ? device.battery : '-';
     const signal = device.signalStrength !== null ? device.signalStrength : '-';
 
@@ -396,9 +401,7 @@ function renderClimateSensorE3Card(device) {
                             title="Namen bearbeiten">✏️</button>
                 </div>
             </div>
-            <div class="device-body">
-                <p>Model: ${device.modelId}</p>
-                <p>Type: ${device.deviceType}</p>
+            <div class="device-body">${readings}
             </div>
             <div class="device-footer">
                 <span class="battery ${getBatteryClass(device.battery)}">🔋 ${battery}%</span>

@@ -35,6 +35,10 @@ Zeitplan (Cron) im Hintergrund ausgeführt. Jedes Skript gehört zu genau einem 
 - **Aktionen** (` + "`set...`" + `, ` + "`start...`" + `) prüfen zuerst den aktuellen Wert und rufen die API nur auf, wenn sich etwas ändert.
   Sie geben ` + "`true`" + ` zurück, wenn etwas geändert wurde, sonst ` + "`false`" + `. Eine identische Aktion wird innerhalb von 15 Minuten
   nicht wiederholt (die Cloud übernimmt neue Werte verzögert). Maximal 10 Aktionen pro Lauf.
+- **Hinweise**: ` + "`setWarning`" + ` zeigt eigene Warn- und Wartungshinweise dauerhaft oberhalb von Event-Log und Dashboard an,
+  auch nach einem Neustart. Die Überwachungslogik steckt im Skript; ruft es ` + "`setWarning`" + ` bei jedem Lauf mit derselben id auf,
+  bleibt es bei einem Hinweis. Sind die Werte wieder normal, entfernt ` + "`clearWarning`" + ` ihn. Im Banner ausgeblendete Hinweise
+  erscheinen erst wieder, wenn das Skript sie entfernt und später erneut setzt (oder das level ändert).
 - **Testlauf**: führt das Skript aus, ohne Aktionen auszuführen oder Variablen zu speichern, und zeigt, was passieren würde.
 - Ein Wert ist ` + "`nil`" + `, wenn das Gerät das Feature nicht hat oder (bei ` + "`history`" + `) keine Daten vorliegen. Mit ` + "`??`" + ` einen Ersatzwert angeben.
 
@@ -56,7 +60,7 @@ Eingebaute expr-Funktionen wie ` + "`abs()`, `round()`, `min()`, `max()`, `now()
 stehen ebenfalls zur Verfügung (siehe expr-Dokumentation). Schleifen gibt es nicht; Skripte laufen höchstens 60 Sekunden.
 `)
 
-	categories := []string{"Werte", "Wetter", "Externe Daten", "Zeit", "Variablen & Ausgabe", "Aktionen"}
+	categories := []string{"Werte", "Wetter", "Externe Daten", "Zeit", "Variablen & Ausgabe", "Hinweise", "Aktionen"}
 	funcs := scriptFunctions()
 	for _, cat := range categories {
 		sb.WriteString("\n## " + cat + "\n\n| Funktion | Beschreibung | Beispiel |\n|---|---|---|\n")
@@ -204,10 +208,43 @@ if t > 16 {
 }
 ` + "```" + `
 
-**Nachts leiser** (Zeitplan ` + "`*/10 * * * *`" + `):
+**Wartungshinweis Filter** (Zeitplan ` + "`0 * * * *`" + `, benötigt Temperatur-Logging): Ein verschmutzter Filter in der
+Außeneinheit lässt den Volumenstrom schleichend sinken. Das Skript vergleicht den höchsten Volumenstrom der letzten 24 Stunden
+(Pumpe auf voller Drehzahl) mit einem Referenzwert und zeigt einen Hinweis an, bis der Wert wieder normal ist:
 
 ` + "```" + `
-setNoiseReductionMode(timeBetween("22:00", "06:00") ? "maxReduced" : "notReduced")
+let ref = 1400; // Volumenstrom in l/h bei sauberem Filter, z.B. aus dem Diagramm im Dashboard
+let flow = history("volumetric_flow", 1440, "max");
+let drop = flow == nil ? 0 : (1 - flow / ref) * 100;
+log("Volumenstrom:", flow, "l/h, Abfall:", round(drop), "%");
+if drop >= 25 {
+  setWarning("filter", "Der Volumenstrom ist gegenüber dem Referenzwert um " + string(round(drop)) +
+    " % gesunken. Bitte Filter der Außeneinheit und Hydraulik prüfen.", "maintenance")
+} else if drop < 15 {
+  clearWarning("filter")
+} else {
+  false
+}
+` + "```" + `
+
+**Volumenstrom trotz hoher Pumpenleistung zu niedrig** (Zeitplan ` + "`*/15 * * * *`" + `, benötigt Temperatur-Logging): Fordert
+die interne Pumpe bei laufendem Verdichter viel Leistung an, kommt aber wenig Volumenstrom an, deutet das auf Luft, einen
+zugesetzten Filter oder ein klemmendes Ventil hin. Die Grenze an die eigene Anlage anpassen:
+
+` + "```" + `
+let minFlow = 800; // l/h, darunter ist der Volumenstrom zu niedrig
+let running = history("compressor_active", 30, "min") == 1; // Verdichter lief die letzten 30 Minuten durch
+let pump = history("internal_pump_target", 30, "avg");
+let flow = history("volumetric_flow", 30, "avg");
+log("Pumpe soll:", pump, "%, Volumenstrom:", flow, "l/h, Verdichter lief:", running);
+if running && (pump ?? 0) >= 80 && flow != nil && flow < minFlow {
+  setWarning("flow", "Volumenstrom nur " + string(round(flow)) + " l/h, obwohl die interne Pumpe " + string(round(pump)) +
+    " % Leistung anfordert (Mittel 30 min). Bitte Filter, Entlüftung und Ventile prüfen.")
+} else if running && flow != nil && flow >= minFlow * 1.1 {
+  clearWarning("flow")
+} else {
+  false
+}
 ` + "```" + `
 
 **Zustand merken**: nur einmal pro Tag melden, wenn der Speicher kalt ist:

@@ -670,12 +670,11 @@ func runSchemaMigrations() error {
 		log.Println("Migration 9 completed: Added heating_circuit_1-3_pump_active fields")
 	}
 
-	// Migration 10: Add Secondary Heat Generator Temperature Current field
+	// Migration 10: Add secondary heat generator temperature (#295, from MattisBLN/vieventlog, same id and name as there)
 	if !migrationApplied("add_secondary_heat_generator_temperature_current") {
-		log.Println("Running migration 10: Adding Secondary Heat Generator Temperature Current field")
+		log.Println("Running migration 10: Adding secondary heat generator temperature field")
 
-		colName := "secondary_heat_generator_temperature_current"
-		if !columnExists("temperature_snapshots", colName) {
+		if !columnExists("temperature_snapshots", "secondary_heat_generator_temperature_current") {
 			_, err := eventDB.Exec("ALTER TABLE temperature_snapshots ADD COLUMN secondary_heat_generator_temperature_current REAL")
 			if err != nil {
 				return fmt.Errorf("migration 10 failed (secondary_heat_generator_temperature_current): %v", err)
@@ -685,7 +684,49 @@ func runSchemaMigrations() error {
 		if err := recordMigration(10, "add_secondary_heat_generator_temperature_current", "Add Secondary Heat Generator Temperature Current field"); err != nil {
 			return fmt.Errorf("failed to record migration 10: %v", err)
 		}
-		log.Println("Migration 10 completed: Added Secondary Heat Generator Temperature Current field")
+		log.Println("Migration 10 completed: Added secondary_heat_generator_temperature_current field")
+	}
+
+	// Migration 11: Add internal pump power, compressor speed setpoint and target supply temperatures (#300)
+	if !migrationApplied("add_pump_power_and_setpoints") {
+		log.Println("Running migration 11: Adding pump power, compressor speed setpoint and target supply temperatures")
+
+		cols := []string{"internal_pump_target", "internal_pump_current", "compressor_speed_setpoint"}
+		for i := 0; i <= 3; i++ {
+			cols = append(cols, fmt.Sprintf("heating_circuit_%d_supply_temp_target", i))
+		}
+		for _, colName := range cols {
+			if !columnExists("temperature_snapshots", colName) {
+				_, err := eventDB.Exec(fmt.Sprintf("ALTER TABLE temperature_snapshots ADD COLUMN %s REAL", colName))
+				if err != nil {
+					return fmt.Errorf("migration 11 failed (%s): %v", colName, err)
+				}
+			}
+		}
+
+		if err := recordMigration(11, "add_pump_power_and_setpoints", "Add internal pump power, compressor speed setpoint and target supply temperatures (#300)"); err != nil {
+			return fmt.Errorf("failed to record migration 11: %v", err)
+		}
+		log.Println("Migration 11 completed: Added internal_pump_target/current, compressor_speed_setpoint, heating_circuit_0-3_supply_temp_target")
+	}
+
+	// Migration 12: Add fan speeds of the outdoor unit (#271)
+	if !migrationApplied("add_fan_speeds") {
+		log.Println("Running migration 12: Adding fan speed fields")
+
+		for _, colName := range []string{"fan_0_speed", "fan_1_speed"} {
+			if !columnExists("temperature_snapshots", colName) {
+				_, err := eventDB.Exec(fmt.Sprintf("ALTER TABLE temperature_snapshots ADD COLUMN %s REAL", colName))
+				if err != nil {
+					return fmt.Errorf("migration 12 failed (%s): %v", colName, err)
+				}
+			}
+		}
+
+		if err := recordMigration(12, "add_fan_speeds", "Add fan speeds of the outdoor unit (#271)"); err != nil {
+			return fmt.Errorf("failed to record migration 12: %v", err)
+		}
+		log.Println("Migration 12 completed: Added fan_0_speed, fan_1_speed")
 	}
 
 	return nil
@@ -1061,9 +1102,13 @@ func SaveTemperatureSnapshot(snapshot *TemperatureSnapshot) error {
 			circulation_pump_active, dhw_pump_active, internal_pump_active,
 			volumetric_flow, thermal_power, cop,
 			heating_circuit_0_delta_t, heating_circuit_1_delta_t, heating_circuit_2_delta_t, heating_circuit_3_delta_t,
-			four_way_valve, burner_modulation, secondary_heat_generator_status, secondary_heat_generator_temperature_current, four_way_valve_current,four_way_valve_target,pressure_supply,
-			heating_circuit_1_pump_active, heating_circuit_2_pump_active, heating_circuit_3_pump_active
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			four_way_valve, burner_modulation, secondary_heat_generator_status,four_way_valve_current,four_way_valve_target,pressure_supply,
+			heating_circuit_1_pump_active, heating_circuit_2_pump_active, heating_circuit_3_pump_active,
+			internal_pump_target, internal_pump_current, compressor_speed_setpoint,
+			heating_circuit_0_supply_temp_target, heating_circuit_1_supply_temp_target, heating_circuit_2_supply_temp_target, heating_circuit_3_supply_temp_target,
+			secondary_heat_generator_temperature_current, fan_0_speed, fan_1_speed
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+			?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`
 
 	_, err := eventDB.Exec(insertSQL,
@@ -1124,6 +1169,16 @@ func SaveTemperatureSnapshot(snapshot *TemperatureSnapshot) error {
 		boolToNullInt(snapshot.HeatingCircuit1PumpActive),
 		boolToNullInt(snapshot.HeatingCircuit2PumpActive),
 		boolToNullInt(snapshot.HeatingCircuit3PumpActive),
+		snapshot.InternalPumpTarget,
+		snapshot.InternalPumpCurrent,
+		snapshot.CompressorSpeedSetpoint,
+		snapshot.HeatingCircuit0SupplyTempTarget,
+		snapshot.HeatingCircuit1SupplyTempTarget,
+		snapshot.HeatingCircuit2SupplyTempTarget,
+		snapshot.HeatingCircuit3SupplyTempTarget,
+		snapshot.SecondaryHeatGeneratorTemperatureCurrent,
+		snapshot.Fan0Speed,
+		snapshot.Fan1Speed,
 	)
 
 	if err != nil {
@@ -1157,8 +1212,11 @@ func GetTemperatureSnapshots(installationID, gatewayID, deviceID string, startTi
 			circulation_pump_active, dhw_pump_active, internal_pump_active,
 			volumetric_flow, thermal_power, cop,
 			heating_circuit_0_delta_t, heating_circuit_1_delta_t, heating_circuit_2_delta_t, heating_circuit_3_delta_t,
-			four_way_valve, burner_modulation, secondary_heat_generator_status, secondary_heat_generator_temperature_current, four_way_valve_current, four_way_valve_target, pressure_supply,
-			heating_circuit_1_pump_active, heating_circuit_2_pump_active, heating_circuit_3_pump_active
+			four_way_valve, burner_modulation, secondary_heat_generator_status,four_way_valve_current,four_way_valve_target,pressure_supply,
+			heating_circuit_1_pump_active, heating_circuit_2_pump_active, heating_circuit_3_pump_active,
+			internal_pump_target, internal_pump_current, compressor_speed_setpoint,
+			heating_circuit_0_supply_temp_target, heating_circuit_1_supply_temp_target, heating_circuit_2_supply_temp_target, heating_circuit_3_supply_temp_target,
+			secondary_heat_generator_temperature_current, fan_0_speed, fan_1_speed
 		FROM temperature_snapshots
 		WHERE installation_id = ? AND timestamp >= ? AND timestamp <= ?
 	`
@@ -1253,6 +1311,16 @@ func GetTemperatureSnapshots(installationID, gatewayID, deviceID string, startTi
 			&circuit1PumpActiveInt,
 			&circuit2PumpActiveInt,
 			&circuit3PumpActiveInt,
+			&snapshot.InternalPumpTarget,
+			&snapshot.InternalPumpCurrent,
+			&snapshot.CompressorSpeedSetpoint,
+			&snapshot.HeatingCircuit0SupplyTempTarget,
+			&snapshot.HeatingCircuit1SupplyTempTarget,
+			&snapshot.HeatingCircuit2SupplyTempTarget,
+			&snapshot.HeatingCircuit3SupplyTempTarget,
+			&snapshot.SecondaryHeatGeneratorTemperatureCurrent,
+			&snapshot.Fan0Speed,
+			&snapshot.Fan1Speed,
 		)
 
 		if err != nil {
@@ -1393,6 +1461,23 @@ func SetTemperatureLogSettings(settings *TemperatureLogSettings) error {
 }
 
 // GetConsumptionStats calculates aggregated consumption statistics for a given time period
+// HasElectricityData reports whether the history of a device contains electrical power at all.
+// Some devices (e.g. Vitocal 222-S) don't report it, then no consumption can be calculated (#281).
+func HasElectricityData(installationID, gatewayID, deviceID string) (bool, error) {
+	if !dbInitialized || eventDB == nil {
+		return false, fmt.Errorf("database not initialized")
+	}
+
+	dbMutex.RLock()
+	defer dbMutex.RUnlock()
+
+	var exists int
+	err := eventDB.QueryRow(`SELECT EXISTS(SELECT 1 FROM temperature_snapshots
+		WHERE installation_id = ? AND gateway_id = ? AND device_id = ? AND compressor_power > 0)`,
+		installationID, gatewayID, deviceID).Scan(&exists)
+	return exists == 1, err
+}
+
 func GetConsumptionStats(installationID, gatewayID, deviceID string, startTime, endTime time.Time) (*ConsumptionStats, error) {
 	if !dbInitialized || eventDB == nil {
 		return nil, fmt.Errorf("database not initialized")

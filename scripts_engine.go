@@ -46,7 +46,7 @@ type scriptDevice struct {
 type scriptAction struct {
 	Function string `json:"function"`
 	Args     []any  `json:"args"`
-	Status   string `json:"status"` // executed, dry-run, unchanged, recently-done, error
+	Status   string `json:"status"` // executed, dry-run, unchanged, recently-done, updated (warning text), error
 	Detail   string `json:"detail,omitempty"`
 }
 
@@ -297,7 +297,7 @@ func (rc *scriptRun) action(fn string, args []any, unchanged bool, h http.Handle
 
 	executed := 0
 	for _, x := range rc.actions {
-		if x.Status == "executed" || x.Status == "dry-run" {
+		if (x.Status == "executed" || x.Status == "dry-run") && !scriptWarningFuncs[x.Function] {
 			executed++
 		}
 	}
@@ -317,7 +317,7 @@ func (rc *scriptRun) action(fn string, args []any, unchanged bool, h http.Handle
 	body["installationId"] = rc.device.InstallationID
 	body["gatewaySerial"] = rc.device.GatewaySerial
 	body["deviceId"] = rc.device.DeviceID
-	status, resp := aiCallHandler(h, http.MethodPost, "/", body)
+	status, resp := aiCallHandler(requireHeatingCommandTarget(h), http.MethodPost, "/", body)
 	var parsed struct {
 		Success bool   `json:"success"`
 		Error   string `json:"error"`
@@ -427,7 +427,8 @@ func scriptFunctions() []scriptFunc {
 			}},
 		{Name: "history", Category: "Werte", Sig: "history(column, minutes, agg)",
 			Desc: "Aggregat einer Spalte der Temperatur-Historie dieses Geräts über die letzten Minuten. agg: \"avg\", \"min\", \"max\", \"sum\", \"count\", \"last\". " +
-				"Spalten wie outside_temp, dhw_temp, supply_temp, compressor_power (W), thermal_power (kW), compressor_active. Benötigt aktiviertes Temperatur-Logging.",
+				"Spalten wie outside_temp, dhw_temp, supply_temp, compressor_power (W), thermal_power (kW), compressor_active, volumetric_flow (l/h), " +
+				"internal_pump_target/internal_pump_current (Pumpenleistung Soll/Ist in %). Benötigt aktiviertes Temperatur-Logging.",
 			Example: "history(\"outside_temp\", 120, \"avg\") > 18",
 			Impl: func(rc *scriptRun, args []any) (any, error) {
 				col, err := argStr(args, 0, "column")
@@ -763,14 +764,23 @@ func scriptFunctions() []scriptFunc {
 				return rc.action("setRoomTemperature", args, sameNumber(cur, t), roomTempSetHandler,
 					map[string]any{"circuit": int(c), "program": resolved, "temperature": int(t)})
 			}},
-		{Name: "setNoiseReductionMode", Category: "Aktionen", Action: true, Sig: "setNoiseReductionMode(mode)", Desc: "Setzt die Geräuschreduzierung: \"notReduced\", \"slightlyReduced\", \"maxReduced\".",
+		{Name: "setNoiseReductionMode", Category: "Aktionen", Action: true, Sig: "setNoiseReductionMode(mode)",
+			Desc: "Setzt die Geräuschreduzierung: \"notReduced\", \"slightlyReduced\", \"maxReduced\". Viele Wärmepumpen bieten das über die " +
+				"Viessmann-API nicht an; dann bricht das Skript mit einer Fehlermeldung ab, ohne die API aufzurufen.",
 			Example: "setNoiseReductionMode(timeBetween(\"22:00\", \"06:00\") ? \"maxReduced\" : \"notReduced\")",
 			Impl: func(rc *scriptRun, args []any) (any, error) {
 				mode, err := argStr(args, 0, "mode")
 				if err != nil {
 					return nil, err
 				}
-				cur, err := rc.firstFeatureValue("heating.noise.reduction.operating.programs.active")
+				f, err := rc.findFeature(noiseReductionFeature)
+				if err != nil {
+					return nil, err
+				}
+				if !f.canExecute("setMode") {
+					return nil, fmt.Errorf("%s", noiseReductionUnavailable)
+				}
+				cur, err := rc.featureProp(noiseReductionFeature, "value")
 				if err != nil {
 					return nil, err
 				}
@@ -778,7 +788,8 @@ func scriptFunctions() []scriptFunc {
 			}},
 	}
 	funcs = append(funcs, scriptWeatherFunctions()...)
-	return append(funcs, scriptExternalFunctions()...)
+	funcs = append(funcs, scriptExternalFunctions()...)
+	return append(funcs, scriptWarningFunctions()...)
 }
 
 // scriptCompileOptions builds the expr options; rc is nil for syntax checks only

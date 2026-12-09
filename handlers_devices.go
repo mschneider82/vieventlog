@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -9,6 +10,70 @@ import (
 	"strings"
 	"time"
 )
+
+func isHeatingCommandTarget(token *AccountToken, installationID, gatewaySerial, deviceID string) bool {
+	if token == nil || installationID == "" || deviceID == "" {
+		return false
+	}
+	installation, ok := token.Installations[installationID]
+	if !ok || installation == nil {
+		return false
+	}
+
+	// Only heating devices count: auth.go maps gateway devices (tcu, vitoconnect, hems, EEBus) to ID "0" too,
+	// so on E3 gateways the TCU shares the ID with the heat pump
+	matches := 0
+	for _, gateway := range installation.Gateways {
+		if gatewaySerial != "" && gateway.Serial != gatewaySerial {
+			continue
+		}
+		for _, device := range gateway.Devices {
+			if device.DeviceID == deviceID && device.DeviceType == "heating" {
+				matches++
+			}
+		}
+	}
+	return matches == 1
+}
+
+func requireHeatingCommandTarget(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			http.Error(w, "Failed to read request", http.StatusBadRequest)
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+
+		var target struct {
+			AccountID      string `json:"accountId"`
+			InstallationID string `json:"installationId"`
+			GatewaySerial  string `json:"gatewaySerial"`
+			DeviceID       string `json:"deviceId"`
+		}
+		if json.Unmarshal(body, &target) != nil || target.AccountID == "" || target.InstallationID == "" || target.DeviceID == "" {
+			next(w, r)
+			return
+		}
+
+		token, exists := getValidAccountToken(target.AccountID)
+		if !exists {
+			next(w, r)
+			return
+		}
+		if !isHeatingCommandTarget(token, target.InstallationID, target.GatewaySerial, target.DeviceID) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusForbidden)
+			json.NewEncoder(w).Encode(map[string]interface{}{
+				"success": false,
+				"error":   "Commands are only available for supported heating devices",
+			})
+			return
+		}
+
+		next(w, r)
+	}
+}
 
 // Device Settings Handlers
 
@@ -1479,6 +1544,11 @@ func roomTempSetHandler(w http.ResponseWriter, r *http.Request) {
 
 // Other Device Control Handlers
 
+const (
+	noiseReductionFeature     = "heating.noise.reduction.operating.programs.active"
+	noiseReductionUnavailable = "Die Geräuschreduzierung lässt sich bei diesem Gerät nicht über die Viessmann-API einstellen (kein Befehl setMode)"
+)
+
 func noiseReductionModeSetHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -1539,9 +1609,21 @@ func noiseReductionModeSetHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Many heat pumps report the feature without a setMode command; the API then answers 403
+	// "action requires user context" (#298). If the features can't be loaded, try anyway.
+	if features, err := fetchFeaturesWithCache(req.InstallationID, req.GatewaySerial, req.DeviceID, token.AccessToken); err == nil &&
+		!features.canExecute(noiseReductionFeature, "setMode") {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"success": false,
+			"error":   noiseReductionUnavailable,
+		})
+		return
+	}
+
 	// Build Viessmann API URL
-	url := fmt.Sprintf("https://api.viessmann-climatesolutions.com/iot/v2/features/installations/%s/gateways/%s/devices/%s/features/heating.noise.reduction.operating.programs.active/commands/setMode",
-		req.InstallationID, req.GatewaySerial, req.DeviceID)
+	url := fmt.Sprintf("https://api.viessmann-climatesolutions.com/iot/v2/features/installations/%s/gateways/%s/devices/%s/features/%s/commands/setMode",
+		req.InstallationID, req.GatewaySerial, req.DeviceID, noiseReductionFeature)
 
 	// Prepare request body
 	requestBody := map[string]string{

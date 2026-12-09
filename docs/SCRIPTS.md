@@ -24,6 +24,10 @@ Zeitplan (Cron) im Hintergrund ausgeführt. Jedes Skript gehört zu genau einem 
 - **Aktionen** (`set...`, `start...`) prüfen zuerst den aktuellen Wert und rufen die API nur auf, wenn sich etwas ändert.
   Sie geben `true` zurück, wenn etwas geändert wurde, sonst `false`. Eine identische Aktion wird innerhalb von 15 Minuten
   nicht wiederholt (die Cloud übernimmt neue Werte verzögert). Maximal 10 Aktionen pro Lauf.
+- **Hinweise**: `setWarning` zeigt eigene Warn- und Wartungshinweise dauerhaft oberhalb von Event-Log und Dashboard an,
+  auch nach einem Neustart. Die Überwachungslogik steckt im Skript; ruft es `setWarning` bei jedem Lauf mit derselben id auf,
+  bleibt es bei einem Hinweis. Sind die Werte wieder normal, entfernt `clearWarning` ihn. Im Banner ausgeblendete Hinweise
+  erscheinen erst wieder, wenn das Skript sie entfernt und später erneut setzt (oder das level ändert).
 - **Testlauf**: führt das Skript aus, ohne Aktionen auszuführen oder Variablen zu speichern, und zeigt, was passieren würde.
 - Ein Wert ist `nil`, wenn das Gerät das Feature nicht hat oder (bei `history`) keine Daten vorliegen. Mit `??` einen Ersatzwert angeben.
 
@@ -58,7 +62,7 @@ stehen ebenfalls zur Verfügung (siehe expr-Dokumentation). Schleifen gibt es ni
 | `dhwMode()` | Warmwasser-Betriebsart, z.B. "efficient", "off". |  |
 | `feature(name)` | Wert (properties.value) eines beliebigen Viessmann-Features oder nil. Feature-Namen siehe Dashboard / /api/features. | `feature("heating.circuits.0.heating.curve") ?? 0` |
 | `featureProp(name, property)` | Beliebige Eigenschaft eines Features, z.B. slope der Heizkurve oder active des Verdichters. | `featureProp("heating.circuits.0.heating.curve", "slope")` |
-| `history(column, minutes, agg)` | Aggregat einer Spalte der Temperatur-Historie dieses Geräts über die letzten Minuten. agg: "avg", "min", "max", "sum", "count", "last". Spalten wie outside_temp, dhw_temp, supply_temp, compressor_power (W), thermal_power (kW), compressor_active. Benötigt aktiviertes Temperatur-Logging. | `history("outside_temp", 120, "avg") > 18` |
+| `history(column, minutes, agg)` | Aggregat einer Spalte der Temperatur-Historie dieses Geräts über die letzten Minuten. agg: "avg", "min", "max", "sum", "count", "last". Spalten wie outside_temp, dhw_temp, supply_temp, compressor_power (W), thermal_power (kW), compressor_active, volumetric_flow (l/h), internal_pump_target/internal_pump_current (Pumpenleistung Soll/Ist in %). Benötigt aktiviertes Temperatur-Logging. | `history("outside_temp", 120, "avg") > 18` |
 
 ## Wetter
 
@@ -102,6 +106,13 @@ stehen ebenfalls zur Verfügung (siehe expr-Dokumentation). Schleifen gibt es ni
 | `set(key, value)` | Speichert eine Variable dauerhaft (nicht im Testlauf). Gibt value zurück. | `set("mode", "sommer")` |
 | `log(values...)` | Schreibt eine Zeile in das Ausführungsprotokoll. Gibt true zurück. | `log("Außen:", outsideTemp())` |
 
+## Hinweise
+
+| Funktion | Beschreibung | Beispiel |
+|---|---|---|
+| `setWarning(id, message[, level])` | Zeigt einen dauerhaften Hinweis oberhalb von Event-Log und Dashboard an, bis das Skript ihn mit clearWarning entfernt. Ein erneuter Aufruf mit derselben id aktualisiert den Hinweis, statt einen neuen anzulegen. level: "info", "maintenance" (Wartung), "warning" (Standard) oder "error" (Störung). Gibt true zurück, wenn der Hinweis neu ist oder geändert wurde. | `setWarning("filter", "Volumenstrom dauerhaft gesunken. Bitte Filter überprüfen.", "maintenance")` |
+| `clearWarning(id)` | Entfernt einen mit setWarning gesetzten Hinweis dieses Skripts. Gibt true zurück, wenn einer aktiv war. | `clearWarning("filter")` |
+
 ## Aktionen
 
 | Funktion | Beschreibung | Beispiel |
@@ -115,7 +126,7 @@ stehen ebenfalls zur Verfügung (siehe expr-Dokumentation). Schleifen gibt es ni
 | `setHeatingMode(circuit, mode)` | Setzt die Betriebsart eines Heizkreises: "heating", "standby", "cooling", "heatingCooling". | `setHeatingMode(0, "standby")` |
 | `setSupplyTempMax(circuit, celsius)` | Setzt die maximale Vorlauftemperatur eines Heizkreises. |  |
 | `setRoomTemperature(circuit, program, celsius)` | Setzt die Raum-Solltemperatur eines Programms: "normal", "comfort", "reduced". | `setRoomTemperature(0, "normal", 21)` |
-| `setNoiseReductionMode(mode)` | Setzt die Geräuschreduzierung: "notReduced", "slightlyReduced", "maxReduced". | `setNoiseReductionMode(timeBetween("22:00", "06:00") ? "maxReduced" : "notReduced")` |
+| `setNoiseReductionMode(mode)` | Setzt die Geräuschreduzierung: "notReduced", "slightlyReduced", "maxReduced". Viele Wärmepumpen bieten das über die Viessmann-API nicht an; dann bricht das Skript mit einer Fehlermeldung ab, ohne die API aufzurufen. | `setNoiseReductionMode(timeBetween("22:00", "06:00") ? "maxReduced" : "notReduced")` |
 
 ## Pfade: Werte aus externen Daten herausziehen
 
@@ -248,10 +259,43 @@ if t > 16 {
 }
 ```
 
-**Nachts leiser** (Zeitplan `*/10 * * * *`):
+**Wartungshinweis Filter** (Zeitplan `0 * * * *`, benötigt Temperatur-Logging): Ein verschmutzter Filter in der
+Außeneinheit lässt den Volumenstrom schleichend sinken. Das Skript vergleicht den höchsten Volumenstrom der letzten 24 Stunden
+(Pumpe auf voller Drehzahl) mit einem Referenzwert und zeigt einen Hinweis an, bis der Wert wieder normal ist:
 
 ```
-setNoiseReductionMode(timeBetween("22:00", "06:00") ? "maxReduced" : "notReduced")
+let ref = 1400; // Volumenstrom in l/h bei sauberem Filter, z.B. aus dem Diagramm im Dashboard
+let flow = history("volumetric_flow", 1440, "max");
+let drop = flow == nil ? 0 : (1 - flow / ref) * 100;
+log("Volumenstrom:", flow, "l/h, Abfall:", round(drop), "%");
+if drop >= 25 {
+  setWarning("filter", "Der Volumenstrom ist gegenüber dem Referenzwert um " + string(round(drop)) +
+    " % gesunken. Bitte Filter der Außeneinheit und Hydraulik prüfen.", "maintenance")
+} else if drop < 15 {
+  clearWarning("filter")
+} else {
+  false
+}
+```
+
+**Volumenstrom trotz hoher Pumpenleistung zu niedrig** (Zeitplan `*/15 * * * *`, benötigt Temperatur-Logging): Fordert
+die interne Pumpe bei laufendem Verdichter viel Leistung an, kommt aber wenig Volumenstrom an, deutet das auf Luft, einen
+zugesetzten Filter oder ein klemmendes Ventil hin. Die Grenze an die eigene Anlage anpassen:
+
+```
+let minFlow = 800; // l/h, darunter ist der Volumenstrom zu niedrig
+let running = history("compressor_active", 30, "min") == 1; // Verdichter lief die letzten 30 Minuten durch
+let pump = history("internal_pump_target", 30, "avg");
+let flow = history("volumetric_flow", 30, "avg");
+log("Pumpe soll:", pump, "%, Volumenstrom:", flow, "l/h, Verdichter lief:", running);
+if running && (pump ?? 0) >= 80 && flow != nil && flow < minFlow {
+  setWarning("flow", "Volumenstrom nur " + string(round(flow)) + " l/h, obwohl die interne Pumpe " + string(round(pump)) +
+    " % Leistung anfordert (Mittel 30 min). Bitte Filter, Entlüftung und Ventile prüfen.")
+} else if running && flow != nil && flow >= minFlow * 1.1 {
+  clearWarning("flow")
+} else {
+  false
+}
 ```
 
 **Zustand merken**: nur einmal pro Tag melden, wenn der Speicher kalt ist:

@@ -148,6 +148,8 @@ type Feature struct {
 	Timestamp  string                 `json:"timestamp,omitempty"`
 	// Commands is only used while parsing (e.g. schedule constraints) and stripped afterwards
 	Commands map[string]FeatureCommand `json:"commands,omitempty"`
+	// Executable lists the commands the API allows for this feature (kept after Commands is stripped)
+	Executable []string `json:"executable,omitempty"`
 }
 
 // FeatureCommand represents a command offered by a feature (e.g. setSchedule)
@@ -349,6 +351,12 @@ type TemperatureSnapshot struct {
 	HeatingCircuit2SupplyTemp *float64 `json:"heating_circuit_2_supply_temp,omitempty"` // Heating circuit 2 supply (heating.circuits.2.sensors.temperature.supply)
 	HeatingCircuit3SupplyTemp *float64 `json:"heating_circuit_3_supply_temp,omitempty"` // Heating circuit 3 supply (heating.circuits.3.sensors.temperature.supply)
 
+	// Target supply temperatures of the heating circuits (heating.circuits.N.temperature, #300)
+	HeatingCircuit0SupplyTempTarget *float64 `json:"heating_circuit_0_supply_temp_target,omitempty"`
+	HeatingCircuit1SupplyTempTarget *float64 `json:"heating_circuit_1_supply_temp_target,omitempty"`
+	HeatingCircuit2SupplyTempTarget *float64 `json:"heating_circuit_2_supply_temp_target,omitempty"`
+	HeatingCircuit3SupplyTempTarget *float64 `json:"heating_circuit_3_supply_temp_target,omitempty"`
+
 	// DHW (Domestic Hot Water) sensors
 	DHWTemp               *float64 `json:"dhw_temp,omitempty"`
 	DHWCylinderMiddleTemp *float64 `json:"dhw_cylinder_middle_temp,omitempty"`
@@ -359,17 +367,18 @@ type TemperatureSnapshot struct {
 	BufferTempTop *float64 `json:"buffer_temp_top,omitempty"`
 
 	// Compressor data
-	CompressorActive     *bool    `json:"compressor_active,omitempty"`
-	CompressorSpeed      *float64 `json:"compressor_speed,omitempty"`
-	CompressorCurrent    *float64 `json:"compressor_current,omitempty"`
-	CompressorPressure   *float64 `json:"compressor_pressure,omitempty"`
-	CompressorOilTemp    *float64 `json:"compressor_oil_temp,omitempty"`
-	CompressorMotorTemp  *float64 `json:"compressor_motor_temp,omitempty"`
-	CompressorInletTemp  *float64 `json:"compressor_inlet_temp,omitempty"`
-	CompressorOutletTemp *float64 `json:"compressor_outlet_temp,omitempty"`
-	CompressorHours      *float64 `json:"compressor_hours,omitempty"`
-	CompressorStarts     *float64 `json:"compressor_starts,omitempty"`
-	CompressorPower      *float64 `json:"compressor_power,omitempty"`
+	CompressorActive        *bool    `json:"compressor_active,omitempty"`
+	CompressorSpeed         *float64 `json:"compressor_speed,omitempty"`
+	CompressorSpeedSetpoint *float64 `json:"compressor_speed_setpoint,omitempty"` // heating.compressors.0.speed.setpoint (#300)
+	CompressorCurrent       *float64 `json:"compressor_current,omitempty"`
+	CompressorPressure      *float64 `json:"compressor_pressure,omitempty"`
+	CompressorOilTemp       *float64 `json:"compressor_oil_temp,omitempty"`
+	CompressorMotorTemp     *float64 `json:"compressor_motor_temp,omitempty"`
+	CompressorInletTemp     *float64 `json:"compressor_inlet_temp,omitempty"`
+	CompressorOutletTemp    *float64 `json:"compressor_outlet_temp,omitempty"`
+	CompressorHours         *float64 `json:"compressor_hours,omitempty"`
+	CompressorStarts        *float64 `json:"compressor_starts,omitempty"`
+	CompressorPower         *float64 `json:"compressor_power,omitempty"`
 
 	// Pump status
 	CirculationPumpActive     *bool `json:"circulation_pump_active,omitempty"` // heating.circuits.0.circulation.pump
@@ -378,6 +387,14 @@ type TemperatureSnapshot struct {
 	HeatingCircuit3PumpActive *bool `json:"heating_circuit_3_pump_active,omitempty"`
 	DHWPumpActive             *bool `json:"dhw_pump_active,omitempty"`
 	InternalPumpActive        *bool `json:"internal_pump_active,omitempty"`
+
+	// Internal pump power in percent (heating.boiler.pumps.internal.target/.current, #300)
+	InternalPumpTarget  *float64 `json:"internal_pump_target,omitempty"`
+	InternalPumpCurrent *float64 `json:"internal_pump_current,omitempty"`
+
+	// Fans of the outdoor unit in percent (heating.primaryCircuit.fans.0/1.current, #271)
+	Fan0Speed *float64 `json:"fan_0_speed,omitempty"`
+	Fan1Speed *float64 `json:"fan_1_speed,omitempty"`
 
 	// Flow/Energy
 	VolumetricFlow *float64 `json:"volumetric_flow,omitempty"`
@@ -394,11 +411,12 @@ type TemperatureSnapshot struct {
 	HeatingCircuit3DeltaT *float64 `json:"heating_circuit_3_delta_t,omitempty"` // Circuit 3 supply minus shared return
 
 	// Operating state
-	FourWayValve                             *string  `json:"four_way_valve,omitempty"`
-	FourWayValveCurrent                      *float64 `json:"four_way_valve_current,omitempty"` // 4/3 valve current position
-	FourWayValveTarget                       *float64 `json:"four_way_valve_target,omitempty"`  // 4/3 valve target position
-	BurnerModulation                         *float64 `json:"burner_modulation,omitempty"`
-	SecondaryHeatGeneratorStatus             *string  `json:"secondary_heat_generator_status,omitempty"`
+	FourWayValve                 *string  `json:"four_way_valve,omitempty"`
+	FourWayValveCurrent          *float64 `json:"four_way_valve_current,omitempty"` // 4/3 valve current position
+	FourWayValveTarget           *float64 `json:"four_way_valve_target,omitempty"`  // 4/3 valve target position
+	BurnerModulation             *float64 `json:"burner_modulation,omitempty"`
+	SecondaryHeatGeneratorStatus *string  `json:"secondary_heat_generator_status,omitempty"`
+	// heating.secondaryHeatGenerator.temperature.current (hybrid systems, #295)
 	SecondaryHeatGeneratorTemperatureCurrent *float64 `json:"secondary_heat_generator_temperature_current,omitempty"`
 }
 

@@ -27,6 +27,13 @@ var (
 	apiLimit24Hr  = 1400      // Conservative limit (1450 - buffer)
 )
 
+func shouldCollectTemperatureDevice(device GatewayDevice) bool {
+	if device.DeviceType == "heating" {
+		return device.DeviceID == "0"
+	}
+	return device.DeviceType == "systemController" || device.DeviceType == "outdoorUnit"
+}
+
 // StartTemperatureScheduler starts the background job for periodic temperature logging
 func StartTemperatureScheduler() error {
 	tempSchedulerMutex.Lock()
@@ -225,13 +232,10 @@ func temperatureLoggingJob() {
 				continue
 			}
 
-			lastGateway := ""
-
 			// Process each gateway and device
 			for _, gateway := range installation.Gateways {
 				for _, device := range gateway.Devices {
-					// Only collect from device ID "0" to avoid duplicates
-					if device.DeviceID != "0" {
+					if !shouldCollectTemperatureDevice(device) {
 						continue
 					}
 
@@ -265,11 +269,8 @@ func temperatureLoggingJob() {
 						continue
 					}
 
-					if lastGateway != gateway.Serial {
-						snapshotCount++
-						log.Printf("Saved temperature snapshot for installation %s (account: %s)", installationID, account.Name)
-						lastGateway = gateway.Serial
-					}
+					snapshotCount++
+					log.Printf("Saved temperature snapshot for installation %s, device %s (account: %s)", installationID, device.DeviceID, account.Name)
 				}
 			}
 		}
@@ -463,6 +464,16 @@ func extractFeatureIntoSnapshot(feature Feature, snapshot *TemperatureSnapshot, 
 	case "heating.circuits.3.sensors.temperature.supply":
 		snapshot.HeatingCircuit3SupplyTemp = getFloatValue(feature.Properties)
 
+	// Target supply temperatures of the heating circuits (#300)
+	case "heating.circuits.0.temperature":
+		snapshot.HeatingCircuit0SupplyTempTarget = getFloatValue(feature.Properties)
+	case "heating.circuits.1.temperature":
+		snapshot.HeatingCircuit1SupplyTempTarget = getFloatValue(feature.Properties)
+	case "heating.circuits.2.temperature":
+		snapshot.HeatingCircuit2SupplyTempTarget = getFloatValue(feature.Properties)
+	case "heating.circuits.3.temperature":
+		snapshot.HeatingCircuit3SupplyTempTarget = getFloatValue(feature.Properties)
+
 	// Heat pump circuits: Only supply temperatures exist (no per-circuit return sensors)
 	// dashboard: primarySupplyTemp: find(['heating.primaryCircuit.sensors.temperature.supply']), Lufteintrittstemperatur
 	case "heating.primaryCircuit.sensors.temperature.supply":
@@ -527,6 +538,8 @@ func extractFeatureIntoSnapshot(feature Feature, snapshot *TemperatureSnapshot, 
 		snapshot.CompressorActive = getBoolValue(feature.Properties)
 	case "heating.compressors.0.speed.current":
 		snapshot.CompressorSpeed = getFloatValue(feature.Properties)
+	case "heating.compressors.0.speed.setpoint":
+		snapshot.CompressorSpeedSetpoint = getFloatValue(feature.Properties)
 	case "heating.inverters.0.sensors.power.current": //"heating.compressors.0.sensors.current":
 		snapshot.CompressorCurrent = getFloatValue(feature.Properties)
 	case "heating.compressors.0.sensors.pressure.inlet":
@@ -614,6 +627,16 @@ func extractFeatureIntoSnapshot(feature Feature, snapshot *TemperatureSnapshot, 
 		snapshot.DHWPumpActive = getPumpStatus(feature.Properties)
 	case "heating.boiler.pumps.internal": // changed to use vaild keyword "heating.pumps.primary":
 		snapshot.InternalPumpActive = getPumpStatus(feature.Properties)
+	case "heating.boiler.pumps.internal.target":
+		snapshot.InternalPumpTarget = getFloatValue(feature.Properties)
+	case "heating.boiler.pumps.internal.current":
+		snapshot.InternalPumpCurrent = getFloatValue(feature.Properties)
+
+	// Fans of the outdoor unit (#271)
+	case "heating.primaryCircuit.fans.0.current":
+		snapshot.Fan0Speed = getFloatValue(feature.Properties)
+	case "heating.primaryCircuit.fans.1.current":
+		snapshot.Fan1Speed = getFloatValue(feature.Properties)
 
 	// Flow/Energy
 	case "heating.sensors.volumetricFlow.allengra":
@@ -645,7 +668,6 @@ func extractFeatureIntoSnapshot(feature Feature, snapshot *TemperatureSnapshot, 
 		// info: this feature migth have no properties/no information
 	case "heating.secondaryHeatGenerator.status":
 		snapshot.SecondaryHeatGeneratorStatus = getStringValue(feature.Properties)
-
 	case "heating.secondaryHeatGenerator.temperature.current":
 		snapshot.SecondaryHeatGeneratorTemperatureCurrent = getFloatValue(feature.Properties)
 	}

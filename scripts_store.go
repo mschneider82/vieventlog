@@ -79,6 +79,16 @@ func scriptsEnsureTables() error {
 		result TEXT NOT NULL
 	);
 	CREATE INDEX IF NOT EXISTS idx_script_runs_script ON script_runs(script_id, id);
+	CREATE TABLE IF NOT EXISTS script_warnings (
+		script_id TEXT NOT NULL,
+		warning_id TEXT NOT NULL,
+		level TEXT NOT NULL,
+		message TEXT NOT NULL,
+		dismissed INTEGER NOT NULL DEFAULT 0, -- hidden in the banner until the script clears it
+		created_at TEXT NOT NULL,
+		updated_at TEXT NOT NULL,
+		PRIMARY KEY (script_id, warning_id)
+	);
 	`)
 	return err
 }
@@ -193,7 +203,8 @@ func deleteScript(id string) error {
 	if err := scriptsEnsureTables(); err != nil {
 		return err
 	}
-	for _, q := range []string{"DELETE FROM scripts WHERE id = ?", "DELETE FROM script_state WHERE script_id = ?", "DELETE FROM script_runs WHERE script_id = ?"} {
+	for _, q := range []string{"DELETE FROM scripts WHERE id = ?", "DELETE FROM script_state WHERE script_id = ?", "DELETE FROM script_runs WHERE script_id = ?",
+		"DELETE FROM script_warnings WHERE script_id = ?"} {
 		if _, err := eventDB.Exec(q, id); err != nil {
 			return err
 		}

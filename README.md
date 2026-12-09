@@ -644,7 +644,9 @@ Das Temperatur-Logging erfasst regelmäßig wichtige Sensordaten für historisch
 
 **Erfasste Daten:**
 - Alle Temperatursensoren (Außen, Vorlauf, Rücklauf, Puffer, etc.)
-- Kompressor-Daten (Drehzahl, Leistung, Ein-/Auslasstemperatur)
+- Kompressor-Daten (Drehzahl Ist und Soll, Leistung, Ein-/Auslasstemperatur)
+- Vorlauf-Solltemperaturen der Heizkreise
+- Interne Pumpe: Status und Leistung Soll/Ist in %
 - Effizienz-Kennzahlen (SCOP/SPF)
 - Weitere Sensoren (Volumenstrom, Druck, etc.)
 
@@ -916,7 +918,7 @@ if t > 18.5 {
 ### Ein Skript anlegen
 
 1. `/scripts` öffnen (Link „⚙️ Skripte“ auf der Startseite, im Dashboard oder im Assistenten).
-2. Eine **Vorlage** wählen (Warmwasser nach Außentemperatur, Warmwasser um 17 Uhr, Nachts leiser, Warmwasser bei Sonne, PV-Überschuss aus evcc) oder ein leeres Skript.
+2. Eine **Vorlage** wählen (Warmwasser nach Außentemperatur, Warmwasser um 17 Uhr, Warmwasser bei Sonne, PV-Überschuss aus evcc, Wartungshinweis Filter, Warnung Volumenstrom) oder ein leeres Skript.
 3. **Gerät** auswählen. Alle Funktionen im Skript beziehen sich auf dieses Gerät.
 4. **Zeitplan** im Cron-Format eintragen oder aus „Vorlage …“ wählen:
 
@@ -985,6 +987,31 @@ Für Home Assistant den Token als Header mitgeben: `toNumber(httpGet("http://hom
 
 Docker: Dateien für `readFile` z.B. per Volume einbinden: `./sensoren:/config/script-files:ro`.
 
+### Eigene Warn- und Wartungshinweise
+
+Skripte können eigene Hinweise dauerhaft oberhalb von Event-Log und Dashboard anzeigen, z.B. wenn der Volumenstrom schleichend sinkt, weil sich der Filter der Außeneinheit zusetzt. Die Überwachungslogik steckt im Skript, ViEventLog speichert und zeigt die Hinweise an, auch nach einem Neustart.
+
+- `setWarning(id, message, level)` zeigt einen Hinweis an oder aktualisiert ihn. Mit derselben `id` bleibt es bei einem Hinweis, auch wenn das Skript jede Stunde läuft. `level`: `"info"`, `"maintenance"` (Wartung), `"warning"` (Standard) oder `"error"` (Störung).
+- `clearWarning(id)` entfernt den Hinweis wieder, sobald die Werte normal sind.
+- Mit **✕** im Banner lässt sich ein Hinweis ausblenden. Er erscheint erst wieder, wenn das Skript ihn entfernt und später erneut setzt.
+
+```
+// Wartungshinweis Filter (Zeitplan 0 * * * *, benötigt Temperatur-Logging)
+let ref = 1400; // Volumenstrom in l/h bei sauberem Filter
+let flow = history("volumetric_flow", 1440, "max");
+let drop = flow == nil ? 0 : (1 - flow / ref) * 100;
+if drop >= 25 {
+  setWarning("filter", "Der Volumenstrom ist gegenüber dem Referenzwert um " + string(round(drop)) +
+    " % gesunken. Bitte Filter der Außeneinheit und Hydraulik prüfen.", "maintenance")
+} else if drop < 15 {
+  clearWarning("filter")
+} else {
+  false
+}
+```
+
+Die Vorlage **„🔧 Wartungshinweis Filter“** auf der Skript-Seite enthält dieses Beispiel.
+
 ### KI-Hilfe im Editor
 
 Im Bereich **„🤖 KI-Hilfe zu diesem Skript“** (benötigt einen eingerichteten KI-Anbieter, siehe oben):
@@ -1000,7 +1027,7 @@ Alternativ schreibt der KI-Assistent ganze Skripte: „Erstelle ein Skript, das 
 
 ### Dokumentation aller Funktionen
 
-Alle Funktionen (Werte, Wetter, Externe Daten, Zeit, Variablen, Aktionen), die Syntax und weitere Beispiele stehen in [docs/SCRIPTS.md](docs/SCRIPTS.md) und im Editor unter **„📖 Dokumentation“**.
+Alle Funktionen (Werte, Wetter, Externe Daten, Zeit, Variablen, Hinweise, Aktionen), die Syntax und weitere Beispiele stehen in [docs/SCRIPTS.md](docs/SCRIPTS.md) und im Editor unter **„📖 Dokumentation“**.
 
 ![Skript-Dokumentation](screenshot_scripts_docs.png)
 
@@ -1167,6 +1194,8 @@ Alle Steuerungs-Endpoints invalidieren automatisch den Feature-Cache und geben b
 - `GET /api/scripts/runs?id=...&all=1` - Ausführungsprotokoll
 - `GET /api/scripts/docs` - Dokumentation (Markdown)
 - `GET /api/scripts/devices` - Geräte, an die Skripte gebunden werden können
+- `GET /api/script-warnings?all=1` - Von Skripten gesetzte Hinweise (`setWarning`), ohne `all` nur nicht ausgeblendete
+- `POST /api/script-warnings/dismiss` - Hinweis im Banner ausblenden (`{"scriptId": "...", "id": "..."}`)
 - `GET /api/weather` - Wetter-Einstellungen (ohne API-Key) und Wetter aus dem Cache
 - `POST /api/weather/settings/set` - Wetter-Einstellungen speichern und Wetter abrufen (`apiKey`, `location`, `country`, `refreshMinutes`; leerer `apiKey` behält den gespeicherten, `{"remove": true}` entfernt die Einstellungen)
 
