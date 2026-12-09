@@ -351,6 +351,12 @@ type TemperatureSnapshot struct {
 	HeatingCircuit2SupplyTemp *float64 `json:"heating_circuit_2_supply_temp,omitempty"` // Heating circuit 2 supply (heating.circuits.2.sensors.temperature.supply)
 	HeatingCircuit3SupplyTemp *float64 `json:"heating_circuit_3_supply_temp,omitempty"` // Heating circuit 3 supply (heating.circuits.3.sensors.temperature.supply)
 
+	// Target supply temperatures of the heating circuits (heating.circuits.N.temperature, #300)
+	HeatingCircuit0SupplyTempTarget *float64 `json:"heating_circuit_0_supply_temp_target,omitempty"`
+	HeatingCircuit1SupplyTempTarget *float64 `json:"heating_circuit_1_supply_temp_target,omitempty"`
+	HeatingCircuit2SupplyTempTarget *float64 `json:"heating_circuit_2_supply_temp_target,omitempty"`
+	HeatingCircuit3SupplyTempTarget *float64 `json:"heating_circuit_3_supply_temp_target,omitempty"`
+
 	// DHW (Domestic Hot Water) sensors
 	DHWTemp               *float64 `json:"dhw_temp,omitempty"`
 	DHWCylinderMiddleTemp *float64 `json:"dhw_cylinder_middle_temp,omitempty"`
@@ -362,8 +368,9 @@ type TemperatureSnapshot struct {
 
 	// Compressor data
 	CompressorActive     *bool    `json:"compressor_active,omitempty"`
-	CompressorSpeed      *float64 `json:"compressor_speed,omitempty"`
-	CompressorCurrent    *float64 `json:"compressor_current,omitempty"`
+	CompressorSpeed         *float64 `json:"compressor_speed,omitempty"`
+	CompressorSpeedSetpoint *float64 `json:"compressor_speed_setpoint,omitempty"` // heating.compressors.0.speed.setpoint (#300)
+	CompressorCurrent       *float64 `json:"compressor_current,omitempty"`
 	CompressorPressure   *float64 `json:"compressor_pressure,omitempty"`
 	CompressorOilTemp    *float64 `json:"compressor_oil_temp,omitempty"`
 	CompressorMotorTemp  *float64 `json:"compressor_motor_temp,omitempty"`
@@ -380,6 +387,10 @@ type TemperatureSnapshot struct {
 	HeatingCircuit3PumpActive *bool `json:"heating_circuit_3_pump_active,omitempty"`
 	DHWPumpActive             *bool `json:"dhw_pump_active,omitempty"`
 	InternalPumpActive        *bool `json:"internal_pump_active,omitempty"`
+
+	// Internal pump power in percent (heating.boiler.pumps.internal.target/.current, #300)
+	InternalPumpTarget  *float64 `json:"internal_pump_target,omitempty"`
+	InternalPumpCurrent *float64 `json:"internal_pump_current,omitempty"`
 
 	// Flow/Energy
 	VolumetricFlow *float64 `json:"volumetric_flow,omitempty"`

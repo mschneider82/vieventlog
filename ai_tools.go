@@ -340,6 +340,8 @@ const aiSchemaNotes = `Hinweise:
   cop = momentane Leistungszahl. compressor_active 0/1. compressor_speed in U/s bzw. %.
   compressor_starts und compressor_hours sind kumulative Zähler (Differenz max-min = Starts/Stunden im Zeitraum).
   volumetric_flow in l/h. four_way_valve = Ventilstellung (Text, z.B. domesticHotWater, climateCircuitOne).
+  internal_pump_target/internal_pump_current = Leistung der internen Pumpe in % (Soll/Ist), compressor_speed_setpoint = Soll-Drehzahl,
+  heating_circuit_N_supply_temp_target = Vorlauf-Solltemperatur von Heizkreis N.
   supply_temp/return_temp = Vor-/Rücklauf, dhw_temp = Warmwasserspeicher, outside_temp = Außentemperatur.
   burner_modulation in % (Gasheizung).
   Energie eines Intervalls: compressor_power * sample_interval / 60 = Wh, thermal_power * sample_interval / 60 = kWh.

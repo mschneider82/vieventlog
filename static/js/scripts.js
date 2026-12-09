@@ -83,6 +83,27 @@
                 '}',
             ].join('\n'),
         },
+        flowpump: {
+            name: 'Warnung Volumenstrom',
+            description: 'Hinweis im Dashboard, wenn der Volumenstrom trotz hoher Pumpenleistung zu niedrig ist',
+            schedule: '*/15 * * * *',
+            code: [
+                '// Benötigt Temperatur-Logging. Grenze an die eigene Anlage anpassen, z.B. aus dem Diagramm im Dashboard',
+                'let minFlow = 800; // l/h, darunter ist der Volumenstrom zu niedrig',
+                'let running = history("compressor_active", 30, "min") == 1; // Verdichter lief die letzten 30 Minuten durch',
+                'let pump = history("internal_pump_target", 30, "avg");',
+                'let flow = history("volumetric_flow", 30, "avg");',
+                'log("Pumpe soll:", pump, "%, Volumenstrom:", flow, "l/h, Verdichter lief:", running);',
+                'if running && (pump ?? 0) >= 80 && flow != nil && flow < minFlow {',
+                '  setWarning("flow", "Volumenstrom nur " + string(round(flow)) + " l/h, obwohl die interne Pumpe " + string(round(pump)) +',
+                '    " % Leistung anfordert (Mittel 30 min). Bitte Filter, Entlüftung und Ventile prüfen.")',
+                '} else if running && flow != nil && flow >= minFlow * 1.1 {',
+                '  clearWarning("flow")',
+                '} else {',
+                '  false // Verdichter aus oder Wert im Übergangsbereich: Hinweis unverändert lassen',
+                '}',
+            ].join('\n'),
+        },
         blank: { name: 'Neues Skript', description: '', schedule: '*/5 * * * *', code: 'log("Außen:", outsideTemp())' },
     };
 

@@ -669,6 +669,29 @@ func runSchemaMigrations() error {
 		log.Println("Migration 9 completed: Added heating_circuit_1-3_pump_active fields")
 	}
 
+	// Migration 10: Add internal pump power, compressor speed setpoint and target supply temperatures (#300)
+	if !migrationApplied("add_pump_power_and_setpoints") {
+		log.Println("Running migration 10: Adding pump power, compressor speed setpoint and target supply temperatures")
+
+		cols := []string{"internal_pump_target", "internal_pump_current", "compressor_speed_setpoint"}
+		for i := 0; i <= 3; i++ {
+			cols = append(cols, fmt.Sprintf("heating_circuit_%d_supply_temp_target", i))
+		}
+		for _, colName := range cols {
+			if !columnExists("temperature_snapshots", colName) {
+				_, err := eventDB.Exec(fmt.Sprintf("ALTER TABLE temperature_snapshots ADD COLUMN %s REAL", colName))
+				if err != nil {
+					return fmt.Errorf("migration 10 failed (%s): %v", colName, err)
+				}
+			}
+		}
+
+		if err := recordMigration(10, "add_pump_power_and_setpoints", "Add internal pump power, compressor speed setpoint and target supply temperatures (#300)"); err != nil {
+			return fmt.Errorf("failed to record migration 10: %v", err)
+		}
+		log.Println("Migration 10 completed: Added internal_pump_target/current, compressor_speed_setpoint, heating_circuit_0-3_supply_temp_target")
+	}
+
 	return nil
 }
 
@@ -1043,8 +1066,11 @@ func SaveTemperatureSnapshot(snapshot *TemperatureSnapshot) error {
 			volumetric_flow, thermal_power, cop,
 			heating_circuit_0_delta_t, heating_circuit_1_delta_t, heating_circuit_2_delta_t, heating_circuit_3_delta_t,
 			four_way_valve, burner_modulation, secondary_heat_generator_status,four_way_valve_current,four_way_valve_target,pressure_supply,
-			heating_circuit_1_pump_active, heating_circuit_2_pump_active, heating_circuit_3_pump_active
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			heating_circuit_1_pump_active, heating_circuit_2_pump_active, heating_circuit_3_pump_active,
+			internal_pump_target, internal_pump_current, compressor_speed_setpoint,
+			heating_circuit_0_supply_temp_target, heating_circuit_1_supply_temp_target, heating_circuit_2_supply_temp_target, heating_circuit_3_supply_temp_target
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+			?, ?, ?, ?, ?, ?, ?)
 	`
 
 	_, err := eventDB.Exec(insertSQL,
@@ -1104,6 +1130,13 @@ func SaveTemperatureSnapshot(snapshot *TemperatureSnapshot) error {
 		boolToNullInt(snapshot.HeatingCircuit1PumpActive),
 		boolToNullInt(snapshot.HeatingCircuit2PumpActive),
 		boolToNullInt(snapshot.HeatingCircuit3PumpActive),
+		snapshot.InternalPumpTarget,
+		snapshot.InternalPumpCurrent,
+		snapshot.CompressorSpeedSetpoint,
+		snapshot.HeatingCircuit0SupplyTempTarget,
+		snapshot.HeatingCircuit1SupplyTempTarget,
+		snapshot.HeatingCircuit2SupplyTempTarget,
+		snapshot.HeatingCircuit3SupplyTempTarget,
 	)
 
 	if err != nil {
@@ -1138,7 +1171,9 @@ func GetTemperatureSnapshots(installationID, gatewayID, deviceID string, startTi
 			volumetric_flow, thermal_power, cop,
 			heating_circuit_0_delta_t, heating_circuit_1_delta_t, heating_circuit_2_delta_t, heating_circuit_3_delta_t,
 			four_way_valve, burner_modulation, secondary_heat_generator_status,four_way_valve_current,four_way_valve_target,pressure_supply,
-			heating_circuit_1_pump_active, heating_circuit_2_pump_active, heating_circuit_3_pump_active
+			heating_circuit_1_pump_active, heating_circuit_2_pump_active, heating_circuit_3_pump_active,
+			internal_pump_target, internal_pump_current, compressor_speed_setpoint,
+			heating_circuit_0_supply_temp_target, heating_circuit_1_supply_temp_target, heating_circuit_2_supply_temp_target, heating_circuit_3_supply_temp_target
 		FROM temperature_snapshots
 		WHERE installation_id = ? AND timestamp >= ? AND timestamp <= ?
 	`
@@ -1232,6 +1267,13 @@ func GetTemperatureSnapshots(installationID, gatewayID, deviceID string, startTi
 			&circuit1PumpActiveInt,
 			&circuit2PumpActiveInt,
 			&circuit3PumpActiveInt,
+			&snapshot.InternalPumpTarget,
+			&snapshot.InternalPumpCurrent,
+			&snapshot.CompressorSpeedSetpoint,
+			&snapshot.HeatingCircuit0SupplyTempTarget,
+			&snapshot.HeatingCircuit1SupplyTempTarget,
+			&snapshot.HeatingCircuit2SupplyTempTarget,
+			&snapshot.HeatingCircuit3SupplyTempTarget,
 		)
 
 		if err != nil {

@@ -581,6 +581,10 @@ function renderFilters() {
         'heating_circuit_1_supply_temp': '🏠 Heizkreis 1 Vorlauf',
         'heating_circuit_2_supply_temp': '🏠 Heizkreis 2 Vorlauf',
         'heating_circuit_3_supply_temp': '🏠 Heizkreis 3 Vorlauf',
+        'heating_circuit_0_supply_temp_target': '🎯 Heizkreis 0 Vorlauf soll',
+        'heating_circuit_1_supply_temp_target': '🎯 Heizkreis 1 Vorlauf soll',
+        'heating_circuit_2_supply_temp_target': '🎯 Heizkreis 2 Vorlauf soll',
+        'heating_circuit_3_supply_temp_target': '🎯 Heizkreis 3 Vorlauf soll',
 
         // Temperature spreads (deltaT) per circuit
         'heating_circuit_0_delta_t': '📊 Spreizung (ΔT)',
@@ -608,6 +612,7 @@ function renderFilters() {
         // Compressor
         'compressor_active': '⚙️ Kompressor aktiv',
         'compressor_speed': '🔧 Kompressor Drehzahl',
+        'compressor_speed_setpoint': '🎯 Kompressor Drehzahl soll',
         'compressor_current': '⚡ Kompressor Strom',
         'compressor_pressure': '💨 Kompressor Druck',
         'compressor_oil_temp': '🛢️ Öl-Temp.',
@@ -625,6 +630,8 @@ function renderFilters() {
         'heating_circuit_3_pump_active': `🔄 ${getCirculationPumpLabel(3)}`,
         'dhw_pump_active': '🚿 WW-Pumpe',
         'internal_pump_active': '🔄 Interne Pumpe',
+        'internal_pump_target': '🎯 Interne Pumpe Leistung soll (%)',
+        'internal_pump_current': '🔄 Interne Pumpe Leistung ist (%)',
 
         // Flow/Energy
         'volumetric_flow': '💧 Volumenstrom',
@@ -646,13 +653,15 @@ function renderFilters() {
                    'hp_primary_circuit_supply_temp', 'hp_secondary_circuit_supply_temp',
                    'heating_circuit_0_supply_temp', 'heating_circuit_1_supply_temp',
                    'heating_circuit_2_supply_temp', 'heating_circuit_3_supply_temp',
+                   'heating_circuit_0_supply_temp_target', 'heating_circuit_1_supply_temp_target',
+                   'heating_circuit_2_supply_temp_target', 'heating_circuit_3_supply_temp_target',
                    'heating_circuit_0_delta_t', 'heating_circuit_1_delta_t',
                    'heating_circuit_2_delta_t', 'heating_circuit_3_delta_t',
                    'primary_supply_temp', 'secondary_supply_temp', 'primary_return_temp', 'secondary_return_temp'],
-        'Kompressor': ['compressor_active', 'compressor_speed', 'compressor_current', 'compressor_pressure',
+        'Kompressor': ['compressor_active', 'compressor_speed', 'compressor_speed_setpoint', 'compressor_current', 'compressor_pressure',
                       'compressor_oil_temp', 'compressor_motor_temp', 'compressor_inlet_temp', 'compressor_outlet_temp',
                       'compressor_hours', 'compressor_starts', 'compressor_power'],
-        'Info': [...circulationPumpFields, 'dhw_pump_active', 'internal_pump_active', 'four_way_valve_target', 'four_way_valve_current'],
+        'Info': [...circulationPumpFields, 'dhw_pump_active', 'internal_pump_active', 'internal_pump_target', 'internal_pump_current', 'four_way_valve_target', 'four_way_valve_current'],
         'Energie': ['volumetric_flow', 'thermal_power', 'cop'],
         'Betrieb': ['burner_modulation', 'secondary_heat_generator_status']
     };
@@ -763,6 +772,10 @@ function renderTemperatureChart(data) {
         'heating_circuit_1_supply_temp': { type: 'line', yAxisIndex: 0, color: '#16a085', smooth: true },
         'heating_circuit_2_supply_temp': { type: 'line', yAxisIndex: 0, color: '#2980b9', smooth: true },
         'heating_circuit_3_supply_temp': { type: 'line', yAxisIndex: 0, color: '#8e44ad', smooth: true },
+        'heating_circuit_0_supply_temp_target': { type: 'line', yAxisIndex: 0, color: '#e67e22', step: 'end', lineStyle: { type: 'dotted' } },
+        'heating_circuit_1_supply_temp_target': { type: 'line', yAxisIndex: 0, color: '#16a085', step: 'end', lineStyle: { type: 'dotted' } },
+        'heating_circuit_2_supply_temp_target': { type: 'line', yAxisIndex: 0, color: '#2980b9', step: 'end', lineStyle: { type: 'dotted' } },
+        'heating_circuit_3_supply_temp_target': { type: 'line', yAxisIndex: 0, color: '#8e44ad', step: 'end', lineStyle: { type: 'dotted' } },
         // Temperature spreads (deltaT)
         'heating_circuit_0_delta_t': { type: 'line', yAxisIndex: 0, color: '#f39c12', smooth: true, lineStyle: { type: 'dashed' } },
         'heating_circuit_1_delta_t': { type: 'line', yAxisIndex: 0, color: '#1abc9c', smooth: true, lineStyle: { type: 'dashed' } },
@@ -784,6 +797,9 @@ function renderTemperatureChart(data) {
 
         // Power/COP/Flow (tertiary axis)
         'compressor_speed': { type: 'line', yAxisIndex: 2, color: '#ff9800', smooth: true },
+        'compressor_speed_setpoint': { type: 'line', yAxisIndex: 2, color: '#ff9800', step: 'end', lineStyle: { type: 'dotted' } },
+        'internal_pump_current': { type: 'line', yAxisIndex: 2, color: '#9c27b0', smooth: true },
+        'internal_pump_target': { type: 'line', yAxisIndex: 2, color: '#9c27b0', step: 'end', lineStyle: { type: 'dotted' } },
         'compressor_current': { type: 'line', yAxisIndex: 2, color: '#3f51b5', smooth: true },
         'compressor_pressure': { type: 'line', yAxisIndex: 2, color: '#00bcd4', smooth: true },
         'compressor_hours': { type: 'line', yAxisIndex: 2, color: '#607d8b', smooth: true },
@@ -856,6 +872,13 @@ function renderTemperatureChart(data) {
         'heating_circuit_3_pump_active': getCirculationPumpLabel(3),
         'dhw_pump_active': 'WW-Pumpe',
         'internal_pump_active': 'Int. Pumpe',
+        'internal_pump_target': 'Int. Pumpe soll %',
+        'internal_pump_current': 'Int. Pumpe ist %',
+        'compressor_speed_setpoint': 'Drehzahl soll',
+        'heating_circuit_0_supply_temp_target': 'HK0 VL soll',
+        'heating_circuit_1_supply_temp_target': 'HK1 VL soll',
+        'heating_circuit_2_supply_temp_target': 'HK2 VL soll',
+        'heating_circuit_3_supply_temp_target': 'HK3 VL soll',
 		// Power/COP/Flow
         'volumetric_flow': 'Volumenstrom',
         'thermal_power': 'Therm. Leistung',
@@ -863,8 +886,9 @@ function renderTemperatureChart(data) {
         'burner_modulation': 'Brenner Mod.'
     };
 
-    // Series with on/off states (names may contain user-defined circuit names)
+    // Series with on/off states (names may contain user-defined circuit names) and with numbers
     const booleanSeries = new Set();
+    const numericSeries = new Set();
 
     // Create series for selected fields
     selectedFields.forEach(field => {
@@ -879,6 +903,7 @@ function renderTemperatureChart(data) {
                 booleanSeries.add(fieldNames[field] || field);
                 numValue = value ? 1 : 0;
             } else {
+                if (typeof value === 'number') numericSeries.add(fieldNames[field] || field);
                 numValue = value;
             }
             // Return [timestamp, value] pair for ECharts time axis
@@ -893,7 +918,7 @@ function renderTemperatureChart(data) {
             step: config.step || false,
             yAxisIndex: config.yAxisIndex,
             itemStyle: { color: config.color },
-            lineStyle: { color: config.color, width: 2 },
+            lineStyle: { color: config.color, width: 2, ...config.lineStyle },
             showSymbol: symbolshow,
             connectNulls: nullconnect
         });
@@ -925,7 +950,9 @@ function renderTemperatureChart(data) {
 
                     if (value !== null && value !== undefined) {
                         // Format boolean values
-                        const displayValue = booleanSeries.has(param.seriesName) || param.seriesName.includes('aktiv') || param.seriesName.includes('Pumpe')
+                        const isOnOff = booleanSeries.has(param.seriesName) ||
+                            (!numericSeries.has(param.seriesName) && (param.seriesName.includes('aktiv') || param.seriesName.includes('Pumpe')));
+                        const displayValue = isOnOff
                             ? (value === 1 ? 'AN' : 'AUS')
                             : (typeof value === 'number' ? value.toFixed(2) : value);
                         result += `${param.marker} ${param.seriesName}: <strong>${displayValue}</strong><br/>`;

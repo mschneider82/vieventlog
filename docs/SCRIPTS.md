@@ -62,7 +62,7 @@ stehen ebenfalls zur Verfügung (siehe expr-Dokumentation). Schleifen gibt es ni
 | `dhwMode()` | Warmwasser-Betriebsart, z.B. "efficient", "off". |  |
 | `feature(name)` | Wert (properties.value) eines beliebigen Viessmann-Features oder nil. Feature-Namen siehe Dashboard / /api/features. | `feature("heating.circuits.0.heating.curve") ?? 0` |
 | `featureProp(name, property)` | Beliebige Eigenschaft eines Features, z.B. slope der Heizkurve oder active des Verdichters. | `featureProp("heating.circuits.0.heating.curve", "slope")` |
-| `history(column, minutes, agg)` | Aggregat einer Spalte der Temperatur-Historie dieses Geräts über die letzten Minuten. agg: "avg", "min", "max", "sum", "count", "last". Spalten wie outside_temp, dhw_temp, supply_temp, compressor_power (W), thermal_power (kW), compressor_active. Benötigt aktiviertes Temperatur-Logging. | `history("outside_temp", 120, "avg") > 18` |
+| `history(column, minutes, agg)` | Aggregat einer Spalte der Temperatur-Historie dieses Geräts über die letzten Minuten. agg: "avg", "min", "max", "sum", "count", "last". Spalten wie outside_temp, dhw_temp, supply_temp, compressor_power (W), thermal_power (kW), compressor_active, volumetric_flow (l/h), internal_pump_target/internal_pump_current (Pumpenleistung Soll/Ist in %). Benötigt aktiviertes Temperatur-Logging. | `history("outside_temp", 120, "avg") > 18` |
 
 ## Wetter
 
@@ -273,6 +273,26 @@ if drop >= 25 {
     " % gesunken. Bitte Filter der Außeneinheit und Hydraulik prüfen.", "maintenance")
 } else if drop < 15 {
   clearWarning("filter")
+} else {
+  false
+}
+```
+
+**Volumenstrom trotz hoher Pumpenleistung zu niedrig** (Zeitplan `*/15 * * * *`, benötigt Temperatur-Logging): Fordert
+die interne Pumpe bei laufendem Verdichter viel Leistung an, kommt aber wenig Volumenstrom an, deutet das auf Luft, einen
+zugesetzten Filter oder ein klemmendes Ventil hin. Die Grenze an die eigene Anlage anpassen:
+
+```
+let minFlow = 800; // l/h, darunter ist der Volumenstrom zu niedrig
+let running = history("compressor_active", 30, "min") == 1; // Verdichter lief die letzten 30 Minuten durch
+let pump = history("internal_pump_target", 30, "avg");
+let flow = history("volumetric_flow", 30, "avg");
+log("Pumpe soll:", pump, "%, Volumenstrom:", flow, "l/h, Verdichter lief:", running);
+if running && (pump ?? 0) >= 80 && flow != nil && flow < minFlow {
+  setWarning("flow", "Volumenstrom nur " + string(round(flow)) + " l/h, obwohl die interne Pumpe " + string(round(pump)) +
+    " % Leistung anfordert (Mittel 30 min). Bitte Filter, Entlüftung und Ventile prüfen.")
+} else if running && flow != nil && flow >= minFlow * 1.1 {
+  clearWarning("flow")
 } else {
   false
 }

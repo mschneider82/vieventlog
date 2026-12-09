@@ -644,7 +644,9 @@ Das Temperatur-Logging erfasst regelmäßig wichtige Sensordaten für historisch
 
 **Erfasste Daten:**
 - Alle Temperatursensoren (Außen, Vorlauf, Rücklauf, Puffer, etc.)
-- Kompressor-Daten (Drehzahl, Leistung, Ein-/Auslasstemperatur)
+- Kompressor-Daten (Drehzahl Ist und Soll, Leistung, Ein-/Auslasstemperatur)
+- Vorlauf-Solltemperaturen der Heizkreise
+- Interne Pumpe: Status und Leistung Soll/Ist in %
 - Effizienz-Kennzahlen (SCOP/SPF)
 - Weitere Sensoren (Volumenstrom, Druck, etc.)
 
@@ -916,7 +918,7 @@ if t > 18.5 {
 ### Ein Skript anlegen
 
 1. `/scripts` öffnen (Link „⚙️ Skripte“ auf der Startseite, im Dashboard oder im Assistenten).
-2. Eine **Vorlage** wählen (Warmwasser nach Außentemperatur, Warmwasser um 17 Uhr, Warmwasser bei Sonne, PV-Überschuss aus evcc, Wartungshinweis Filter) oder ein leeres Skript.
+2. Eine **Vorlage** wählen (Warmwasser nach Außentemperatur, Warmwasser um 17 Uhr, Warmwasser bei Sonne, PV-Überschuss aus evcc, Wartungshinweis Filter, Warnung Volumenstrom) oder ein leeres Skript.
 3. **Gerät** auswählen. Alle Funktionen im Skript beziehen sich auf dieses Gerät.
 4. **Zeitplan** im Cron-Format eintragen oder aus „Vorlage …“ wählen:
 

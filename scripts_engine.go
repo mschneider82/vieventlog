@@ -427,7 +427,8 @@ func scriptFunctions() []scriptFunc {
 			}},
 		{Name: "history", Category: "Werte", Sig: "history(column, minutes, agg)",
 			Desc: "Aggregat einer Spalte der Temperatur-Historie dieses Geräts über die letzten Minuten. agg: \"avg\", \"min\", \"max\", \"sum\", \"count\", \"last\". " +
-				"Spalten wie outside_temp, dhw_temp, supply_temp, compressor_power (W), thermal_power (kW), compressor_active. Benötigt aktiviertes Temperatur-Logging.",
+				"Spalten wie outside_temp, dhw_temp, supply_temp, compressor_power (W), thermal_power (kW), compressor_active, volumetric_flow (l/h), " +
+				"internal_pump_target/internal_pump_current (Pumpenleistung Soll/Ist in %). Benötigt aktiviertes Temperatur-Logging.",
 			Example: "history(\"outside_temp\", 120, \"avg\") > 18",
 			Impl: func(rc *scriptRun, args []any) (any, error) {
 				col, err := argStr(args, 0, "column")
