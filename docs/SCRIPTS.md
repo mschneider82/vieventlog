@@ -24,6 +24,10 @@ Zeitplan (Cron) im Hintergrund ausgeführt. Jedes Skript gehört zu genau einem 
 - **Aktionen** (`set...`, `start...`) prüfen zuerst den aktuellen Wert und rufen die API nur auf, wenn sich etwas ändert.
   Sie geben `true` zurück, wenn etwas geändert wurde, sonst `false`. Eine identische Aktion wird innerhalb von 15 Minuten
   nicht wiederholt (die Cloud übernimmt neue Werte verzögert). Maximal 10 Aktionen pro Lauf.
+- **Hinweise**: `setWarning` zeigt eigene Warn- und Wartungshinweise dauerhaft oberhalb von Event-Log und Dashboard an,
+  auch nach einem Neustart. Die Überwachungslogik steckt im Skript; ruft es `setWarning` bei jedem Lauf mit derselben id auf,
+  bleibt es bei einem Hinweis. Sind die Werte wieder normal, entfernt `clearWarning` ihn. Im Banner ausgeblendete Hinweise
+  erscheinen erst wieder, wenn das Skript sie entfernt und später erneut setzt (oder das level ändert).
 - **Testlauf**: führt das Skript aus, ohne Aktionen auszuführen oder Variablen zu speichern, und zeigt, was passieren würde.
 - Ein Wert ist `nil`, wenn das Gerät das Feature nicht hat oder (bei `history`) keine Daten vorliegen. Mit `??` einen Ersatzwert angeben.
 
@@ -101,6 +105,13 @@ stehen ebenfalls zur Verfügung (siehe expr-Dokumentation). Schleifen gibt es ni
 | `get(key[, default])` | Liest eine dauerhaft gespeicherte Variable dieses Skripts (bleibt zwischen Läufen erhalten). | `get("mode", "normal")` |
 | `set(key, value)` | Speichert eine Variable dauerhaft (nicht im Testlauf). Gibt value zurück. | `set("mode", "sommer")` |
 | `log(values...)` | Schreibt eine Zeile in das Ausführungsprotokoll. Gibt true zurück. | `log("Außen:", outsideTemp())` |
+
+## Hinweise
+
+| Funktion | Beschreibung | Beispiel |
+|---|---|---|
+| `setWarning(id, message[, level])` | Zeigt einen dauerhaften Hinweis oberhalb von Event-Log und Dashboard an, bis das Skript ihn mit clearWarning entfernt. Ein erneuter Aufruf mit derselben id aktualisiert den Hinweis, statt einen neuen anzulegen. level: "info", "maintenance" (Wartung), "warning" (Standard) oder "error" (Störung). Gibt true zurück, wenn der Hinweis neu ist oder geändert wurde. | `setWarning("filter", "Volumenstrom dauerhaft gesunken. Bitte Filter überprüfen.", "maintenance")` |
+| `clearWarning(id)` | Entfernt einen mit setWarning gesetzten Hinweis dieses Skripts. Gibt true zurück, wenn einer aktiv war. | `clearWarning("filter")` |
 
 ## Aktionen
 
@@ -252,6 +263,25 @@ if t > 16 {
 
 ```
 setNoiseReductionMode(timeBetween("22:00", "06:00") ? "maxReduced" : "notReduced")
+```
+
+**Wartungshinweis Filter** (Zeitplan `0 * * * *`, benötigt Temperatur-Logging): Ein verschmutzter Filter in der
+Außeneinheit lässt den Volumenstrom schleichend sinken. Das Skript vergleicht den höchsten Volumenstrom der letzten 24 Stunden
+(Pumpe auf voller Drehzahl) mit einem Referenzwert und zeigt einen Hinweis an, bis der Wert wieder normal ist:
+
+```
+let ref = 1400; // Volumenstrom in l/h bei sauberem Filter, z.B. aus dem Diagramm im Dashboard
+let flow = history("volumetric_flow", 1440, "max");
+let drop = flow == nil ? 0 : (1 - flow / ref) * 100;
+log("Volumenstrom:", flow, "l/h, Abfall:", round(drop), "%");
+if drop >= 25 {
+  setWarning("filter", "Der Volumenstrom ist gegenüber dem Referenzwert um " + string(round(drop)) +
+    " % gesunken. Bitte Filter der Außeneinheit und Hydraulik prüfen.", "maintenance")
+} else if drop < 15 {
+  clearWarning("filter")
+} else {
+  false
+}
 ```
 
 **Zustand merken**: nur einmal pro Tag melden, wenn der Speicher kalt ist:

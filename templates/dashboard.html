@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Device Dashboard - ViEventLog</title>
     <link rel="stylesheet" href="/static/css/dashboard.css">
+    <link rel="stylesheet" href="/static/css/script-warnings.css">
     <script src="/static/js/d3.v7.min.js"></script>
 </head>
 <body>
@@ -31,6 +32,8 @@
                 </div>
             </div>
         </header>
+
+        <div id="scriptWarnings" class="script-warnings" hidden></div>
 
         <div class="controls">
             <div class="install-select">
@@ -67,5 +70,6 @@
     <script src="/static/js/dashboard-render-schedule.js"></script>
     <script src="/static/js/dashboard-temperature-chart.js"></script>
     <script src="/static/js/dashboard-controls.js"></script>
+    <script src="/static/js/script-warnings.js"></script>
 </body>
 </html>

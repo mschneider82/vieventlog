@@ -46,7 +46,7 @@ type scriptDevice struct {
 type scriptAction struct {
 	Function string `json:"function"`
 	Args     []any  `json:"args"`
-	Status   string `json:"status"` // executed, dry-run, unchanged, recently-done, error
+	Status   string `json:"status"` // executed, dry-run, unchanged, recently-done, updated (warning text), error
 	Detail   string `json:"detail,omitempty"`
 }
 
@@ -297,7 +297,7 @@ func (rc *scriptRun) action(fn string, args []any, unchanged bool, h http.Handle
 
 	executed := 0
 	for _, x := range rc.actions {
-		if x.Status == "executed" || x.Status == "dry-run" {
+		if (x.Status == "executed" || x.Status == "dry-run") && !scriptWarningFuncs[x.Function] {
 			executed++
 		}
 	}
@@ -778,7 +778,8 @@ func scriptFunctions() []scriptFunc {
 			}},
 	}
 	funcs = append(funcs, scriptWeatherFunctions()...)
-	return append(funcs, scriptExternalFunctions()...)
+	funcs = append(funcs, scriptExternalFunctions()...)
+	return append(funcs, scriptWarningFunctions()...)
 }
 
 // scriptCompileOptions builds the expr options; rc is nil for syntax checks only

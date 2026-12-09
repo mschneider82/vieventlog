@@ -35,7 +35,7 @@ textarea.code {
 .st { display: inline-block; min-width: 92px; font-family: -apple-system, sans-serif; font-size: 12px; padding: 1px 6px; border-radius: 8px; margin-right: 6px; text-align: center; }
 .st.executed { background: rgba(76, 175, 80, 0.2); color: var(--ok); }
 .st.dry-run { background: rgba(102, 126, 234, 0.2); color: var(--accent); }
-.st.unchanged, .st.recently-done { background: rgba(255, 255, 255, 0.08); color: var(--muted); }
+.st.unchanged, .st.recently-done, .st.updated { background: rgba(255, 255, 255, 0.08); color: var(--muted); }
 .st.error { background: rgba(224, 93, 93, 0.2); color: var(--danger); }
 
 .runs-header { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; border-top: 1px solid var(--border); padding-top: 12px; }

@@ -69,12 +69,32 @@
                 '}',
             ].join('\n'),
         },
+        filter: {
+            name: 'Wartungshinweis Filter',
+            description: 'Hinweis im Dashboard, wenn der Volumenstrom gegenüber dem Referenzwert um 25 % gesunken ist',
+            schedule: '0 * * * *',
+            code: [
+                '// Benötigt Temperatur-Logging. Referenzwert bei sauberem Filter, z.B. aus dem Diagramm im Dashboard',
+                'let ref = 1400; // l/h',
+                'let flow = history("volumetric_flow", 1440, "max"); // höchster Wert der letzten 24 h',
+                'let drop = flow == nil ? 0 : (1 - flow / ref) * 100;',
+                'log("Volumenstrom:", flow, "l/h, Abfall:", round(drop), "%");',
+                'if drop >= 25 {',
+                '  setWarning("filter", "Der Volumenstrom ist gegenüber dem Referenzwert um " + string(round(drop)) +',
+                '    " % gesunken. Bitte Filter der Außeneinheit und Hydraulik prüfen.", "maintenance")',
+                '} else if drop < 15 {',
+                '  clearWarning("filter")',
+                '} else {',
+                '  false // Schaltlücke: Hinweis unverändert lassen',
+                '}',
+            ].join('\n'),
+        },
         blank: { name: 'Neues Skript', description: '', schedule: '*/5 * * * *', code: 'log("Außen:", outsideTemp())' },
     };
 
     const STATUS_LABELS = {
         executed: 'ausgeführt', 'dry-run': 'würde ausführen', unchanged: 'unverändert',
-        'recently-done': 'kürzlich erledigt', error: 'Fehler',
+        'recently-done': 'kürzlich erledigt', updated: 'aktualisiert', error: 'Fehler',
     };
 
     const state = { scripts: [], devices: [], current: null, dirty: false };

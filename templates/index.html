@@ -592,6 +592,7 @@
     <!-- ECharts 6.0.0 and Luxon 3.7.2 (embedded in binary) -->
     <script src="/static/js/echarts.min.js"></script>
     <script src="/static/js/luxon.min.js"></script>
+    <link rel="stylesheet" href="/static/css/script-warnings.css">
 </head>
 <body>
     <div class="container">
@@ -622,6 +623,8 @@
                 <div id="deviceInfo"></div>
             </div>
         </header>
+
+        <div id="scriptWarnings" class="script-warnings" hidden></div>
 
         <div class="controls">
             <div class="control-group">
@@ -2289,5 +2292,6 @@ ${formatEventBody(event.body)}
             await loadEvents();
         };
     </script>
+    <script src="/static/js/script-warnings.js"></script>
 </body>
 </html>

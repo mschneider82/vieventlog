@@ -1,0 +1,32 @@
+/* Banner for warnings set by scripts (event log and dashboard) */
+.script-warnings { display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; }
+.script-warnings[hidden] { display: none; }
+
+.script-warning {
+    --sw-color: #f97316;
+    display: flex; align-items: flex-start; gap: 14px;
+    padding: 14px 18px; border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.1); border-left: 4px solid var(--sw-color);
+    background: linear-gradient(135deg, #1e1e2e 0%, #262637 100%);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+    color: #e0e0e0; font-size: 14px; line-height: 1.5;
+}
+.script-warning.lvl-error { --sw-color: #ef4444; background: linear-gradient(135deg, #2e1a1f 0%, #33202a 100%); }
+.script-warning.lvl-warning { --sw-color: #f97316; }
+.script-warning.lvl-maintenance { --sw-color: #eab308; }
+.script-warning.lvl-info { --sw-color: #667eea; }
+
+.script-warning .sw-icon { font-size: 22px; line-height: 1.2; flex-shrink: 0; }
+.script-warning .sw-body { flex: 1; min-width: 0; }
+.script-warning .sw-title strong { color: var(--sw-color); font-size: 15px; }
+.script-warning .sw-meta { color: #a0a0b0; font-size: 12px; }
+.script-warning .sw-meta a { color: #a0a0b0; }
+.script-warning .sw-meta a:hover { color: #fff; }
+.script-warning .sw-message { margin-top: 4px; white-space: pre-line; overflow-wrap: anywhere; }
+
+/* Reset the page-wide button styles of event log and dashboard */
+.script-warning .sw-dismiss {
+    flex-shrink: 0; width: auto; background: none; border: none; box-shadow: none; color: #a0a0b0; cursor: pointer;
+    font-size: 16px; font-weight: normal; padding: 2px 6px; border-radius: 6px; line-height: 1;
+}
+.script-warning .sw-dismiss:hover { color: #fff; background: rgba(255, 255, 255, 0.1); box-shadow: none; transform: none; }
