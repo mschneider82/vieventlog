@@ -736,7 +736,12 @@
                                 </button>
                             </span>
                         </div>
-                    ` : ''}
+                    ` : (kf.evaporatorBaseHeater ? `
+                        <div class="status-item" title="heating.evaporators.0.heater.base">
+                            <span class="status-label">Wannenheizung</span>
+                            <span class="status-value">${kf.evaporatorBaseHeater.value ? '🟢 An' : '⚪ Aus'}</span>
+                        </div>
+                    ` : '')}
                 `;
             } else if (hasBurner) {
                 title = '🔥 Brenner';
