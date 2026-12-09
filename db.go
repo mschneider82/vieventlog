@@ -144,8 +144,7 @@ func InitEventDatabase(dbPath string) error {
 		cop REAL,
 		four_way_valve TEXT,
 		burner_modulation REAL,
-		secondary_heat_generator_status TEXT,
-		secondary_heat_generator_temperature_current REAL
+		secondary_heat_generator_status TEXT
 	);
 
 	CREATE INDEX IF NOT EXISTS idx_temp_timestamp ON temperature_snapshots(timestamp);
