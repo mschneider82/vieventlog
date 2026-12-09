@@ -791,7 +791,9 @@
                 'I.135': true,  // Abtauen aktiv im Regelbetrieb
                 'S.176': true,  // Wärmepumpenregelung: Abtauen angefordert
                 'S.187': true,  // Passiver Frostschutz Wärmepumpe
-//                'S.427': true,  // Leistungsbegrenzung durch Netzbetreiber
+                'S.427': true,  // Leistungsbegrenzung durch Netzbetreiber (Zeile Smart Grid)
+                'S.120': true,  // Smart Grid Normalbetrieb
+                'S.121': true,  // Smart Grid empfohlener Betrieb
                 'S.432': true,  // Abtauung des Lüfters aktiv
                 'S.131': true,  // Heizwasser-Durchlauferhitzer: Stufe 1 aktiv
                 'S.132': true,  // Heizwasser-Durchlauferhitzer: Stufe 2 aktiv
@@ -1321,8 +1323,8 @@ ${formatEventBody(event.body)}
                 'S.176': { label: 'Abtauen Anfr.', description: 'Wärmepumpenregelung: Abtauen angefordert', color: '#06b6d4', gradient: 'linear-gradient(135deg, #06b6d4 0%, #0891b2 100%)', icon: '❄️' },
                 'S.187': { label: 'Frostschutz', description: 'Passiver Frostschutz Wärmepumpe eingeschaltet', color: '#3b82f6', gradient: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)', icon: '🧊' },
                 'S.427': { label: '§14a EnWG', description: 'Leistungsbegrenzung durch Netzbetreiber nach §14a EnWG', color: '#e11d48', gradient: 'linear-gradient(135deg, #e11d48 0%, #be123c 100%)', icon: '⚡' },
-                'S.120': { label: 'Smart Grid', description: 'Normalbetrieb', color: '#22c55e', gradient: 'linear-gradient(135deg, #22c55e 0%, #16a34a 100%)', icon: '⚡' },
-                'S.121': { label: 'Smart Grid', description: 'Empfohlener Betrieb', color: '#f59555', gradient: 'linear-gradient(135deg, #f59555 0%, #d97706 100%)', icon: '⚡' },
+                'S.120': { label: 'SG Normal', description: 'Smart Grid: Normalbetrieb', color: '#22c55e', gradient: 'linear-gradient(135deg, #22c55e 0%, #16a34a 100%)', icon: '⚡' },
+                'S.121': { label: 'SG Empfohlen', description: 'Smart Grid: Empfohlener Betrieb', color: '#f59555', gradient: 'linear-gradient(135deg, #f59555 0%, #d97706 100%)', icon: '⚡' },
                 'S.432': { label: 'Abtauen Lüfter', description: 'Abtauung des Lüfters aktiv', color: '#f59e0b', gradient: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)', icon: '💧' },
                 'S.131': { label: 'Zusatz Stufe 1', description: 'Heizwasser-Durchlauferhitzer: Stufe 1 aktiv', color: '#fb923c', gradient: 'linear-gradient(135deg, #fb923c 0%, #f97316 100%)', icon: '🔥' },
                 'S.132': { label: 'Zusatz Stufe 2', description: 'Heizwasser-Durchlauferhitzer: Stufe 2 aktiv', color: '#f97316', gradient: 'linear-gradient(135deg, #f97316 0%, #ea580c 100%)', icon: '🔥' },
@@ -1936,6 +1938,8 @@ ${formatEventBody(event.body)}
                         ongoing: true
                     });
                 });
+                // Draw §14a limitation (S.427) last, on top of S.120/S.121 that may run at the same time
+                lane.smartGridSpans.sort((a, b) => (a.code === 'S.427') - (b.code === 'S.427'));
                 
             });
 
