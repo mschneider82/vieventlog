@@ -392,6 +392,10 @@ type TemperatureSnapshot struct {
 	InternalPumpTarget  *float64 `json:"internal_pump_target,omitempty"`
 	InternalPumpCurrent *float64 `json:"internal_pump_current,omitempty"`
 
+	// Fans of the outdoor unit in percent (heating.primaryCircuit.fans.0/1.current, #271)
+	Fan0Speed *float64 `json:"fan_0_speed,omitempty"`
+	Fan1Speed *float64 `json:"fan_1_speed,omitempty"`
+
 	// Flow/Energy
 	VolumetricFlow *float64 `json:"volumetric_flow,omitempty"`
 	ThermalPower   *float64 `json:"thermal_power,omitempty"`

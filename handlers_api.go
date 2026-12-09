@@ -1167,9 +1167,15 @@ func HandleConsumptionStats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Return the stats
+	// Return the stats; hasPowerData = false hides the consumption tile (#281)
+	hasPowerData, err := HasElectricityData(installationID, gatewaySerial, deviceID)
+	if err != nil {
+		log.Printf("Failed to check electricity data: %v", err)
+		hasPowerData = true
+	}
 	json.NewEncoder(w).Encode(map[string]interface{}{
-		"success": true,
-		"stats":   stats,
+		"success":      true,
+		"stats":        stats,
+		"hasPowerData": hasPowerData,
 	})
 }

@@ -709,6 +709,25 @@ func runSchemaMigrations() error {
 		log.Println("Migration 11 completed: Added internal_pump_target/current, compressor_speed_setpoint, heating_circuit_0-3_supply_temp_target")
 	}
 
+	// Migration 12: Add fan speeds of the outdoor unit (#271)
+	if !migrationApplied("add_fan_speeds") {
+		log.Println("Running migration 12: Adding fan speed fields")
+
+		for _, colName := range []string{"fan_0_speed", "fan_1_speed"} {
+			if !columnExists("temperature_snapshots", colName) {
+				_, err := eventDB.Exec(fmt.Sprintf("ALTER TABLE temperature_snapshots ADD COLUMN %s REAL", colName))
+				if err != nil {
+					return fmt.Errorf("migration 12 failed (%s): %v", colName, err)
+				}
+			}
+		}
+
+		if err := recordMigration(12, "add_fan_speeds", "Add fan speeds of the outdoor unit (#271)"); err != nil {
+			return fmt.Errorf("failed to record migration 12: %v", err)
+		}
+		log.Println("Migration 12 completed: Added fan_0_speed, fan_1_speed")
+	}
+
 	return nil
 }
 
@@ -1086,9 +1105,9 @@ func SaveTemperatureSnapshot(snapshot *TemperatureSnapshot) error {
 			heating_circuit_1_pump_active, heating_circuit_2_pump_active, heating_circuit_3_pump_active,
 			internal_pump_target, internal_pump_current, compressor_speed_setpoint,
 			heating_circuit_0_supply_temp_target, heating_circuit_1_supply_temp_target, heating_circuit_2_supply_temp_target, heating_circuit_3_supply_temp_target,
-			secondary_heat_generator_temperature_current
+			secondary_heat_generator_temperature_current, fan_0_speed, fan_1_speed
 		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-			?, ?, ?, ?, ?, ?, ?, ?)
+			?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`
 
 	_, err := eventDB.Exec(insertSQL,
@@ -1156,6 +1175,8 @@ func SaveTemperatureSnapshot(snapshot *TemperatureSnapshot) error {
 		snapshot.HeatingCircuit2SupplyTempTarget,
 		snapshot.HeatingCircuit3SupplyTempTarget,
 		snapshot.SecondaryHeatGeneratorTemperatureCurrent,
+		snapshot.Fan0Speed,
+		snapshot.Fan1Speed,
 	)
 
 	if err != nil {
@@ -1193,7 +1214,7 @@ func GetTemperatureSnapshots(installationID, gatewayID, deviceID string, startTi
 			heating_circuit_1_pump_active, heating_circuit_2_pump_active, heating_circuit_3_pump_active,
 			internal_pump_target, internal_pump_current, compressor_speed_setpoint,
 			heating_circuit_0_supply_temp_target, heating_circuit_1_supply_temp_target, heating_circuit_2_supply_temp_target, heating_circuit_3_supply_temp_target,
-			secondary_heat_generator_temperature_current
+			secondary_heat_generator_temperature_current, fan_0_speed, fan_1_speed
 		FROM temperature_snapshots
 		WHERE installation_id = ? AND timestamp >= ? AND timestamp <= ?
 	`
@@ -1295,6 +1316,8 @@ func GetTemperatureSnapshots(installationID, gatewayID, deviceID string, startTi
 			&snapshot.HeatingCircuit2SupplyTempTarget,
 			&snapshot.HeatingCircuit3SupplyTempTarget,
 			&snapshot.SecondaryHeatGeneratorTemperatureCurrent,
+			&snapshot.Fan0Speed,
+			&snapshot.Fan1Speed,
 		)
 
 		if err != nil {
@@ -1435,6 +1458,23 @@ func SetTemperatureLogSettings(settings *TemperatureLogSettings) error {
 }
 
 // GetConsumptionStats calculates aggregated consumption statistics for a given time period
+// HasElectricityData reports whether the history of a device contains electrical power at all.
+// Some devices (e.g. Vitocal 222-S) don't report it, then no consumption can be calculated (#281).
+func HasElectricityData(installationID, gatewayID, deviceID string) (bool, error) {
+	if !dbInitialized || eventDB == nil {
+		return false, fmt.Errorf("database not initialized")
+	}
+
+	dbMutex.RLock()
+	defer dbMutex.RUnlock()
+
+	var exists int
+	err := eventDB.QueryRow(`SELECT EXISTS(SELECT 1 FROM temperature_snapshots
+		WHERE installation_id = ? AND gateway_id = ? AND device_id = ? AND compressor_power > 0)`,
+		installationID, gatewayID, deviceID).Scan(&exists)
+	return exists == 1, err
+}
+
 func GetConsumptionStats(installationID, gatewayID, deviceID string, startTime, endTime time.Time) (*ConsumptionStats, error) {
 	if !dbInitialized || eventDB == nil {
 		return nil, fmt.Errorf("database not initialized")

@@ -631,6 +631,12 @@ func extractFeatureIntoSnapshot(feature Feature, snapshot *TemperatureSnapshot, 
 	case "heating.boiler.pumps.internal.current":
 		snapshot.InternalPumpCurrent = getFloatValue(feature.Properties)
 
+	// Fans of the outdoor unit (#271)
+	case "heating.primaryCircuit.fans.0.current":
+		snapshot.Fan0Speed = getFloatValue(feature.Properties)
+	case "heating.primaryCircuit.fans.1.current":
+		snapshot.Fan1Speed = getFloatValue(feature.Properties)
+
 	// Flow/Energy
 	case "heating.sensors.volumetricFlow.allengra":
 		snapshot.VolumetricFlow = getFloatValue(feature.Properties)

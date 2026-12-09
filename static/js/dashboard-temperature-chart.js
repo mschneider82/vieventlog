@@ -632,6 +632,8 @@ function renderFilters() {
         'internal_pump_active': '🔄 Interne Pumpe',
         'internal_pump_target': '🎯 Interne Pumpe Leistung soll (%)',
         'internal_pump_current': '🔄 Interne Pumpe Leistung ist (%)',
+        'fan_0_speed': '🌀 Lüfter 1 (%)',
+        'fan_1_speed': '🌀 Lüfter 2 (%)',
 
         // Flow/Energy
         'volumetric_flow': '💧 Volumenstrom',
@@ -663,7 +665,7 @@ function renderFilters() {
         'Kompressor': ['compressor_active', 'compressor_speed', 'compressor_speed_setpoint', 'compressor_current', 'compressor_pressure',
                       'compressor_oil_temp', 'compressor_motor_temp', 'compressor_inlet_temp', 'compressor_outlet_temp',
                       'compressor_hours', 'compressor_starts', 'compressor_power'],
-        'Info': [...circulationPumpFields, 'dhw_pump_active', 'internal_pump_active', 'internal_pump_target', 'internal_pump_current', 'four_way_valve_target', 'four_way_valve_current'],
+        'Info': [...circulationPumpFields, 'dhw_pump_active', 'internal_pump_active', 'internal_pump_target', 'internal_pump_current', 'fan_0_speed', 'fan_1_speed', 'four_way_valve_target', 'four_way_valve_current'],
         'Energie': ['volumetric_flow', 'pressure_supply', 'thermal_power', 'cop'],
         'Betrieb': ['burner_modulation', 'secondary_heat_generator_status']
     };
@@ -805,6 +807,8 @@ function renderTemperatureChart(data) {
         // Percent on the left axis like the 4/3 valve position, flow (l/h) on the right axis would squash it
         'internal_pump_current': { type: 'line', yAxisIndex: 0, color: '#9c27b0', smooth: true },
         'internal_pump_target': { type: 'line', yAxisIndex: 0, color: '#9c27b0', step: 'end', lineStyle: { type: 'dotted' } },
+        'fan_0_speed': { type: 'line', yAxisIndex: 0, color: '#26a69a', smooth: true },
+        'fan_1_speed': { type: 'line', yAxisIndex: 0, color: '#80cbc4', smooth: true },
         'compressor_current': { type: 'line', yAxisIndex: 2, color: '#3f51b5', smooth: true },
         'compressor_pressure': { type: 'line', yAxisIndex: 2, color: '#00bcd4', smooth: true },
         'compressor_hours': { type: 'line', yAxisIndex: 2, color: '#607d8b', smooth: true },
@@ -880,6 +884,8 @@ function renderTemperatureChart(data) {
         'internal_pump_active': 'Int. Pumpe',
         'internal_pump_target': 'Int. Pumpe soll %',
         'internal_pump_current': 'Int. Pumpe ist %',
+        'fan_0_speed': 'Lüfter 1 %',
+        'fan_1_speed': 'Lüfter 2 %',
         'compressor_speed_setpoint': 'Drehzahl soll',
         'heating_circuit_0_supply_temp_target': 'HK0 VL soll',
         'heating_circuit_1_supply_temp_target': 'HK1 VL soll',

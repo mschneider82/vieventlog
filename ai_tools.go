@@ -343,6 +343,7 @@ const aiSchemaNotes = `Hinweise:
   internal_pump_target/internal_pump_current = Leistung der internen Pumpe in % (Soll/Ist), compressor_speed_setpoint = Soll-Drehzahl,
   heating_circuit_N_supply_temp_target = Vorlauf-Solltemperatur von Heizkreis N. pressure_supply = Anlagendruck in bar.
   secondary_heat_generator_status (Text: heating/on/standby/off) und secondary_heat_generator_temperature_current = Zusatzheizung (Hybrid).
+  fan_0_speed/fan_1_speed = Drehzahl der Lüfter der Außeneinheit in % (0 = aus).
   supply_temp/return_temp = Vor-/Rücklauf, dhw_temp = Warmwasserspeicher, outside_temp = Außentemperatur.
   burner_modulation in % (Gasheizung).
   Energie eines Intervalls: compressor_power * sample_interval / 60 = Wh, thermal_power * sample_interval / 60 = kWh.
