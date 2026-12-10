@@ -9,6 +9,7 @@ let availableDataFields = new Set();
 let selectedFields = new Set();
 let cachedTemperatureData = null;  // Store current data for re-rendering
 let savedFieldsLoaded = false;     // Flag: persisted fields loaded once from localStorage
+let extraFiltersOpen = null;       // Setpoint filter row: null = open only while one of its fields is selected
 
 // User preferences for chart display (previously auto-determined based on time range)
 let nullconnect = false;  // Connect points across null values
@@ -657,18 +658,30 @@ function renderFilters() {
                    'hp_primary_circuit_supply_temp', 'hp_secondary_circuit_supply_temp',
                    'heating_circuit_0_supply_temp', 'heating_circuit_1_supply_temp',
                    'heating_circuit_2_supply_temp', 'heating_circuit_3_supply_temp',
-                   'heating_circuit_0_supply_temp_target', 'heating_circuit_1_supply_temp_target',
-                   'heating_circuit_2_supply_temp_target', 'heating_circuit_3_supply_temp_target',
                    'heating_circuit_0_delta_t', 'heating_circuit_1_delta_t',
                    'heating_circuit_2_delta_t', 'heating_circuit_3_delta_t',
                    'primary_supply_temp', 'secondary_supply_temp', 'primary_return_temp', 'secondary_return_temp'],
-        'Kompressor': ['compressor_active', 'compressor_speed', 'compressor_speed_setpoint', 'compressor_current', 'compressor_pressure',
+        'Kompressor': ['compressor_active', 'compressor_speed', 'compressor_current', 'compressor_pressure',
                       'compressor_oil_temp', 'compressor_motor_temp', 'compressor_inlet_temp', 'compressor_outlet_temp',
                       'compressor_hours', 'compressor_starts', 'compressor_power'],
-        'Info': [...circulationPumpFields, 'dhw_pump_active', 'internal_pump_active', 'internal_pump_target', 'internal_pump_current', 'fan_0_speed', 'fan_1_speed', 'four_way_valve_target', 'four_way_valve_current'],
+        'Info': [...circulationPumpFields, 'dhw_pump_active', 'internal_pump_active', 'four_way_valve_target', 'four_way_valve_current'],
         'Energie': ['volumetric_flow', 'pressure_supply', 'thermal_power', 'cop'],
         'Betrieb': ['burner_modulation', 'secondary_heat_generator_status']
     };
+
+    // Setpoints and actuator values get a row of their own that starts collapsed,
+    // so the columns above stay short (#302)
+    const extraFields = ['heating_circuit_0_supply_temp_target', 'heating_circuit_1_supply_temp_target',
+                         'heating_circuit_2_supply_temp_target', 'heating_circuit_3_supply_temp_target',
+                         'compressor_speed_setpoint', 'internal_pump_target', 'internal_pump_current',
+                         'fan_0_speed', 'fan_1_speed'].filter(f => availableDataFields.has(f));
+
+    const checkboxHtml = field => `
+                <label class="filter-checkbox">
+                    <input type="checkbox" value="${field}" ${selectedFields.has(field) ? 'checked' : ''} onchange="toggleField('${field}')">
+                    <span>${fieldLabels[field] || field}</span>
+                </label>
+            `;
 
     let html = '<div class="filter-categories">';
 	
@@ -690,16 +703,7 @@ function renderFilters() {
         html += `<h4>${category}</h4>`;
         html += `<div class="filter-checkboxes">`;
 
-        availableInCategory.forEach(field => {
-            const checked = selectedFields.has(field) ? 'checked' : '';
-            const label = fieldLabels[field] || field;
-            html += `
-                <label class="filter-checkbox">
-                    <input type="checkbox" value="${field}" ${checked} onchange="toggleField('${field}')">
-                    <span>${label}</span>
-                </label>
-            `;
-        });
+        availableInCategory.forEach(field => { html += checkboxHtml(field); });
 		// display save/reset fileds butons underneath the last field list
 		if ( categoriesCnt == btnPos) {
             html += `
@@ -713,6 +717,17 @@ function renderFilters() {
     });
 
     html += '</div>';
+
+    // Outside the grid: a row spanning all columns would keep auto-fit from collapsing empty tracks
+    if (extraFields.length > 0) {
+        const open = extraFiltersOpen ?? extraFields.some(f => selectedFields.has(f));
+        html += `<details class="filter-category-extra" ${open ? 'open' : ''} ontoggle="extraFiltersOpen = this.open">`;
+        html += `<summary>Soll-/Stellwerte (${extraFields.length})</summary>`;
+        html += `<div class="filter-checkboxes">`;
+        extraFields.forEach(field => { html += checkboxHtml(field); });
+        html += `</div></details>`;
+    }
+
     filtersContainer.innerHTML = html;
 }
 
@@ -782,10 +797,10 @@ function renderTemperatureChart(data) {
         'heating_circuit_2_supply_temp_target': { type: 'line', yAxisIndex: 0, color: '#2980b9', step: 'end', lineStyle: { type: 'dotted' } },
         'heating_circuit_3_supply_temp_target': { type: 'line', yAxisIndex: 0, color: '#8e44ad', step: 'end', lineStyle: { type: 'dotted' } },
         // Temperature spreads (deltaT)
-        'heating_circuit_0_delta_t': { type: 'line', yAxisIndex: 0, color: '#f39c12', smooth: true, lineStyle: { type: 'dashed' } },
-        'heating_circuit_1_delta_t': { type: 'line', yAxisIndex: 0, color: '#1abc9c', smooth: true, lineStyle: { type: 'dashed' } },
-        'heating_circuit_2_delta_t': { type: 'line', yAxisIndex: 0, color: '#3498db', smooth: true, lineStyle: { type: 'dashed' } },
-        'heating_circuit_3_delta_t': { type: 'line', yAxisIndex: 0, color: '#9b59b6', smooth: true, lineStyle: { type: 'dashed' } },
+        'heating_circuit_0_delta_t': { type: 'line', yAxisIndex: 0, color: '#f39c12', smooth: true },
+        'heating_circuit_1_delta_t': { type: 'line', yAxisIndex: 0, color: '#1abc9c', smooth: true },
+        'heating_circuit_2_delta_t': { type: 'line', yAxisIndex: 0, color: '#3498db', smooth: true },
+        'heating_circuit_3_delta_t': { type: 'line', yAxisIndex: 0, color: '#9b59b6', smooth: true },
 
 		// 4/3 Valve Position
 		'four_way_valve_current': { type: 'line', yAxisIndex: 0, color: '#57bb8a', smooth: true },
@@ -1221,6 +1236,27 @@ chartStyles.textContent = `
 .filter-checkbox input {
     margin-right: 8px;
     cursor: pointer;
+}
+
+.filter-category-extra {
+    margin-top: 15px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(255,255,255,0.1);
+}
+
+.filter-category-extra summary {
+    font-size: 0.95rem;
+    color: #e0e0e0;
+    font-weight: 600;
+    cursor: pointer;
+    user-select: none;
+}
+
+.filter-category-extra .filter-checkboxes {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 8px 15px;
+    margin-top: 10px;
 }
 
 .chart-display-options {

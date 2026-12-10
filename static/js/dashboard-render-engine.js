@@ -526,6 +526,8 @@
                 secondaryHeatGeneratorStatus: find(['heating.secondaryHeatGenerator.status']),
                 fanRing: findNested('heating.heater.fanRing', 'active'),
                 condensatePan: findNested('heating.heater.condensatePan', 'active'),
+                // Split units (Vitocal 222-S) report the pan heater at the evaporator instead (#304)
+                evaporatorBaseHeater: findNested('heating.evaporators.0.heater.base', 'active'),
                 expansionValve_0: find(['heating.sensors.valve.0.expansion.target']),
                 expansionValve_1: find(['heating.sensors.valve.1.expansion.target']),
 
