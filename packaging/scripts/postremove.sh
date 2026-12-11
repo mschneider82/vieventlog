@@ -8,15 +8,20 @@ fi
 
 # Bei purge: User und Daten entfernen
 if [ "$1" = "purge" ]; then
-    if getent passwd vieventlog >/dev/null; then
-        userdel vieventlog >/dev/null 2>&1 || true
+    if getent passwd vicockpit >/dev/null; then
+        userdel vicockpit >/dev/null 2>&1 || true
     fi
 
-    if [ -d /var/lib/vieventlog ]; then
-        rm -rf /var/lib/vieventlog
+    if [ -d /var/lib/vicockpit ]; then
+        rm -rf /var/lib/vicockpit
     fi
 
-    echo "ViEventLog wurde vollständig entfernt (inkl. Konfiguration und Daten)."
+    # Link left at the old ViEventLog path when the data was taken over
+    if [ -L /var/lib/vieventlog ] && [ "$(readlink /var/lib/vieventlog)" = /var/lib/vicockpit ]; then
+        rm -f /var/lib/vieventlog
+    fi
+
+    echo "ViCockpit wurde vollständig entfernt (inkl. Konfiguration und Daten)."
 fi
 
 exit 0

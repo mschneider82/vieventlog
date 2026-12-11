@@ -1,13 +1,13 @@
-# Docker Compose configuration for ViEventLog
+# Docker Compose configuration for ViCockpit
 # Multiple example configurations provided
 
 version: '3.8'
 
 services:
   # Example 1: Using environment variables for single account
-  vieventlog-env:
-    image: ghcr.io/mschneider82/vieventlog:latest
-    container_name: vieventlog-env
+  vicockpit-env:
+    image: ghcr.io/mschneider82/vicockpit:latest
+    container_name: vicockpit-env
     ports:
       - "5000:5000"
     environment:
@@ -28,9 +28,9 @@ services:
       - env
 
   # Example 2: Using file storage for multi-account setup
-  vieventlog-file:
-    image: ghcr.io/mschneider82/vieventlog:latest
-    container_name: vieventlog-file
+  vicockpit-file:
+    image: ghcr.io/mschneider82/vicockpit:latest
+    container_name: vicockpit-file
     ports:
       - "5001:5000"
     volumes:
@@ -48,9 +48,9 @@ services:
       - file
 
   # Example 3: Multi-account via JSON environment variable
-  vieventlog-json:
-    image: ghcr.io/mschneider82/vieventlog:latest
-    container_name: vieventlog-json
+  vicockpit-json:
+    image: ghcr.io/mschneider82/vicockpit:latest
+    container_name: vicockpit-json
     ports:
       - "5002:5000"
     environment:
@@ -68,9 +68,9 @@ services:
       - json
 
   # Example 4: Behind reverse proxy (bind to localhost only)
-  vieventlog-proxy:
-    image: ghcr.io/mschneider82/vieventlog:latest
-    container_name: vieventlog-proxy
+  vicockpit-proxy:
+    image: ghcr.io/mschneider82/vicockpit:latest
+    container_name: vicockpit-proxy
     ports:
       - "127.0.0.1:5000:5000"
     environment:

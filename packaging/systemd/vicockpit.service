@@ -1,13 +1,13 @@
 [Unit]
-Description=Viessmann Event Viewer Web Service
-Documentation=https://github.com/mschneider82/vieventlog
+Description=ViCockpit, web cockpit for Viessmann heating systems
+Documentation=https://github.com/mschneider82/vicockpit
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
-User=vieventlog
-Group=vieventlog
+User=vicockpit
+Group=vicockpit
 Restart=on-failure
 RestartSec=5s
 
@@ -16,15 +16,15 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/var/lib/vieventlog
+ReadWritePaths=/var/lib/vicockpit
 
 # Environment configuration
-EnvironmentFile=-/etc/default/vieventlog
-Environment="VICARE_CONFIG_DIR=/var/lib/vieventlog"
+EnvironmentFile=-/etc/default/vicockpit
+Environment="VICARE_CONFIG_DIR=/var/lib/vicockpit"
 Environment="BIND_ADDRESS=0.0.0.0:5000"
 
 # Service execution
-ExecStart=/usr/bin/vieventlog
+ExecStart=/usr/bin/vicockpit
 KillMode=mixed
 KillSignal=SIGTERM
 TimeoutStopSec=30s
@@ -32,7 +32,7 @@ TimeoutStopSec=30s
 # Logging
 StandardOutput=journal
 StandardError=journal
-SyslogIdentifier=vieventlog
+SyslogIdentifier=vicockpit
 
 [Install]
 WantedBy=multi-user.target

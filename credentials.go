@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	serviceName    = "vicare-event-viewer"
+	serviceName    = "vicare-event-viewer" // keyring entry from ViEventLog: keep, stored logins depend on it
 	credKey        = "credentials"
 	accountsKey    = "accounts"        // New key for multiple accounts
 	activeAcctsKey = "active-accounts" // New key for active account IDs

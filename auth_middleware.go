@@ -34,7 +34,7 @@ func BasicAuthMiddleware(next http.Handler) http.Handler {
 		passMatch := subtle.ConstantTimeCompare([]byte(pass), []byte(password)) == 1
 
 		if !ok || !userMatch || !passMatch {
-			w.Header().Set("WWW-Authenticate", `Basic realm="ViEventLog"`)
+			w.Header().Set("WWW-Authenticate", `Basic realm="ViCockpit"`)
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return
 		}

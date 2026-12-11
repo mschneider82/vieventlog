@@ -1,4 +1,4 @@
-module github.com/mschneider82/vieventlog
+module github.com/mschneider82/vicockpit
 
 go 1.26.0
 

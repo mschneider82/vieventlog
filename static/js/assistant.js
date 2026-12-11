@@ -936,10 +936,10 @@
         $('mcpDetails').hidden = !enabled || !token;
         $('mcpPending').hidden = !enabled || Boolean(token);
         const url = location.origin + '/mcp';
-        $('mcpSnippetCode').textContent = 'claude mcp add --transport http vieventlog ' + url + ' \\\n  --header "Authorization: Bearer ' + token + '"';
+        $('mcpSnippetCode').textContent = 'claude mcp add --transport http vicockpit ' + url + ' \\\n  --header "Authorization: Bearer ' + token + '"';
         const args = ['-y', 'mcp-remote', url, '--header', 'Authorization: Bearer ' + token];
         if (location.protocol === 'http:') args.push('--allow-http');
-        $('mcpSnippetDesktop').textContent = JSON.stringify({ mcpServers: { vieventlog: { command: 'npx', args: args } } }, null, 2);
+        $('mcpSnippetDesktop').textContent = JSON.stringify({ mcpServers: { vicockpit: { command: 'npx', args: args } } }, null, 2);
     }
 
     async function saveSettings() {

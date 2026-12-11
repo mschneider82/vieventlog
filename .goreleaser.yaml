@@ -1,5 +1,7 @@
 version: 2
 
+project_name: vicockpit
+
 before:
   hooks:
     - go mod tidy
@@ -19,7 +21,7 @@ builds:
     ldflags:
       - -s -w -X main.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.Date}}
     main: .
-    binary: vieventlog
+    binary: vicockpit
 
   # Linux container builds without keyring
   - id: container
@@ -39,7 +41,7 @@ builds:
     ldflags:
       - -s -w -X main.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.Date}}
     main: .
-    binary: vieventlog-container
+    binary: vicockpit-container
 
   # Linux builds for Debian packages (only modern architectures)
   - id: deb
@@ -55,7 +57,7 @@ builds:
     ldflags:
       - -s -w -X main.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.Date}}
     main: .
-    binary: vieventlog
+    binary: vicockpit
 
 archives:
   # Desktop binaries
@@ -112,17 +114,17 @@ changelog:
       - Merge branch
 
 nfpms:
-  - id: vieventlog-deb
+  - id: vicockpit-deb
     builds:
       - deb  # Eigener Build ohne arm6 (armel)
 
-    package_name: vieventlog
+    package_name: vicockpit
     vendor: mschneider82
-    homepage: https://github.com/mschneider82/vieventlog
+    homepage: https://github.com/mschneider82/vicockpit
     maintainer: Matthias Schneider <mschneider82@users.noreply.github.com>
     description: |
-      Event Viewer und Dashboard für Viessmann Heizungssysteme via Developer API.
-      Web-basierter Zugriff auf Heizungs-Events, Live-Monitoring und Steuerung.
+      Web-Cockpit für Viessmann-Heizungsanlagen über die Viessmann Developer API (früher ViEventLog).
+      Ereignisprotokoll, Live-Werte und Steuerung, Verlauf und Verbrauch, Räume, Lüftung und Energie.
     license: MIT
 
     formats:
@@ -131,23 +133,23 @@ nfpms:
     bindir: /usr/bin
 
     contents:
-      - src: packaging/systemd/vieventlog.service
-        dst: /lib/systemd/system/vieventlog.service
+      - src: packaging/systemd/vicockpit.service
+        dst: /lib/systemd/system/vicockpit.service
 
-      - src: packaging/default/vieventlog.env
-        dst: /etc/default/vieventlog
+      - src: packaging/default/vicockpit.env
+        dst: /etc/default/vicockpit
         type: config
 
-      - dst: /var/lib/vieventlog
+      - dst: /var/lib/vicockpit
         type: dir
         file_info:
           mode: 0750
 
       - src: README.md
-        dst: /usr/share/doc/vieventlog/README.md
+        dst: /usr/share/doc/vicockpit/README.md
 
       - src: LICENSE
-        dst: /usr/share/doc/vieventlog/LICENSE
+        dst: /usr/share/doc/vicockpit/LICENSE
 
     overrides:
       deb:
@@ -157,6 +159,11 @@ nfpms:
           - systemd
         recommends:
           - adduser
+        # ViEventLog up to 0.0.243: postinstall takes over its data and settings
+        conflicts:
+          - vieventlog (<< 0.1.0)
+        replaces:
+          - vieventlog (<< 0.1.0)
 
     scripts:
       postinstall: packaging/scripts/postinstall.sh
@@ -166,9 +173,34 @@ nfpms:
     section: net
     priority: optional
 
+  # Transitional package: installations of vieventlog get vicockpit with the next upgrade
+  - id: vieventlog-transitional
+    builds:
+      - deb
+    meta: true
+    package_name: vieventlog
+    vendor: mschneider82
+    homepage: https://github.com/mschneider82/vicockpit
+    maintainer: Matthias Schneider <mschneider82@users.noreply.github.com>
+    description: |
+      Übergangspaket: ViEventLog heißt jetzt ViCockpit (Paket vicockpit).
+      Kann nach der Installation von vicockpit entfernt werden.
+    license: MIT
+    formats:
+      - deb
+    dependencies:
+      - vicockpit (>= 0.1.0)
+    overrides:
+      deb:
+        file_name_template: "{{ .PackageName }}_{{ .Version }}_{{ .Arch }}"
+    scripts:
+      postinstall: packaging/scripts/transitional-postinstall.sh
+    section: oldlibs
+    priority: optional
+
 release:
   github:
     owner: mschneider82
-    name: vieventlog
+    name: vicockpit
   draft: false
   prerelease: auto

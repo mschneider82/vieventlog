@@ -34,7 +34,7 @@ func mcpHandler(w http.ResponseWriter, r *http.Request) {
 
 	token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if subtle.ConstantTimeCompare([]byte(token), []byte(settings.MCPToken)) != 1 {
-		w.Header().Set("WWW-Authenticate", `Bearer realm="ViEventLog MCP"`)
+		w.Header().Set("WWW-Authenticate", `Bearer realm="ViCockpit MCP"`)
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
@@ -86,7 +86,7 @@ func mcpDispatch(r *http.Request, settings *AISettings, req *mcpRequest) (interf
 		return map[string]interface{}{
 			"protocolVersion": protocolVersion,
 			"capabilities":    map[string]interface{}{"tools": map[string]interface{}{"listChanged": false}},
-			"serverInfo":      map[string]interface{}{"name": "vieventlog", "title": "ViCockpit", "version": version},
+			"serverInfo":      map[string]interface{}{"name": "vicockpit", "title": "ViCockpit", "version": version},
 			"instructions":    aiSystemPrompt(settings, settings.MCPAllowWrite, true),
 		}, nil
 

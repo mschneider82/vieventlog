@@ -39,12 +39,12 @@ jobs:
       - name: Setup APT structure
         run: |
           cd gh-pages
-          mkdir -p pool/main/v/vieventlog
+          mkdir -p pool/main/v/vicockpit
           mkdir -p dists/stable/main/binary-{amd64,arm64}
 
       - name: Copy packages
         run: |
-          cp artifacts/*.deb gh-pages/pool/main/v/vieventlog/
+          cp artifacts/*.deb gh-pages/pool/main/v/vicockpit/
 
       - name: Generate Packages files
         run: |
@@ -56,7 +56,7 @@ jobs:
             cat > dists/stable/main/binary-$arch/Release <<EOF
           Archive: stable
           Component: main
-          Origin: ViEventLog
+          Origin: ViCockpit
           Architecture: $arch
           EOF
           done
@@ -65,13 +65,13 @@ jobs:
         run: |
           cd gh-pages/dists/stable
           cat > Release <<EOF
-          Origin: ViEventLog
-          Label: ViEventLog APT Repository
+          Origin: ViCockpit
+          Label: ViCockpit APT Repository
           Suite: stable
           Codename: stable
           Architectures: amd64 arm64
           Components: main
-          Description: Offizielle ViEventLog Debian-Pakete
+          Description: Debian-Pakete von ViCockpit (früher ViEventLog)
           Date: $(date -R -u)
           EOF
 

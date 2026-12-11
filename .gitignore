@@ -12,6 +12,8 @@
 *.out
 
 # Built binary
+vicockpit
+vicockpit-container
 vieventlog
 event_viewer
 

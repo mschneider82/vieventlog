@@ -27,7 +27,38 @@ Mit der [Abschaltung von ViGuide](https://community.viessmann.de/t5/Konnektivita
 - Hinweise aus Skripten auf jeder Seite
 - Bestätigungen und Fehler direkt auf der Seite statt in Browser-Dialogen
 
-**Was gleich bleibt:** Für bestehende Installationen ändert sich nichts. Programm, Paket, Docker-Image, Dienst und Pfade heißen weiter `vieventlog`; Umgebungsvariablen, Konfigurationsdateien und die Datenbank `viessmann_events.db` bleiben, wie sie sind. Die neue Version startet ohne Migration mit den vorhandenen Daten, Konten und Einstellungen. Alle Adressen (`/dashboard`, `/accounts`, `/scripts`, `/assistant`, alle `/api/…`-Endpunkte, `/mcp`) funktionieren wie bisher. Einzige Ausnahme: `/` zeigt jetzt die Übersicht, die Ereignisse liegen unter `/events`.
+**Was sich ab Version 0.1.0 ändert:** Programm, Paket, Dienst, Docker-Image und Pfade heißen jetzt `vicockpit`. Daten, Konten, Einstellungen, Umgebungsvariablen und die Datenbank `viessmann_events.db` bleiben, wie sie sind; die neue Version startet ohne Umbau mit den vorhandenen Daten. Alle Adressen (`/dashboard`, `/accounts`, `/scripts`, `/assistant`, alle `/api/…`-Endpunkte, `/mcp`) funktionieren wie bisher. Einzige Ausnahme: `/` zeigt jetzt die Übersicht, die Ereignisse liegen unter `/events`.
+
+### Umstieg von ViEventLog
+
+| Bisher | Ab 0.1.0 |
+|---|---|
+| `github.com/mschneider82/vieventlog` | `github.com/mschneider82/vicockpit` (die alte Adresse leitet weiter) |
+| Image `ghcr.io/mschneider82/vieventlog` | `ghcr.io/mschneider82/vicockpit` |
+| APT-Quelle `https://mschneider82.github.io/vieventlog` | `https://mschneider82.github.io/vicockpit` |
+| Paket, Dienst, Programm und Benutzer `vieventlog` | `vicockpit` |
+| `/etc/default/vieventlog` | `/etc/default/vicockpit` |
+| `/var/lib/vieventlog` | `/var/lib/vicockpit` |
+
+**APT (Debian, Ubuntu, Raspberry Pi OS):** Die alte Paketquelle gibt es seit der Umbenennung des Repositorys nicht mehr. Einmal die Quelle umstellen und ViCockpit installieren:
+
+```bash
+curl -fsSL https://mschneider82.github.io/vicockpit/public.key | \
+  sudo gpg --dearmor -o /usr/share/keyrings/vicockpit-archive-keyring.gpg
+echo "deb [signed-by=/usr/share/keyrings/vicockpit-archive-keyring.gpg] https://mschneider82.github.io/vicockpit stable main" | \
+  sudo tee /etc/apt/sources.list.d/vicockpit.list
+sudo rm -f /etc/apt/sources.list.d/vieventlog.list
+sudo apt update
+sudo apt install vicockpit
+```
+
+Das Paket `vicockpit` übernimmt dabei die bisherige Installation: Es hält den Dienst `vieventlog` an, verschiebt `/var/lib/vieventlog` nach `/var/lib/vicockpit` (der alte Pfad bleibt als Verweis), übernimmt die Einstellungen aus `/etc/default/vieventlog` nach `/etc/default/vicockpit` und startet den Dienst `vicockpit`. Aus dem Paket `vieventlog` wird ein leeres Übergangspaket; danach kann es weg: `sudo apt remove vieventlog`.
+
+**Docker:** Das Image auf `ghcr.io/mschneider82/vicockpit` umstellen, sonst nichts. Volume (`/config`) und Benutzer (UID 1000) bleiben gleich. Unter dem alten Namen erscheinen keine neuen Versionen mehr; die letzte ist v0.0.243.
+
+**Kubernetes:** Die Manifeste liegen unter [`charts/vicockpit`](charts/vicockpit/README.md), dort steht auch der Umzug der Daten.
+
+**Programmdatei (Windows, macOS, Linux):** Die Datei heißt jetzt `vicockpit` (`vicockpit.exe`). Aus demselben Verzeichnis gestartet, findet sie Datenbank und Konten wie bisher; im Schlüsselbund gespeicherte Zugangsdaten gelten weiter.
 
 ## Screenshots
 
@@ -129,14 +160,14 @@ Bevor Sie ViCockpit nutzen können, müssen Sie einen API-Client im Viessmann De
 
 **Schritt 1: Download**
 
-Besuchen Sie die [Release-Seite](https://github.com/mschneider82/vieventlog/releases) und laden Sie die passende Version für Ihr Betriebssystem herunter:
+Besuchen Sie die [Release-Seite](https://github.com/mschneider82/vicockpit/releases) und laden Sie die passende Version für Ihr Betriebssystem herunter:
 
-- **Windows (64-bit)**: `vieventlog_X.X.X_Windows_x86_64.zip`
-- **Windows (ARM64)**: `vieventlog_X.X.X_Windows_arm64.zip`
-- **macOS (Intel)**: `vieventlog_X.X.X_Darwin_x86_64.tar.gz`
-- **macOS (Apple Silicon)**: `vieventlog_X.X.X_Darwin_arm64.tar.gz`
-- **Linux (64-bit)**: `vieventlog_X.X.X_Linux_x86_64.tar.gz`
-- **Linux (ARM64)**: `vieventlog_X.X.X_Linux_arm64.tar.gz`
+- **Windows (64-bit)**: `vicockpit_X.X.X_Windows_x86_64.zip`
+- **Windows (ARM64)**: `vicockpit_X.X.X_Windows_arm64.zip`
+- **macOS (Intel)**: `vicockpit_X.X.X_Darwin_x86_64.tar.gz`
+- **macOS (Apple Silicon)**: `vicockpit_X.X.X_Darwin_arm64.tar.gz`
+- **Linux (64-bit)**: `vicockpit_X.X.X_Linux_x86_64.tar.gz`
+- **Linux (ARM64)**: `vicockpit_X.X.X_Linux_arm64.tar.gz`
 
 **Schritt 2: Entpacken**
 
@@ -144,26 +175,26 @@ Besuchen Sie die [Release-Seite](https://github.com/mschneider82/vieventlog/rele
 ```powershell
 # Mit Windows Explorer: Rechtsklick auf die .zip Datei → "Alle extrahieren..."
 # Oder mit PowerShell:
-Expand-Archive vieventlog_X.X.X_Windows_x86_64.zip -DestinationPath vieventlog
-cd vieventlog
+Expand-Archive vicockpit_X.X.X_Windows_x86_64.zip -DestinationPath vicockpit
+cd vicockpit
 ```
 
 **macOS / Linux:**
 ```bash
-tar -xzf vieventlog_X.X.X_*.tar.gz
-cd vieventlog_X.X.X_*
+tar -xzf vicockpit_X.X.X_*.tar.gz
+cd vicockpit_X.X.X_*
 ```
 
 **Schritt 3: Starten**
 
 **Windows:**
 ```powershell
-.\vieventlog.exe
+.\vicockpit.exe
 ```
 
 **macOS / Linux:**
 ```bash
-./vieventlog
+./vicockpit
 ```
 
 **macOS Hinweis:** Bei der ersten Ausführung erscheint möglicherweise eine Sicherheitswarnung. Öffnen Sie in diesem Fall die Systemeinstellungen → Sicherheit → "Dennoch öffnen".
@@ -191,7 +222,7 @@ go mod download
 go build -tags nokeyring  # Baut ohne Keyring, nutzt ENV/File-Storage
 ```
 
-Nach erfolgreicher Kompilierung erhalten Sie eine ausführbare Datei `vieventlog`.
+Nach erfolgreicher Kompilierung erhalten Sie eine ausführbare Datei `vicockpit`.
 
 **Hinweis:** Die vorkompilierten Binaries von GitHub Releases verwenden **keine Keyring-Integration** (um Cross-Platform-Builds zu ermöglichen). Sie nutzen automatisch Environment Variables oder File-Storage für Credentials. Wenn Sie Keyring-Support benötigen, kompilieren Sie bitte lokal aus dem Quellcode.
 
@@ -207,12 +238,12 @@ Nach erfolgreicher Kompilierung erhalten Sie eine ausführbare Datei `vieventlog
 
 ```bash
 # GPG-Signaturschlüssel importieren
-curl -fsSL https://mschneider82.github.io/vieventlog/public.key | \
-  sudo gpg --dearmor -o /usr/share/keyrings/vieventlog-archive-keyring.gpg
+curl -fsSL https://mschneider82.github.io/vicockpit/public.key | \
+  sudo gpg --dearmor -o /usr/share/keyrings/vicockpit-archive-keyring.gpg
 
 # APT-Repository hinzufügen
-echo "deb [signed-by=/usr/share/keyrings/vieventlog-archive-keyring.gpg] https://mschneider82.github.io/vieventlog stable main" | \
-  sudo tee /etc/apt/sources.list.d/vieventlog.list
+echo "deb [signed-by=/usr/share/keyrings/vicockpit-archive-keyring.gpg] https://mschneider82.github.io/vicockpit stable main" | \
+  sudo tee /etc/apt/sources.list.d/vicockpit.list
 
 # Paketindex aktualisieren
 sudo apt update
@@ -221,7 +252,7 @@ sudo apt update
 #### Schritt 2: Paket installieren
 
 ```bash
-sudo apt install vieventlog
+sudo apt install vicockpit
 ```
 
 #### Schritt 3: Konfiguration
@@ -229,7 +260,7 @@ sudo apt install vieventlog
 **Einzelner Account (einfach):**
 
 ```bash
-sudo nano /etc/default/vieventlog
+sudo nano /etc/default/vicockpit
 ```
 
 Fügen Sie Ihre Zugangsdaten hinzu:
@@ -246,7 +277,7 @@ BASIC_AUTH_PASSWORD=ihr-sicheres-passwort
 **Mehrere Accounts:**
 
 ```bash
-sudo nano /var/lib/vieventlog/accounts.json
+sudo nano /var/lib/vicockpit/accounts.json
 ```
 
 ```json
@@ -276,15 +307,15 @@ sudo nano /var/lib/vieventlog/accounts.json
 
 Berechtigungen setzen:
 ```bash
-sudo chown vieventlog:vieventlog /var/lib/vieventlog/accounts.json
-sudo chmod 600 /var/lib/vieventlog/accounts.json
+sudo chown vicockpit:vicockpit /var/lib/vicockpit/accounts.json
+sudo chmod 600 /var/lib/vicockpit/accounts.json
 ```
 
 #### Schritt 4: Service starten
 
 ```bash
-sudo systemctl start vieventlog
-sudo systemctl status vieventlog
+sudo systemctl start vicockpit
+sudo systemctl status vicockpit
 ```
 
 #### Schritt 5: Web-Interface öffnen
@@ -295,19 +326,19 @@ Browser öffnen: `http://ihre-server-ip:5000`
 
 ```bash
 # Logs anzeigen (Live)
-sudo journalctl -u vieventlog -f
+sudo journalctl -u vicockpit -f
 
 # Nach Konfigurationsänderungen neu starten
-sudo systemctl restart vieventlog
+sudo systemctl restart vicockpit
 
 # Service stoppen
-sudo systemctl stop vieventlog
+sudo systemctl stop vicockpit
 
 # Auto-Start beim Booten aktivieren (bereits aktiviert)
-sudo systemctl enable vieventlog
+sudo systemctl enable vicockpit
 
 # Status prüfen
-sudo systemctl status vieventlog
+sudo systemctl status vicockpit
 ```
 
 #### Automatische Updates
@@ -316,7 +347,7 @@ Das APT-Repository wird bei jedem GitHub-Release automatisch aktualisiert:
 
 ```bash
 sudo apt update
-sudo apt upgrade vieventlog
+sudo apt upgrade vicockpit
 ```
 
 Der Service wird nach einem Upgrade automatisch neu gestartet, falls er bereits lief.
@@ -325,13 +356,13 @@ Der Service wird nach einem Upgrade automatisch neu gestartet, falls er bereits 
 
 ```bash
 # Paket entfernen (Konfiguration behalten)
-sudo apt remove vieventlog
+sudo apt remove vicockpit
 
 # Vollständig entfernen (inkl. Konfiguration und Daten!)
-sudo apt purge vieventlog
+sudo apt purge vicockpit
 ```
 
-⚠️ **Warnung**: `apt purge` löscht alle Daten in `/var/lib/vieventlog` inklusive Event-Archiv und Temperatur-Logs!
+⚠️ **Warnung**: `apt purge` löscht alle Daten in `/var/lib/vicockpit` inklusive Event-Archiv und Temperatur-Logs!
 
 #### Migration von Docker zu APT
 
@@ -339,27 +370,27 @@ Falls Sie von Docker zu nativer Installation wechseln möchten:
 
 1. **Config exportieren:**
    ```bash
-   docker exec vieventlog cat /config/accounts.json > accounts.json
+   docker exec vicockpit cat /config/accounts.json > accounts.json
    ```
 
 2. **APT-Paket installieren** (siehe oben)
 
 3. **Config kopieren:**
    ```bash
-   sudo cp accounts.json /var/lib/vieventlog/accounts.json
-   sudo chown vieventlog:vieventlog /var/lib/vieventlog/accounts.json
-   sudo chmod 600 /var/lib/vieventlog/accounts.json
+   sudo cp accounts.json /var/lib/vicockpit/accounts.json
+   sudo chown vicockpit:vicockpit /var/lib/vicockpit/accounts.json
+   sudo chmod 600 /var/lib/vicockpit/accounts.json
    ```
 
 4. **Service starten:**
    ```bash
-   sudo systemctl start vieventlog
+   sudo systemctl start vicockpit
    ```
 
 5. **Docker-Container entfernen:**
    ```bash
-   docker stop vieventlog
-   docker rm vieventlog
+   docker stop vicockpit
+   docker rm vicockpit
    ```
 
 #### Troubleshooting
@@ -367,25 +398,25 @@ Falls Sie von Docker zu nativer Installation wechseln möchten:
 **Service startet nicht:**
 ```bash
 # Detaillierte Logs anzeigen
-sudo journalctl -u vieventlog -b
+sudo journalctl -u vicockpit -b
 
 # Konfiguration prüfen
-sudo cat /etc/default/vieventlog
+sudo cat /etc/default/vicockpit
 ```
 
 **Port bereits belegt:**
 ```bash
 # Anderen Port verwenden
-sudo nano /etc/default/vieventlog
+sudo nano /etc/default/vicockpit
 # Ändern: BIND_ADDRESS=0.0.0.0:8080
-sudo systemctl restart vieventlog
+sudo systemctl restart vicockpit
 ```
 
 **Berechtigungsprobleme:**
 ```bash
 # Berechtigungen reparieren
-sudo chown -R vieventlog:vieventlog /var/lib/vieventlog
-sudo chmod 750 /var/lib/vieventlog
+sudo chown -R vicockpit:vicockpit /var/lib/vicockpit
+sudo chmod 750 /var/lib/vicockpit
 ```
 
 ### Option 4: Docker Container (für Server/NAS)
@@ -394,14 +425,14 @@ sudo chmod 750 /var/lib/vieventlog
 
 ```bash
 docker run -d \
-  --name vieventlog \
+  --name vicockpit \
   -p 5000:5000 \
   -e VICARE_EMAIL=ihre@email.de \
   -e VICARE_PASSWORD=ihr-passwort \
   -e VICARE_CLIENT_ID=ihre-client-id \
   -e BASIC_AUTH_USER=admin \
   -e BASIC_AUTH_PASSWORD=geheim123 \
-  ghcr.io/mschneider82/vieventlog:latest
+  ghcr.io/mschneider82/vicockpit:latest
 ```
 
 **Mit docker-compose (empfohlen):**
@@ -417,9 +448,9 @@ Siehe [Docker-Deployment](#docker-deployment) für Details.
 
 ### Erste Schritte
 
-1. **ViCockpit starten** (die Programmdatei heißt weiterhin `vieventlog`)
+1. **ViCockpit starten**
    ```bash
-   ./vieventlog
+   ./vicockpit
    ```
 
 2. **Browser öffnen**
@@ -446,14 +477,14 @@ Siehe [Docker-Deployment](#docker-deployment) für Details.
 Standardmäßig läuft ViCockpit auf Port 5000. Sie können einen anderen Port verwenden:
 
 ```bash
-PORT=8080 ./vieventlog
+PORT=8080 ./vicockpit
 ```
 
 **macOS und AirPlay Receiver:**
 
 Falls Port 5000 durch den AirPlay Receiver belegt ist:
 - **Automatisch:** ViCockpit versucht automatisch Port 5001 als Fallback
-- **Manuell:** Mit `PORT=8080 ./vieventlog` einen anderen Port wählen
+- **Manuell:** Mit `PORT=8080 ./vicockpit` einen anderen Port wählen
 - **AirPlay deaktivieren:** Systemeinstellungen → Allgemein → AirDrop und Handoff → "AirPlay Receiver" deaktivieren
 
 Die beim Start angezeigte URL ist immer korrekt!
@@ -465,8 +496,8 @@ Die beim Start angezeigte URL ist immer korrekt!
 Container-Images werden automatisch für `linux/amd64` und `linux/arm64` gebaut und sind verfügbar unter:
 
 ```
-ghcr.io/mschneider82/vieventlog:latest
-ghcr.io/mschneider82/vieventlog:v1.2.3  # Spezifische Version
+ghcr.io/mschneider82/vicockpit:latest
+ghcr.io/mschneider82/vicockpit:0.1.0   # feste Version
 ```
 
 ### Deployment-Optionen
@@ -476,7 +507,7 @@ ghcr.io/mschneider82/vieventlog:v1.2.3  # Spezifische Version
 **Docker Run:**
 ```bash
 docker run -d \
-  --name vieventlog \
+  --name vicockpit \
   -p 5000:5000 \
   -e VICARE_EMAIL=ihre@email.de \
   -e VICARE_PASSWORD=ihr-passwort \
@@ -485,7 +516,7 @@ docker run -d \
   -e BASIC_AUTH_USER=admin \
   -e BASIC_AUTH_PASSWORD=geheim123 \
   --restart unless-stopped \
-  ghcr.io/mschneider82/vieventlog:latest
+  ghcr.io/mschneider82/vicockpit:latest
 ```
 
 **docker-compose.yml:**
@@ -493,9 +524,9 @@ docker run -d \
 version: '3.8'
 
 services:
-  vieventlog:
-    image: ghcr.io/mschneider82/vieventlog:latest
-    container_name: vieventlog
+  vicockpit:
+    image: ghcr.io/mschneider82/vicockpit:latest
+    container_name: vicockpit
     ports:
       - "5000:5000"
     environment:
@@ -515,9 +546,9 @@ services:
 version: '3.8'
 
 services:
-  vieventlog:
-    image: ghcr.io/mschneider82/vieventlog:latest
-    container_name: vieventlog
+  vicockpit:
+    image: ghcr.io/mschneider82/vicockpit:latest
+    container_name: vicockpit
     ports:
       - "5000:5000"
     volumes:
@@ -568,9 +599,9 @@ Wenn Sie bereits einen Reverse Proxy mit Authentifizierung verwenden:
 version: '3.8'
 
 services:
-  vieventlog:
-    image: ghcr.io/mschneider82/vieventlog:latest
-    container_name: vieventlog
+  vicockpit:
+    image: ghcr.io/mschneider82/vicockpit:latest
+    container_name: vicockpit
     ports:
       - "127.0.0.1:5000:5000"  # Nur localhost
     environment:
@@ -610,7 +641,7 @@ services:
 2. **Secrets Management:** Verwenden Sie Docker Secrets oder externe Secret-Manager:
    ```yaml
    services:
-     vieventlog:
+     vicockpit:
        secrets:
          - vicare_password
        environment:
@@ -629,7 +660,7 @@ services:
 
 ```bash
 # Docker
-docker logs vieventlog
+docker logs vicockpit
 
 # Docker Compose
 docker-compose logs -f
@@ -639,7 +670,7 @@ docker-compose logs -f
 
 ```bash
 # Neues Image holen
-docker pull ghcr.io/mschneider82/vieventlog:latest
+docker pull ghcr.io/mschneider82/vicockpit:latest
 
 # Container neu starten
 docker-compose down && docker-compose up -d
@@ -922,11 +953,11 @@ Wer lieber seinen eigenen KI-Client verwendet, kann dieselben Werkzeuge über da
 
 1. In den Assistent-Einstellungen **„MCP-Endpunkt /mcp aktivieren“** anhaken und speichern. Es wird ein Token erzeugt.
 2. Optional **„Schreibende Tools auch per MCP anbieten“**. Die Bestätigung übernimmt dann der MCP-Client.
-3. Den passenden Befehl aus den Einstellungen kopieren (der Servername `vieventlog` bleibt aus Kompatibilitätsgründen):
+3. Den passenden Befehl aus den Einstellungen kopieren:
 
    **Claude Code:**
    ```bash
-   claude mcp add --transport http vieventlog http://<host>:5000/mcp \
+   claude mcp add --transport http vicockpit http://<host>:5000/mcp \
      --header "Authorization: Bearer <token>"
    ```
 
@@ -934,7 +965,7 @@ Wer lieber seinen eigenen KI-Client verwendet, kann dieselben Werkzeuge über da
    ```json
    {
      "mcpServers": {
-       "vieventlog": {
+       "vicockpit": {
          "command": "npx",
          "args": ["-y", "mcp-remote", "http://<host>:5000/mcp",
                   "--header", "Authorization: Bearer <token>", "--allow-http"]
@@ -1318,9 +1349,9 @@ sudo dnf install gnome-keyring libsecret
 **Problem:** Container läuft, aber zeigt "no credentials configured"
 
 **Lösung:**
-- Prüfen Sie die Environment Variables mit `docker inspect vieventlog`
+- Prüfen Sie die Environment Variables mit `docker inspect vicockpit`
 - Stellen Sie sicher, dass mindestens `VICARE_EMAIL`, `VICARE_PASSWORD` und `VICARE_CLIENT_ID` gesetzt sind
-- Logs prüfen: `docker logs vieventlog`
+- Logs prüfen: `docker logs vicockpit`
 
 **Problem:** "Authentication failed" beim Start
 
@@ -1334,10 +1365,10 @@ sudo dnf install gnome-keyring libsecret
 Stellen Sie sicher, dass Sie den korrekten Image-Namen verwenden:
 ```bash
 # Richtig
-docker pull ghcr.io/mschneider82/vieventlog:latest
+docker pull ghcr.io/mschneider82/vicockpit:latest
 
 # Falsch (ohne ghcr.io)
-docker pull mschneider82/vieventlog:latest
+docker pull mschneider82/vicockpit:latest
 ```
 
 ## Entwicklung

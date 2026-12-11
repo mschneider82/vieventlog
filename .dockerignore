@@ -1,4 +1,6 @@
 # Build artifacts
+vicockpit
+vicockpit-container
 vieventlog
 vieventlog-container
 event_viewer

@@ -61,4 +61,4 @@ kubectl apply -k .
 
 - Eine Replik, Strategie `Recreate`: die SQLite-Datenbank verträgt keinen zweiten Prozess.
 - Das Image baut die GitHub-Pipeline bei jedem Release (`.github/workflows/docker.yml`).
-- Umstieg vom alten Chart `charts/vieventlog`: dort `vieventlog` auf 0 Replikas setzen, `accounts.json` und `viessmann_events.db` aus dem alten Volume in das neue kopieren, dann ViCockpit starten. Ein Umbau der Daten ist nicht nötig.
+- Umstieg vom alten Chart (bis v0.0.243 unter `charts/vieventlog`, Image `ghcr.io/mschneider82/vieventlog`): dort `vieventlog` auf 0 Replikas setzen, `accounts.json` und `viessmann_events.db` aus dem alten Volume in das neue kopieren, dann ViCockpit starten. Ein Umbau der Daten ist nicht nötig.

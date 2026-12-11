@@ -1,4 +1,4 @@
-# Multi-stage Dockerfile for ViEventLog (Container/Server Build)
+# Multi-stage Dockerfile for ViCockpit (Container/Server Build)
 # Uses nokeyring build variant for minimal dependencies
 
 FROM golang:1.26-bookworm AS builder
@@ -21,7 +21,7 @@ ARG DATE=unknown
 # Version information is injected via ldflags
 RUN CGO_ENABLED=0 go build -tags nokeyring \
     -ldflags="-s -w -X main.version=${VERSION} -X main.commit=${COMMIT} -X main.date=${DATE}" \
-    -o vieventlog .
+    -o vicockpit .
 
 # Runtime stage - minimal image
 FROM debian:bookworm-slim
@@ -35,22 +35,22 @@ RUN apt-get update && \
 # Set default timezone to Europe/Berlin (can be overridden with TZ env var)
 ENV TZ=Europe/Berlin
 
-# Create non-root user
-RUN useradd -m -u 1000 -s /bin/bash vieventlog
+# Create non-root user (UID 1000 as in ViEventLog, so existing volumes stay writable)
+RUN useradd -m -u 1000 -s /bin/bash vicockpit
 
 # Create config directory
-RUN mkdir -p /config && chown vieventlog:vieventlog /config
+RUN mkdir -p /config && chown vicockpit:vicockpit /config
 
 WORKDIR /app
 
 # Copy binary from builder
-COPY --from=builder /build/vieventlog /app/vieventlog
+COPY --from=builder /build/vicockpit /app/vicockpit
 
 # Set ownership
-RUN chown vieventlog:vieventlog /app/vieventlog
+RUN chown vicockpit:vicockpit /app/vicockpit
 
 # Switch to non-root user
-USER vieventlog
+USER vicockpit
 
 # Expose default port
 EXPOSE 5000
@@ -63,4 +63,4 @@ ENV BIND_ADDRESS=0.0.0.0:5000
 ENV VICARE_CONFIG_DIR=/config
 
 # Run the application
-CMD ["/app/vieventlog"]
+CMD ["/app/vicockpit"]

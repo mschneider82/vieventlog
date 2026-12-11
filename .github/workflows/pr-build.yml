@@ -35,36 +35,36 @@ jobs:
       - name: Upload Linux AMD64 Binary
         uses: actions/upload-artifact@v4
         with:
-          name: vieventlog-linux-amd64
-          path: dist/desktop_linux_amd64_v1/vieventlog
+          name: vicockpit-linux-amd64
+          path: dist/desktop_linux_amd64_v1/vicockpit
           retention-days: 7
 
       - name: Upload Linux ARM64 Binary
         uses: actions/upload-artifact@v4
         with:
-          name: vieventlog-linux-arm64
-          path: dist/desktop_linux_arm64/vieventlog
+          name: vicockpit-linux-arm64
+          path: dist/desktop_linux_arm64/vicockpit
           retention-days: 7
 
       - name: Upload Windows AMD64 Binary
         uses: actions/upload-artifact@v4
         with:
-          name: vieventlog-windows-amd64
-          path: dist/desktop_windows_amd64_v1/vieventlog.exe
+          name: vicockpit-windows-amd64
+          path: dist/desktop_windows_amd64_v1/vicockpit.exe
           retention-days: 7
 
       - name: Upload macOS AMD64 Binary
         uses: actions/upload-artifact@v4
         with:
-          name: vieventlog-macos-amd64
-          path: dist/desktop_darwin_amd64_v1/vieventlog
+          name: vicockpit-macos-amd64
+          path: dist/desktop_darwin_amd64_v1/vicockpit
           retention-days: 7
 
       - name: Upload macOS ARM64 Binary
         uses: actions/upload-artifact@v4
         with:
-          name: vieventlog-macos-arm64
-          path: dist/desktop_darwin_arm64/vieventlog
+          name: vicockpit-macos-arm64
+          path: dist/desktop_darwin_arm64/vicockpit
           retention-days: 7
 
       - name: Comment PR with download links
