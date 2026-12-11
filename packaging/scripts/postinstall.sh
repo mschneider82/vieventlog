@@ -102,8 +102,9 @@ if [ "$1" = "configure" ] && [ -z "$2" ]; then
     echo "Web-Interface: http://localhost:5000"
     echo ""
 elif [ "$1" = "configure" ] && [ -n "$2" ]; then
-    # Upgrade - restart if already running
-    if have_systemd && systemctl is-active --quiet vicockpit.service; then
+    # Upgrade: restart if running or enabled. Packages up to 0.2.8 stop the service before
+    # the upgrade, so "running" alone left it stopped (#309)
+    if have_systemd && { systemctl is-active --quiet vicockpit.service || systemctl is-enabled --quiet vicockpit.service; }; then
         systemctl restart vicockpit.service >/dev/null 2>&1 || true
         echo "ViCockpit wurde aktualisiert und neu gestartet."
     fi

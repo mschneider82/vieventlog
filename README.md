@@ -228,7 +228,7 @@ go build -tags nokeyring  # Baut ohne Keyring, nutzt ENV/File-Storage
 
 Nach erfolgreicher Kompilierung erhalten Sie eine ausführbare Datei `vicockpit`.
 
-**Hinweis:** Von den vorkompilierten Programmen auf der Release-Seite nutzen nur `vicockpit_X.X.X_*` den Schlüsselbund. `vicockpit-container_X.X.X_*`, das Docker-Image und das APT-Paket kommen ohne aus und lesen die Konten aus `accounts.json` im Konfigurationsverzeichnis oder aus Umgebungsvariablen. Eine Installation aus dem APT-Paket wird mit `sudo apt update && sudo apt upgrade` aktualisiert. Wer `/usr/bin/vicockpit` von Hand ersetzt, braucht `vicockpit-container_X.X.X_Linux_*` (umbenannt in `vicockpit`). Mit `vicockpit_X.X.X_Linux_*` findet der Dienst seine Konten nicht mehr.
+**Hinweis:** Von den vorkompilierten Programmen auf der [Release-Seite](https://github.com/mschneider82/vicockpit/releases) nutzen nur `vicockpit_X.X.X_*` den Schlüsselbund. `vicockpit-container_X.X.X_*`, das Docker-Image und das APT-Paket kommen ohne aus und lesen die Konten aus `accounts.json` im Konfigurationsverzeichnis oder aus Umgebungsvariablen. Eine Installation aus dem APT-Paket wird mit `sudo apt update && sudo apt upgrade` aktualisiert. Wer `/usr/bin/vicockpit` von Hand ersetzt, braucht `vicockpit-container_X.X.X_Linux_*` (umbenannt in `vicockpit`). Mit `vicockpit_X.X.X_Linux_*` findet der Dienst seine Konten nicht mehr.
 
 ### Option 3: APT-Repository (Ubuntu/Debian/Raspberry Pi OS) ⭐ EMPFOHLEN
 
