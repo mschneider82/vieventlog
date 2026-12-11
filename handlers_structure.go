@@ -38,13 +38,11 @@ type StructureGateway struct {
 
 // StructureHouse is one installation with its devices grouped into areas
 type StructureHouse struct {
-	InstallationID string `json:"installationId"`
-	// AccountID is the account the house belongs to, for the device settings
-	AccountID string             `json:"accountId,omitempty"`
-	Name      string             `json:"name"`
-	Location  string             `json:"location"`
-	Areas     []StructureArea    `json:"areas"`
-	Gateways  []StructureGateway `json:"gateways"`
+	InstallationID string             `json:"installationId"`
+	Name           string             `json:"name"`
+	Location       string             `json:"location"`
+	Areas          []StructureArea    `json:"areas"`
+	Gateways       []StructureGateway `json:"gateways"`
 	// Other holds devices without a page of their own (gateway, energy manager, ...)
 	Other []StructureDevice `json:"other"`
 	// Absent lists the areas this house certainly does not have. An area that is in
@@ -257,17 +255,15 @@ func buildStructureHouse(installationID string, installation *Installation, cach
 // It only uses data that is already loaded, so the navigation can call it on
 // every page without additional requests to the Viessmann API.
 func structureHandler(w http.ResponseWriter, r *http.Request) {
-	allInstallations, owners := authenticatedInstallations()
+	allInstallations, _ := authenticatedInstallations()
 
 	houses := make([]StructureHouse, 0, len(allInstallations))
 	for installationID, installation := range allInstallations {
-		house := buildStructureHouse(installationID, installation, func(gatewaySerial, deviceID string) *DeviceFeatures {
+		houses = append(houses, buildStructureHouse(installationID, installation, func(gatewaySerial, deviceID string) *DeviceFeatures {
 			featuresCacheMutex.RLock()
 			defer featuresCacheMutex.RUnlock()
 			return featuresCache[fmt.Sprintf("%s:%s:%s", installationID, gatewaySerial, deviceID)]
-		})
-		house.AccountID = owners[installationID]
-		houses = append(houses, house)
+		}))
 	}
 
 	// Map iteration is random: keep the order of the houses stable

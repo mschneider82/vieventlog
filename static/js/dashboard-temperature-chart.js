@@ -810,6 +810,21 @@ function formatChartValue(value) {
         : String(value);
 }
 
+// Rows that follow a gap in the recording (#311): two rows much further apart than usual
+// (three times the median step, at least 10 minutes). "Lücken verbinden" only acts on missing
+// values, and a time axis always joins two existing points, so the chart puts a point without
+// value into each such gap.
+function recordingGaps(timestamps) {
+    const steps = [];
+    for (let i = 1; i < timestamps.length; i++) steps.push(Math.abs(timestamps[i] - timestamps[i - 1]));
+    const gaps = new Set();
+    if (steps.length < 3) return gaps;
+    const usual = steps.slice().sort((a, b) => a - b)[Math.floor(steps.length / 2)];
+    const limit = Math.max(3 * usual, 10 * 60 * 1000);
+    steps.forEach((step, i) => { if (step > limit) gaps.add(i + 1); });
+    return gaps;
+}
+
 // Render ECharts temperature chart
 function renderTemperatureChart(data) {
     if (!temperatureChart || data.length === 0) return;
@@ -828,6 +843,7 @@ function renderTemperatureChart(data) {
 
         return date.getTime(); // Convert to milliseconds for ECharts
     });
+    const gapBefore = recordingGaps(timestamps);
     const series = [];
     const legend = [];
 
@@ -859,7 +875,8 @@ function renderTemperatureChart(data) {
         const color = chartFieldColor(def);
         if (def.unit) unitOf[name] = def.unit;
 
-        const seriesData = data.map((d, index) => {
+        const seriesData = [];
+        data.forEach((d, index) => {
             const value = d[field];
             // Convert boolean to number for chart
             let numValue;
@@ -874,8 +891,10 @@ function renderTemperatureChart(data) {
                 if (typeof value === 'number') numericSeries.add(name);
                 numValue = value;
             }
-            // Return [timestamp, value] pair for ECharts time axis
-            return [timestamps[index], numValue];
+            // A point without value in a gap of the recording, so the line breaks there
+            if (gapBefore.has(index)) seriesData.push([(timestamps[index - 1] + timestamps[index]) / 2, null]);
+            // [timestamp, value] pair for ECharts time axis
+            seriesData.push([timestamps[index], numValue]);
         });
 
         series.push({

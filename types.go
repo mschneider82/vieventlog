@@ -237,7 +237,6 @@ type DeviceSettingsRequest struct {
 	ShowDhwSchedule                 *bool    `json:"showDhwSchedule,omitempty"`
 	ShowCirculationSchedule         *bool    `json:"showCirculationSchedule,omitempty"`
 	ShowApiConsumption              *bool    `json:"showApiConsumption,omitempty"`
-	CompressorSpeedFactor           *float64 `json:"compressorSpeedFactor,omitempty"`
 }
 
 type DeviceSettingsResponse struct {
@@ -257,7 +256,6 @@ type DeviceSettingsResponse struct {
 	ShowDhwSchedule                 *bool    `json:"showDhwSchedule,omitempty"`
 	ShowCirculationSchedule         *bool    `json:"showCirculationSchedule,omitempty"`
 	ShowApiConsumption              *bool    `json:"showApiConsumption,omitempty"`
-	CompressorSpeedFactor           *float64 `json:"compressorSpeedFactor,omitempty"`
 }
 
 type DebugDeviceInfo struct {

@@ -291,7 +291,7 @@ function renderRefrigerantCircuitVisual(kf, schema) {
     let speed = null;
     let speedShare = null;
     if (kf.compressorSpeed && typeof kf.compressorSpeed.value === 'number') {
-        speed = kf.compressorSpeed.value * compressorSpeedScale(kf);
+        speed = kf.compressorSpeed.value * (kf.compressorSpeed.unit === 'revolutionsPerSecond' ? 60 : 1);
         if (settings.max > settings.min && speed > 0) {
             speedShare = Math.max(0, Math.min(100, Math.round(((speed - settings.min) / (settings.max - settings.min)) * 100)));
         }

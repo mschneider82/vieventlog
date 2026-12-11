@@ -101,18 +101,18 @@
         return value.toLocaleString('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
     }
 
-    // entry: { value, unit } as the Viessmann API delivers a property; speedFactor of the device for a compressor speed
-    function display(entry, speedFactor = 1) {
+    // entry: { value, unit } as the Viessmann API delivers a property
+    function display(entry) {
         if (!entry || entry.value === null || entry.value === undefined) return null;
         if (typeof entry.value !== 'number') return { text: MODES[entry.value] || String(entry.value), unit: '' };
         // Compressor speed in U/min, as on the heating page
-        if (entry.unit === 'revolutionsPerSecond') return { text: number(entry.value * 60 * speedFactor, 0), unit: 'U/min' };
+        if (entry.unit === 'revolutionsPerSecond') return { text: number(entry.value * 60, 0), unit: 'U/min' };
         const digits = entry.unit === 'celsius' || entry.unit === 'kelvin' || entry.unit === 'bar' || entry.unit === 'kilowatt' ? 1 : 0;
         return { text: number(entry.value, digits), unit: UNITS[entry.unit] || '' };
     }
 
-    function plain(entry, speedFactor) {
-        const shown = display(entry, speedFactor);
+    function plain(entry) {
+        const shown = display(entry);
         return shown ? (shown.unit ? shown.text + ' ' + shown.unit : shown.text) : '–';
     }
 
@@ -141,23 +141,11 @@
                 const features = await fetchJSON(featuresUrl(house, device));
                 const index = new Map();
                 (features.rawFeatures || []).forEach((feature) => index.set(feature.feature, feature.properties || {}));
-                return { device, index, speedFactor: index.has('heating.compressors.0') ? await speedFactorOf(house, device) : 1 };
+                return { device, index };
             } catch (err) {
                 return { device, index: new Map(), error: err.message };
             }
         }));
-    }
-
-    // Factor for the shown compressor speed from the device settings (#308), 1 without one
-    async function speedFactorOf(house, device) {
-        if (!house.accountId) return 1;
-        try {
-            const settings = await fetchJSON('/api/device-settings/get?accountId=' + encodeURIComponent(house.accountId) +
-                '&installationId=' + encodeURIComponent(house.installationId) + '&deviceId=' + encodeURIComponent(device.deviceId));
-            return typeof settings.compressorSpeedFactor === 'number' && settings.compressorSpeedFactor > 0 ? settings.compressorSpeedFactor : 1;
-        } catch (err) {
-            return 1;
-        }
     }
 
     // First property with a value among the given feature names
@@ -215,7 +203,7 @@
         const burnerOn = burner ? isActive(index, 'heating.burners.0') : null;
         if (compressorOn) {
             const speed = prop(index, 'heating.compressors.0.speed.current');
-            source.state = speed ? 'Verdichter ' + plain(speed, entry.speedFactor) : 'Verdichter läuft';
+            source.state = speed ? 'Verdichter ' + plain(speed) : 'Verdichter läuft';
         } else if (burnerOn) {
             const modulation = prop(index, 'heating.burners.0.modulation');
             source.state = modulation ? 'Brenner ' + plain(modulation) : 'Brenner läuft';

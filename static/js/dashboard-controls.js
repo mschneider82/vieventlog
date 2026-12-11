@@ -265,8 +265,7 @@
                         plantSchema: data.plantSchema || '',
                         showDhwSchedule: data.showDhwSchedule !== undefined ? data.showDhwSchedule : true,
                         showCirculationSchedule: data.showCirculationSchedule !== undefined ? data.showCirculationSchedule : true,
-                        showApiConsumption: data.showApiConsumption !== undefined ? data.showApiConsumption : true,
-                        speedFactor: data.compressorSpeedFactor || 1.0
+                        showApiConsumption: data.showApiConsumption !== undefined ? data.showApiConsumption : true
                     };
                 }
             } catch (error) {
@@ -294,18 +293,17 @@
                 showDeviceSettingsModal(installationId, deviceId, data.compressorRpmMin || 0, data.compressorRpmMax || 0, data.compressorPowerCorrectionFactor || 1.0, 
 										data.electricityPrice || 0.30, 	data.useAirIntakeTemperatureLabel, data.hasHotWaterBuffer, data.cyclesperdaystart, 
 										data.showCyclesPerDay, data.showRefrigerantVisual, data.useOtherRefrigerantPic || false,
-										data.showDhwSchedule, data.showCirculationSchedule, data.plantSchema || '', data.showApiConsumption,
-										data.compressorSpeedFactor || 1.0);
+										data.showDhwSchedule, data.showCirculationSchedule, data.plantSchema || '', data.showApiConsumption);
             } catch (error) {
                 console.error('Error loading device settings:', error);
-                showDeviceSettingsModal(installationId, deviceId, 0, 0, 1.0, 0.30, null, null, null, false, true, false, true, true, '', true, 1.0);
+                showDeviceSettingsModal(installationId, deviceId, 0, 0, 1.0, 0.30, null, null, null, false, true, false, true, true, '', true);
             }
         }
 
         function showDeviceSettingsModal(installationId, deviceId, currentMin, currentMax, correctionFactor,
 					electricityPrice, useAirIntakeTemperatureLabel, hasHotWaterBuffer, cyclesperdaystart,
 					showCyclesPerDay, showRefrigerantVisual, useOtherRefrigerantPic, showDhwSchedule, showCirculationSchedule, plantSchema,
-					showApiConsumption, speedFactor = 1.0) {
+					showApiConsumption) {
             // Determine radio button state for temperature label
             let radioState = 'auto'; // default
             if (useAirIntakeTemperatureLabel === true) {
@@ -370,9 +368,6 @@
                                 ${uiField('Drehzahl Minimum (U/min)', `<input type="number" class="vc-input" id="rpmMin" value="${currentMin}">`)}
                                 ${uiField('Drehzahl Maximum (U/min)', `<input type="number" class="vc-input" id="rpmMax" value="${currentMax}">`)}
                             </div>
-                            ${uiField('Drehzahlfaktor',
-                                `<input type="number" class="vc-input" id="speedFactor" value="${speedFactor.toFixed(2)}" step="0.01" min="0.10" max="10.00">`,
-                                'Für die angezeigte Drehzahl (U/min = gemeldete U/s × 60 × Faktor). 0.50, wenn die Anlage das Doppelte der echten Drehzahl meldet. Minimum und Maximum gelten für die angezeigte Drehzahl. Standard: 1.00')}
                             ${uiField('Leistungskorrekturfaktor',
                                 `<input type="number" class="vc-input" id="powerCorrectionFactor" value="${correctionFactor.toFixed(2)}" step="0.01" min="0.01" max="10.00">`,
                                 'Korrigiert die Leistungsanzeige und die COP-Berechnung (Leistung × Faktor). Standard: 1.00')}
@@ -469,7 +464,6 @@
             const rpmMax = parseInt(document.getElementById('rpmMax').value) || 0;
             const powerCorrectionFactor = parseFloat(document.getElementById('powerCorrectionFactor').value) || 1.0;
             const electricityPrice = parseFloat(document.getElementById('electricityPrice').value) || 0.30;
-            const speedFactor = parseFloat(document.getElementById('speedFactor').value) || 1.0;
 
             if (rpmMin >= rpmMax && rpmMax !== 0) {
                 showDeviceSettingsError('Minimum muss kleiner als Maximum sein');
@@ -478,11 +472,6 @@
 
             if (powerCorrectionFactor <= 0 || powerCorrectionFactor > 10) {
                 showDeviceSettingsError('Korrekturfaktor muss zwischen 0.01 und 10.00 liegen');
-                return;
-            }
-
-            if (speedFactor < 0.1 || speedFactor > 10) {
-                showDeviceSettingsError('Drehzahlfaktor muss zwischen 0.10 und 10.00 liegen');
                 return;
             }
 
@@ -565,8 +554,7 @@
                         plantSchema: plantSchema,
                         showDhwSchedule: showDhwSchedule,
                         showCirculationSchedule: showCirculationSchedule,
-                        showApiConsumption: showApiConsumption,
-                        compressorSpeedFactor: speedFactor
+                        showApiConsumption: showApiConsumption
                     })
                 });
 
@@ -592,7 +580,6 @@
                     window.deviceSettingsCache[deviceKey].showDhwSchedule = showDhwSchedule;
                     window.deviceSettingsCache[deviceKey].showCirculationSchedule = showCirculationSchedule;
                     window.deviceSettingsCache[deviceKey].showApiConsumption = showApiConsumption;
-                    window.deviceSettingsCache[deviceKey].speedFactor = speedFactor;
 
                     uiToast('Einstellungen gespeichert', 'ok');
                     closeDeviceSettingsModal();

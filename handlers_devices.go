@@ -165,11 +165,6 @@ func deviceSettingsGetHandler(w http.ResponseWriter, r *http.Request) {
 	if settings.ShowApiConsumption != nil {
 		showApiConsumptionPtr = settings.ShowApiConsumption
 	}
-	// Factor for the shown compressor speed, 1.00 if not set (#308)
-	speedFactor := 1.0
-	if settings.CompressorSpeedFactor > 0 {
-		speedFactor = settings.CompressorSpeedFactor
-	}
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(DeviceSettingsResponse{
@@ -188,7 +183,6 @@ func deviceSettingsGetHandler(w http.ResponseWriter, r *http.Request) {
 		ShowDhwSchedule:                 showDhwSchedulePtr,
 		ShowCirculationSchedule:         showCirculationSchedulePtr,
 		ShowApiConsumption:              showApiConsumptionPtr,
-		CompressorSpeedFactor:           &speedFactor,
 	})
 }
 
@@ -260,17 +254,6 @@ func deviceSettingsSetHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.ShowApiConsumption != nil {
 		settings.ShowApiConsumption = req.ShowApiConsumption
-	}
-	if req.CompressorSpeedFactor != nil {
-		if *req.CompressorSpeedFactor < 0.1 || *req.CompressorSpeedFactor > 10 {
-			w.Header().Set("Content-Type", "application/json")
-			json.NewEncoder(w).Encode(DeviceSettingsResponse{
-				Success: false,
-				Error:   "Drehzahlfaktor muss zwischen 0.10 und 10.00 liegen",
-			})
-			return
-		}
-		settings.CompressorSpeedFactor = *req.CompressorSpeedFactor
 	}
 	if req.PlantSchema != nil {
 		schema, ok := normalizePlantSchema(*req.PlantSchema)
