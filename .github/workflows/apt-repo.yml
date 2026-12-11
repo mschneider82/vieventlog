@@ -46,6 +46,16 @@ jobs:
         run: |
           cp artifacts/*.deb gh-pages/pool/main/v/vicockpit/
 
+      - name: Prune old package versions
+        run: |
+          cd gh-pages/pool/main/v
+          for pkg in $(ls */*.deb | cut -d/ -f2 | cut -d_ -f1 | sort -u); do
+            ls */"${pkg}"_*.deb | sed -E "s|.*/${pkg}_||; s/_(amd64|arm64|all)\.deb$//" | sort -uV | head -n -3 | while read -r old; do
+              echo "pruning ${pkg} version ${old}"
+              rm -f */"${pkg}_${old}"_*.deb
+            done
+          done
+
       - name: Generate Packages files
         run: |
           cd gh-pages
@@ -98,9 +108,10 @@ jobs:
 
       - name: Commit and push
         run: |
+          TAG=$(git describe --tags --abbrev=0)
           cd gh-pages
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add .
-          git commit -m "Update APT repository for ${{ github.ref_name }}" || exit 0
+          git commit -m "Update APT repository for $TAG" || exit 0
           git push
