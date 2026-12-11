@@ -233,6 +233,7 @@ type DeviceSettingsRequest struct {
 	ShowCyclesPerDay                *bool    `json:"showCyclesPerDay,omitempty"`
 	ShowRefrigerantVisual           *bool    `json:"showRefrigerantVisual,omitempty"`
 	UseOtherRefrigerantPic          *bool    `json:"useOtherRefrigerantPic,omitempty"`
+	PlantSchema                     *string  `json:"plantSchema,omitempty"`
 	ShowDhwSchedule                 *bool    `json:"showDhwSchedule,omitempty"`
 	ShowCirculationSchedule         *bool    `json:"showCirculationSchedule,omitempty"`
 }
@@ -250,6 +251,7 @@ type DeviceSettingsResponse struct {
 	ShowCyclesPerDay                *bool    `json:"showCyclesPerDay,omitempty"`
 	ShowRefrigerantVisual           *bool    `json:"showRefrigerantVisual,omitempty"`
 	UseOtherRefrigerantPic          *bool    `json:"useOtherRefrigerantPic,omitempty"`
+	PlantSchema                     string   `json:"plantSchema,omitempty"`
 	ShowDhwSchedule                 *bool    `json:"showDhwSchedule,omitempty"`
 	ShowCirculationSchedule         *bool    `json:"showCirculationSchedule,omitempty"`
 }

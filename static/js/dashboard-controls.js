@@ -262,6 +262,7 @@
                         showCyclesPerDay: data.showCyclesPerDay,
                         showRefrigerantVisual: data.showRefrigerantVisual !== undefined ? data.showRefrigerantVisual : true,
                         useOtherRefrigerantPic: data.useOtherRefrigerantPic !== undefined ? data.useOtherRefrigerantPic : false,
+                        plantSchema: data.plantSchema || '',
                         showDhwSchedule: data.showDhwSchedule !== undefined ? data.showDhwSchedule : true,
                         showCirculationSchedule: data.showCirculationSchedule !== undefined ? data.showCirculationSchedule : true
                     };
@@ -291,16 +292,16 @@
                 showDeviceSettingsModal(installationId, deviceId, data.compressorRpmMin || 0, data.compressorRpmMax || 0, data.compressorPowerCorrectionFactor || 1.0, 
 										data.electricityPrice || 0.30, 	data.useAirIntakeTemperatureLabel, data.hasHotWaterBuffer, data.cyclesperdaystart, 
 										data.showCyclesPerDay, data.showRefrigerantVisual, data.useOtherRefrigerantPic || false,
-										data.showDhwSchedule, data.showCirculationSchedule);
+										data.showDhwSchedule, data.showCirculationSchedule, data.plantSchema || '');
             } catch (error) {
                 console.error('Error loading device settings:', error);
-                showDeviceSettingsModal(installationId, deviceId, 0, 0, 1.0, 0.30, null, null, null, false, true, false, true, true);
+                showDeviceSettingsModal(installationId, deviceId, 0, 0, 1.0, 0.30, null, null, null, false, true, false, true, true, '');
             }
         }
 
         function showDeviceSettingsModal(installationId, deviceId, currentMin, currentMax, correctionFactor,
 					electricityPrice, useAirIntakeTemperatureLabel, hasHotWaterBuffer, cyclesperdaystart,
-					showCyclesPerDay, showRefrigerantVisual, useOtherRefrigerantPic, showDhwSchedule, showCirculationSchedule) {
+					showCyclesPerDay, showRefrigerantVisual, useOtherRefrigerantPic, showDhwSchedule, showCirculationSchedule, plantSchema) {
             // Determine radio button state for temperature label
             let radioState = 'auto'; // default
             if (useAirIntakeTemperatureLabel === true) {
@@ -325,7 +326,23 @@
             // Switch states: cycles follow the start date if never set, the others default to on
             const toggleChecked = showCyclesPerDay !== undefined ? showCyclesPerDay : (cyclesperdaystart != null);
             const refrigerantToggleChecked = showRefrigerantVisual !== undefined ? showRefrigerantVisual : true;
-            const otherRefrigerantPicToggleChecked = useOtherRefrigerantPic !== undefined ? useOtherRefrigerantPic : false;
+
+            // Plant diagram: the types that fit the device; "Automatisch" names what the data show.
+            // The former switch "Sole statt Außenluft" (useOtherRefrigerantPic) appears as the brine type.
+            const plantKf = window.currentKeyFeatures || {};
+            const plantKind = typeof plantDeviceKind === 'function' ? plantDeviceKind(plantKf) : null;
+            const detectedSchema = typeof detectPlantSchema === 'function' ? detectPlantSchema(plantKf, {}) : null;
+            const schemaTypes = typeof PLANT_SCHEMAS === 'undefined' ? []
+                : plantKind === 'boiler' ? ['gas']
+                : plantKind === 'heatpump' ? ['air', 'brine', 'hybrid-air', 'hybrid-brine']
+                : Object.keys(PLANT_SCHEMAS);
+            let selectedSchema = plantSchema && schemaTypes.includes(plantSchema) ? plantSchema : '';
+            if (!selectedSchema && useOtherRefrigerantPic && plantKind !== 'boiler') {
+                selectedSchema = detectedSchema && detectedSchema.startsWith('hybrid') ? 'hybrid-brine' : 'brine';
+            }
+            const schemaOptions = [`<option value=""${selectedSchema === '' ? ' selected' : ''}>Automatisch${detectedSchema ? ': ' + PLANT_SCHEMAS[detectedSchema] : ''}</option>`]
+                .concat(schemaTypes.map(type => `<option value="${type}"${selectedSchema === type ? ' selected' : ''}>${PLANT_SCHEMAS[type]}</option>`))
+                .join('');
             const dhwScheduleToggleChecked = showDhwSchedule !== undefined ? showDhwSchedule : true;
             const circulationScheduleToggleChecked = showCirculationSchedule !== undefined ? showCirculationSchedule : true;
 
@@ -382,11 +399,12 @@
                             </div>
                         `)}
 
-                        ${group('Kältekreislauf-Visualisierung', `
+                        ${group('Anlagenschema', `
                             <div class="hz-form__row">
                                 ${uiSwitch('Anzeigen', `id="showRefrigerantVisualToggle"${refrigerantToggleChecked ? ' checked' : ''}`)}
-                                ${uiSwitch('Sole statt Außenluft', `id="useOtherRefrigerantPictureToggle"${otherRefrigerantPicToggleChecked ? ' checked' : ''}`)}
                             </div>
+                            ${uiField('Art der Anlage', uiSelect('id="plantSchemaSelect"', schemaOptions),
+                                'Automatisch erkennt Außenluft oder Sole und das Gas-Brennwertgerät eines Hybridsystems aus den Daten.')}
                         `)}
 
                         ${group('Zeitpläne', `
@@ -490,9 +508,10 @@
             const showRefrigerantVisualToggle = document.querySelector('#showRefrigerantVisualToggle');
             const showRefrigerantVisual = showRefrigerantVisualToggle ? showRefrigerantVisualToggle.checked : true;
 
-            // Get show refrigerant picture toggle
-            const useOtherRefrigerantPicToggle = document.querySelector('#useOtherRefrigerantPictureToggle');
-            const useOtherRefrigerantPic = useOtherRefrigerantPicToggle ? useOtherRefrigerantPicToggle.checked : false;
+            // Plant diagram type ('' = automatic); brine types also set the former switch for older versions
+            const plantSchemaSelect = document.querySelector('#plantSchemaSelect');
+            const plantSchema = plantSchemaSelect ? plantSchemaSelect.value : '';
+            const useOtherRefrigerantPic = plantSchema === 'brine' || plantSchema === 'hybrid-brine';
 
             // Get schedule toggles
             const showDhwScheduleToggle = document.querySelector('#showDhwScheduleToggle');
@@ -518,6 +537,7 @@
                         showCyclesPerDay: showCyclesPerDay,
                         showRefrigerantVisual: showRefrigerantVisual,
                         useOtherRefrigerantPic: useOtherRefrigerantPic,
+                        plantSchema: plantSchema,
                         showDhwSchedule: showDhwSchedule,
                         showCirculationSchedule: showCirculationSchedule
                     })
@@ -541,6 +561,7 @@
                     window.deviceSettingsCache[deviceKey].showCyclesPerDay = showCyclesPerDay;
                     window.deviceSettingsCache[deviceKey].showRefrigerantVisual = showRefrigerantVisual;
                     window.deviceSettingsCache[deviceKey].useOtherRefrigerantPic = useOtherRefrigerantPic;
+                    window.deviceSettingsCache[deviceKey].plantSchema = plantSchema;
                     window.deviceSettingsCache[deviceKey].showDhwSchedule = showDhwSchedule;
                     window.deviceSettingsCache[deviceKey].showCirculationSchedule = showCirculationSchedule;
 

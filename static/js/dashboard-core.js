@@ -287,6 +287,18 @@
 
                 const gatewaySerial = currentDevice.gatewaySerial || '';
                 const refreshParam = forceRefresh ? '&refresh=true' : '';
+
+                // Gas boiler of a hybrid: its values for the plant diagram of the heat pump, loaded alongside.
+                // Kept while the same device is shown, so a reload does not draw the diagram without them first.
+                const partnerKey = [currentInstallationId, gatewaySerial, currentDeviceId].join('|');
+                if (!window.plantPartner || window.plantPartner.forKey !== partnerKey) window.plantPartner = null;
+                if (currentDevice.deviceType === 'heating') {
+                    loadPlantPartner(currentInstall, currentDevice).then((partner) => {
+                        if (!partner || [currentInstallationId, currentGatewaySerial, currentDeviceId].join('|') !== partnerKey) return;
+                        window.plantPartner = Object.assign(partner, { forKey: partnerKey });
+                        if (typeof refreshPlantDiagram === 'function') refreshPlantDiagram();
+                    });
+                }
                 // From the local database, there long before the features: the curves come with the values
                 const historyRows = window.ViCockpit.sparkHistory(currentInstallationId, gatewaySerial, currentDeviceId);
 
@@ -340,6 +352,27 @@
             }
         }
 
+
+        // The gas boiler belonging to a heat pump of the same house (hybrid), for the plant diagram.
+        // Boilers themselves need none. As a rule served from the feature cache of the server.
+        async function loadPlantPartner(install, device) {
+            if (!install || typeof summarizePlantPartner !== 'function' || /vito(dens|crossal|ladens)/i.test(device.modelId || '')) return null;
+            const others = heatingDevicesOf(install).filter(d => d.deviceType === 'heating' &&
+                !(d.deviceId === device.deviceId && d.gatewaySerial === device.gatewaySerial));
+            const gasFirst = (d) => Number(/vitodens|gas/i.test(d.modelId || ''));
+            others.sort((a, b) => gasFirst(b) - gasFirst(a));
+            for (const other of others.slice(0, 2)) {
+                try {
+                    const response = await fetch(`/api/features?installationId=${encodeURIComponent(install.installationId)}&gatewaySerial=${encodeURIComponent(other.gatewaySerial || '')}&deviceId=${encodeURIComponent(other.deviceId)}`);
+                    if (!response.ok) continue;
+                    const partner = summarizePlantPartner(await response.json(), Object.assign({ installationId: install.installationId }, other));
+                    if (partner) return partner;
+                } catch (error) {
+                    // Without the boiler values the diagram shows what the heat pump reports
+                }
+            }
+            return null;
+        }
 
         function translateMode(mode) {
             const modes = {

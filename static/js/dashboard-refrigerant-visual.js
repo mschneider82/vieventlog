@@ -1,6 +1,8 @@
-// Plant diagram of a heat pump: heat source, refrigerant circuit and water side with the current values.
-// Drawn as SVG; all colours come from the theme tokens (vc-heating.css, .hz-plant), so it suits
-// both themes. Shown by renderPlantDiagram (dashboard-render-heating.js).
+// Plant diagrams: heat pump (outdoor air or brine, optionally with a gas condensing boiler as
+// hybrid) and gas condensing boiler, each with the current values. Drawn as SVG; all colours come
+// from the theme tokens (vc-heating.css, .hz-plant), so they suit both themes. Shown by
+// renderPlantDiagram (dashboard-render-heating.js); the type comes from the device settings or is
+// detected (plantSchemaFor).
 
 // Water density by temperature (kg/m³), used for the thermal power from the volume flow.
 // Linear approximation ρ(T) ≈ 1000 - 0.3 × T. Deliberately kept: it has always been the one in effect
@@ -9,19 +11,198 @@ function getWaterDensity(tempC) {
     return 1000 - 0.3 * tempC;
 }
 
-function renderRefrigerantCircuitVisual(kf) {
+// Diagram types; the keys are stored in the device settings (plantSchema, handlers_devices.go)
+const PLANT_SCHEMAS = {
+    'air': 'Luft/Wasser-Wärmepumpe',
+    'brine': 'Sole/Wasser-Wärmepumpe',
+    'hybrid-air': 'Hybrid: Luft-Wärmepumpe und Gas',
+    'hybrid-brine': 'Hybrid: Sole-Wärmepumpe und Gas',
+    'gas': 'Gas-Brennwertgerät',
+};
+
+// What kind of heat generator the device is: 'heatpump', 'boiler' or null
+function plantDeviceKind(kf) {
+    if (!kf) return null;
+    if (kf.compressorActive != null || kf.compressorSpeed != null || kf.compressorInletTemp != null || kf.compressorHours != null) {
+        return 'heatpump';
+    }
+    const burnerActive = typeof rawFeatureProperty === 'function' ? rawFeatureProperty('heating.burners.0', 'active') : null;
+    if (kf.burnerModulation != null || burnerActive !== null) return 'boiler';
+    return null;
+}
+
+// Diagram type from the data: a heat pump with fans is fed by outdoor air, one without fans but
+// with a brine return sensor by brine; hybrid if a gas boiler belongs to it (isGasHybrid).
+// The former device setting "Sole statt Außenluft" (useOtherRefrigerantPic) still counts.
+function detectPlantSchema(kf, settings = {}) {
+    const kind = plantDeviceKind(kf);
+    if (kind === 'boiler') return 'gas';
+    if (kind !== 'heatpump') return null;
+    const hybrid = typeof isGasHybrid === 'function' && isGasHybrid(kf);
+    const brine = settings.useOtherRefrigerantPic === true || (!kf.fan0 && !kf.fan1 && kf.primaryReturnTemp != null);
+    return (hybrid ? 'hybrid-' : '') + (brine ? 'brine' : 'air');
+}
+
+// The diagram for a device: the type set in the device settings if it fits the device, otherwise the detected one
+function plantSchemaFor(kf, settings = {}) {
+    const kind = plantDeviceKind(kf);
+    const chosen = settings.plantSchema;
+    const fits = Boolean(chosen && PLANT_SCHEMAS[chosen] && kind && (kind === 'boiler') === (chosen === 'gas'));
+    return { schema: fits ? chosen : detectPlantSchema(kf, settings), auto: !fits };
+}
+
+// Values of the gas boiler of a hybrid system from the features of that device (loaded by dashboard-core.js)
+function summarizePlantPartner(features, device) {
+    const rawFeatures = features && features.rawFeatures;
+    if (!rawFeatures) return null;
+    const prop = (name, property) => {
+        const feature = rawFeatures.find(f => f.feature === name);
+        if (!feature || feature.isEnabled === false || !feature.properties || !feature.properties[property]) return null;
+        const value = feature.properties[property].value;
+        return value === undefined ? null : value;
+    };
+    const burnerActive = prop('heating.burners.0', 'active');
+    const modulation = prop('heating.burners.0.modulation', 'value');
+    if (burnerActive === null && modulation === null) return null;
+    return {
+        burner: true,
+        burnerActive: burnerActive === true,
+        modulation: typeof modulation === 'number' ? modulation : null,
+        supply: prop('heating.boiler.sensors.temperature.commonSupply', 'value') ?? prop('heating.boiler.temperature.current', 'value'),
+        starts: prop('heating.burners.0.statistics', 'starts'),
+        hours: prop('heating.burners.0.statistics', 'hours'),
+        href: '/dashboard?installationId=' + encodeURIComponent(device.installationId) +
+            '&gatewaySerial=' + encodeURIComponent(device.gatewaySerial || '') +
+            '&deviceId=' + encodeURIComponent(device.deviceId) + '#erzeuger',
+    };
+}
+
+// Drawing parts shared by all diagrams
+function plantKit() {
+    const fmt = (value, digits = 1) => typeof formatNum === 'function'
+        ? formatNum(value, digits)
+        : value.toFixed(digits).replace('.', ',');
+    const unit = (text) => text ? `<tspan class="hz-plant__unit"> ${text}</tspan>` : '';
+    const amount = (value, unitText, digits = 1) => value === null || value === undefined ? null : fmt(value, digits) + unit(unitText);
+    const join = (...parts) => {
+        const shown = parts.filter(part => part !== null);
+        return shown.length ? shown.join('<tspan class="hz-plant__unit"> · </tspan>') : null;
+    };
+    const chartField = (series) => series && typeof CHART_FIELDS !== 'undefined' && CHART_FIELDS[series] ? series : '';
+    const num = (feature) => feature && typeof feature.value === 'number' ? feature.value : null;
+
+    // A value with its label. align: start | middle | end. With a recorded series it opens the history.
+    const spot = (x, y, label, value, opts = {}) => {
+        if (value === null || value === undefined) return '';
+        const series = chartField(opts.series);
+        const title = (opts.title || label) + (series ? '. Verlauf öffnen' : '');
+        return `
+            <g class="hz-plant__value${series ? ' is-link' : ''}" text-anchor="${opts.align || 'start'}"${series ? ` data-series="${series}" tabindex="0" role="link" aria-label="${title}"` : ''}>
+                <title>${title}</title>
+                <text class="hz-plant__label" x="${x}" y="${y}">${label}</text>
+                <text class="hz-plant__num" x="${x}" y="${y + 18}">${value}</text>
+            </g>`;
+    };
+
+    // Pipes: neutral when nothing flows; otherwise coloured by temperature, with moving dots along the flow
+    const pipe = (d, state, moving, reverse = false, thin = false) => `
+        <path class="hz-plant__pipe${thin ? ' hz-plant__pipe--thin' : ''}${state ? ' is-' + state : ''}" d="${d}"/>
+        ${state && moving ? `<path class="hz-plant__flow${reverse ? ' is-reverse' : ''}" d="${d}"/>` : ''}`;
+    const caption = (x, text, y = 388, align = 'middle') => `<text class="hz-plant__caption" x="${x}" y="${y}" text-anchor="${align}">${text}</text>`;
+
+    // Plate heat exchanger (condenser, economizer, brine evaporator): plates in a herringbone pattern
+    const plates = (x, y, w, h) => {
+        let d = '';
+        for (let py = y + 10; py <= y + h - 10; py += 9) d += `M${x + 6},${py} L${x + w / 2},${py + 5} L${x + w - 6},${py} `;
+        return `
+            <rect class="hz-plant__part" x="${x}" y="${y}" width="${w}" height="${h}" rx="5"/>
+            <path class="hz-plant__plates" d="${d}"/>`;
+    };
+
+    // Expansion valve as a bow tie, horizontal or vertical
+    const valveSymbol = (x, y, vertical = false) => vertical
+        ? `<path class="hz-plant__part" d="M${x - 8},${y - 12} L${x + 8},${y - 12} L${x - 8},${y + 12} L${x + 8},${y + 12} Z"/>`
+        : `<path class="hz-plant__part" d="M${x - 12},${y - 8} L${x - 12},${y + 8} L${x + 12},${y - 8} L${x + 12},${y + 8} Z"/>`;
+
+    // Circulation pump: a circle with a triangle pointing in the direction of flow (left)
+    const pumpSymbol = (x, y, on, title) => `
+        <g class="hz-plant__pump${on ? ' is-running' : ''}">
+            <title>${title}</title>
+            <circle class="hz-plant__part" cx="${x}" cy="${y}" r="14"/>
+            <path class="hz-plant__glyph" d="M${x + 8},${y - 9} L${x + 8},${y + 9} L${x - 10},${y} Z"/>
+        </g>`;
+
+    // Flame of a burner, about 26 high, centred on x/y
+    const flame = (x, y, scale = 1) => `
+        <path class="hz-plant__flame" transform="translate(${x},${y}) scale(${scale})"
+            d="M0,-13 C3,-6 9,-2 8,5 C7,11 2,13 0,13 C-2,13 -7,11 -8,5 C-9,-2 -3,-6 0,-13 Z M0,1 C2,4 3,7 0,10 C-3,7 -2,4 0,1 Z"/>`;
+
+    // Store or heating circuit as a tank with its temperature
+    const spotTankTemp = (x, temp, series, label) => {
+        const field = chartField(series);
+        const title = label + ' ' + fmt(temp) + ' °C' + (field ? '. Verlauf öffnen' : '');
+        return `<g class="hz-plant__value${field ? ' is-link' : ''}" text-anchor="middle"${field ? ` data-series="${field}" tabindex="0" role="link" aria-label="${title}"` : ''}>
+                <title>${title}</title>
+                <text class="hz-plant__num hz-plant__num--tank" x="${x}" y="224">${fmt(temp)}${unit('°C')}</text>
+            </g>`;
+    };
+    const tank = (x, label, temp, series, state, extraTitle) => `
+        <g class="hz-plant__tank${state === 'on' ? ' is-on' : ''}">
+            <rect class="hz-plant__tankbody" x="${x - 38}" y="160" width="76" height="130" rx="14"/>
+            <text class="hz-plant__label" x="${x}" y="188" text-anchor="middle">${label}</text>
+            ${temp !== null && temp !== undefined ? spotTankTemp(x, temp, series, label) : ''}
+            ${extraTitle ? `<text class="hz-plant__note${state === 'on' ? ' is-on' : ''}" x="${x}" y="266" text-anchor="middle">${extraTitle}</text>` : ''}
+        </g>`;
+
+    // A field of its own for the heat source, headed by its name
+    const zone = (name, x = 8, w = 178) => `
+        <rect class="hz-plant__zone" x="${x}" y="32" width="${w}" height="366" rx="12"/>
+        <text class="hz-plant__caption" x="${x + 18}" y="58">${name}</text>`;
+    const headline = (value, series, title, x = 26) => {
+        if (value === null || value === undefined) return '';
+        const field = chartField(series);
+        const text = title + (field ? '. Verlauf öffnen' : '');
+        return `
+            <g class="hz-plant__value${field ? ' is-link' : ''}"${field ? ` data-series="${field}" tabindex="0" role="link" aria-label="${text}"` : ''}>
+                <title>${text}</title>
+                <text class="hz-plant__num hz-plant__num--big" x="${x}" y="88">${fmt(value)}${unit('°C')}</text>
+            </g>`;
+    };
+
+    const key = (state, text) => `<span class="hz-plant__key"><span class="hz-plant__swatch${state ? ' is-' + state : ''}"></span>${text}</span>`;
+    const frame = (svgWidth, label, content, legendKeys, classes = '') => `
+        <div class="hz-plant${classes}">
+            <div class="hz-plant__scroll">
+                <svg viewBox="0 24 ${svgWidth} 392" role="img" aria-label="${label}">
+                    ${content}
+                </svg>
+            </div>
+            <div class="hz-plant__legend">${legendKeys.join('')}</div>
+        </div>`;
+
+    return { fmt, unit, amount, join, chartField, num, spot, pipe, caption, plates, valveSymbol, pumpSymbol, flame, tank, zone, headline, key, frame };
+}
+
+// Device settings of the device on the page
+function plantDeviceSettings() {
+    const deviceInfo = window.currentDeviceInfo;
+    const deviceKey = deviceInfo ? deviceInfo.installationId + '_' + deviceInfo.deviceId : null;
+    return (deviceKey && window.deviceSettingsCache && window.deviceSettingsCache[deviceKey]) || {};
+}
+
+// Heat pump: heat source, refrigerant circuit and water side. schema: air | brine | hybrid-air | hybrid-brine
+function renderRefrigerantCircuitVisual(kf, schema) {
     // A heat pump only
     if (kf.compressorActive == null && kf.compressorSpeed == null && kf.compressorInletTemp == null) return '';
 
-    const num = (feature) => feature && typeof feature.value === 'number' ? feature.value : null;
+    const { fmt, unit, amount, join, num, spot, pipe, caption, plates, valveSymbol, pumpSymbol, flame, tank, zone, headline, key, frame } = plantKit();
     const raw = (feature, property) => typeof rawFeatureProperty === 'function' ? rawFeatureProperty(feature, property) : null;
 
-    // Device settings: buffer present, brine instead of outdoor air, speed range, power correction
-    const deviceInfo = window.currentDeviceInfo;
-    const deviceKey = deviceInfo ? deviceInfo.installationId + '_' + deviceInfo.deviceId : null;
-    const settings = (deviceKey && window.deviceSettingsCache && window.deviceSettingsCache[deviceKey]) || {};
+    // Device settings: buffer present, speed range, power correction
+    const settings = plantDeviceSettings();
     const hasHotWaterBuffer = settings.hasHotWaterBuffer != null ? settings.hasHotWaterBuffer : true;
     const correctionFactor = settings.powerCorrectionFactor || 1.0;
+    if (!schema) schema = plantSchemaFor(kf, settings).schema || 'air';
 
     const v = {
         outside: num(kf.outsideTemp),
@@ -57,8 +238,8 @@ function renderRefrigerantCircuitVisual(kf) {
         dhwTarget: num(kf.dhwTarget),
     };
 
-    // The brine layout as before only on request (device setting) and with a brine return sensor
-    const brine = Boolean(settings.useOtherRefrigerantPic) && v.primaryReturn !== null;
+    const brine = schema.endsWith('brine');
+    const hybrid = schema.startsWith('hybrid');
 
     // --- State ---
     const running = typeof isCompressorRunning === 'function'
@@ -70,14 +251,27 @@ function renderRefrigerantCircuitVisual(kf) {
         ? defrostFeature === true
         : valve === 'climatCircuitTwoDefrost' || valve === 'defrost');
     const dhwCharging = typeof isDhwCharging === 'function' && isDhwCharging(kf);
-    const waterFlowing = (v.flow || 0) > 0 || (v.pump || 0) > 0 || running;
     const brineFlowing = (v.primaryPump || 0) > 0 || running;
 
+    // Second heat generator. In a hybrid it is the gas boiler; a heating rod is then reported on its own
     const heaterKnown = Boolean(kf.secondaryHeater || kf.secondaryHeaterState || kf.secondaryHeatGeneratorStatus);
-    const heaterOn = heaterKnown && (typeof secondaryHeaterState === 'function' && kf.secondaryHeater
-        ? secondaryHeaterState(kf).isActive
+    const heater = typeof secondaryHeaterState === 'function' && kf.secondaryHeater ? secondaryHeaterState(kf) : null;
+    const heaterOn = heaterKnown && (heater
+        ? heater.isActive
         : ['on', 'heating', true].includes(kf.secondaryHeaterState?.value) || kf.secondaryHeatGeneratorStatus?.value === 'on');
     const heaterName = raw('heating.secondaryHeatGenerator', 'connectionType') === 'external' ? 'Zusatzheizung' : 'Heizstab';
+    const rodOn = raw('heating.heatingRod', 'active') === true;
+
+    // Gas boiler of a hybrid: its own values from the boiler device if loaded, otherwise what the heat pump reports
+    const partner = window.plantPartner && window.plantPartner.burner ? window.plantPartner : null;
+    const ownModulation = num(kf.burnerModulation);
+    const gasModulation = partner && partner.modulation !== null ? partner.modulation : ownModulation;
+    const gasActive = hybrid && ((partner && partner.burnerActive) || (gasModulation || 0) > 0 || heaterOn);
+    const heaterTemp = num(kf.secondaryHeaterTemp);
+    const gasSupply = partner && typeof partner.supply === 'number' ? partner.supply : (heaterTemp > 0 ? heaterTemp : null);
+    const gasValve = raw('heating.secondaryHeatGenerator.valves.threeWay', 'current');
+
+    const waterFlowing = (v.flow || 0) > 0 || (v.pump || 0) > 0 || running || gasActive;
 
     const dhwExists = v.dhw !== null || Boolean(kf.dhwStatus);
     const dhwOff = kf.dhwStatus && kf.dhwStatus.value === 'off';
@@ -105,46 +299,6 @@ function renderRefrigerantCircuitVisual(kf) {
     }
     const electricW = v.power !== null ? v.power * correctionFactor : null;
 
-    // --- Drawing helpers ---
-    const fmt = (value, digits = 1) => typeof formatNum === 'function'
-        ? formatNum(value, digits)
-        : value.toFixed(digits).replace('.', ',');
-    const unit = (text) => text ? `<tspan class="hz-plant__unit"> ${text}</tspan>` : '';
-    const amount = (value, unitText, digits = 1) => value === null ? null : fmt(value, digits) + unit(unitText);
-    const join = (...parts) => {
-        const shown = parts.filter(part => part !== null);
-        return shown.length ? shown.join('<tspan class="hz-plant__unit"> · </tspan>') : null;
-    };
-    const chartField = (series) => series && typeof CHART_FIELDS !== 'undefined' && CHART_FIELDS[series] ? series : '';
-
-    // A value with its label. align: start | middle | end. With a recorded series it opens the history.
-    const spot = (x, y, label, value, opts = {}) => {
-        if (value === null) return '';
-        const series = chartField(opts.series);
-        const title = (opts.title || label) + (series ? '. Verlauf öffnen' : '');
-        return `
-            <g class="hz-plant__value${series ? ' is-link' : ''}" text-anchor="${opts.align || 'start'}"${series ? ` data-series="${series}" tabindex="0" role="link" aria-label="${title}"` : ''}>
-                <title>${title}</title>
-                <text class="hz-plant__label" x="${x}" y="${y}">${label}</text>
-                <text class="hz-plant__num" x="${x}" y="${y + 18}">${value}</text>
-            </g>`;
-    };
-
-    // Pipes: neutral when nothing flows; otherwise coloured by temperature, with moving dots along the flow
-    const pipe = (d, state, moving, reverse = false, thin = false) => `
-        <path class="hz-plant__pipe${thin ? ' hz-plant__pipe--thin' : ''}${state ? ' is-' + state : ''}" d="${d}"/>
-        ${state && moving ? `<path class="hz-plant__flow${reverse ? ' is-reverse' : ''}" d="${d}"/>` : ''}`;
-    const caption = (x, text) => `<text class="hz-plant__caption" x="${x}" y="388" text-anchor="middle">${text}</text>`;
-
-    // Plate heat exchanger (condenser, economizer, brine evaporator): plates in a herringbone pattern
-    const plates = (x, y, w, h) => {
-        let d = '';
-        for (let py = y + 10; py <= y + h - 10; py += 9) d += `M${x + 6},${py} L${x + w / 2},${py + 5} L${x + w - 6},${py} `;
-        return `
-            <rect class="hz-plant__part" x="${x}" y="${y}" width="${w}" height="${h}" rx="5"/>
-            <path class="hz-plant__plates" d="${d}"/>`;
-    };
-
     // Finned coil (air evaporator): thin fins, the refrigerant tube winding through them from the
     // inlet at the top (y 100) to the outlet at the bottom (y 340), both on the right-hand side
     const finnedCoil = (x, y, w, h, state, moving, reverse) => {
@@ -170,19 +324,6 @@ function renderRefrigerantCircuitVisual(kf) {
             ${pipe(tube, state, moving, reverse, true)}`;
     };
 
-    // Expansion valve as a bow tie, horizontal or vertical
-    const valveSymbol = (x, y, vertical = false) => vertical
-        ? `<path class="hz-plant__part" d="M${x - 8},${y - 12} L${x + 8},${y - 12} L${x - 8},${y + 12} L${x + 8},${y + 12} Z"/>`
-        : `<path class="hz-plant__part" d="M${x - 12},${y - 8} L${x - 12},${y + 8} L${x + 12},${y - 8} L${x + 12},${y + 8} Z"/>`;
-
-    // Circulation pump: a circle with a triangle pointing in the direction of flow (left)
-    const pumpSymbol = (x, y, on, title) => `
-        <g class="hz-plant__pump${on ? ' is-running' : ''}">
-            <title>${title}</title>
-            <circle class="hz-plant__part" cx="${x}" cy="${y}" r="14"/>
-            <path class="hz-plant__glyph" d="M${x + 8},${y - 9} L${x + 8},${y + 9} L${x - 10},${y} Z"/>
-        </g>`;
-
     const fanSymbol = (x, y, speedValue, title) => {
         const blade = 'M0,0 C3,-9 12,-14 17,-9 C20,-5 13,1 0,0 Z';
         return `
@@ -195,22 +336,6 @@ function renderRefrigerantCircuitVisual(kf) {
                         <circle r="3.5"/>
                     </g>
                 </g>
-            </g>`;
-    };
-
-    const tank = (x, label, temp, series, state, extraTitle) => `
-        <g class="hz-plant__tank${state === 'on' ? ' is-on' : ''}">
-            <rect class="hz-plant__tankbody" x="${x - 38}" y="160" width="76" height="130" rx="14"/>
-            <text class="hz-plant__label" x="${x}" y="188" text-anchor="middle">${label}</text>
-            ${temp !== null ? spotTankTemp(x, temp, series, label) : ''}
-            ${extraTitle ? `<text class="hz-plant__note${state === 'on' ? ' is-on' : ''}" x="${x}" y="266" text-anchor="middle">${extraTitle}</text>` : ''}
-        </g>`;
-    const spotTankTemp = (x, temp, series, label) => {
-        const field = chartField(series);
-        const title = label + ' ' + fmt(temp) + ' °C' + (field ? '. Verlauf öffnen' : '');
-        return `<g class="hz-plant__value${field ? ' is-link' : ''}" text-anchor="middle"${field ? ` data-series="${field}" tabindex="0" role="link" aria-label="${title}"` : ''}>
-                <title>${title}</title>
-                <text class="hz-plant__num hz-plant__num--tank" x="${x}" y="224">${fmt(temp)}${unit('°C')}</text>
             </g>`;
     };
 
@@ -278,20 +403,6 @@ function renderRefrigerantCircuitVisual(kf) {
         ${spot(726, 232, 'Wärme', amount(thermalKW, 'kW', 2), { align: 'end', series: 'thermal_power', title: 'Thermische Leistung, berechnet' })}`;
 
     // --- Heat source: outdoor air with fans, or brine ---
-    // A field of its own for the heat source, headed by its name; outdoor air leads with the outside temperature
-    const headline = (value, series, title) => {
-        if (value === null) return '';
-        const field = chartField(series);
-        const text = title + (field ? '. Verlauf öffnen' : '');
-        return `
-            <g class="hz-plant__value${field ? ' is-link' : ''}"${field ? ` data-series="${field}" tabindex="0" role="link" aria-label="${text}"` : ''}>
-                <title>${text}</title>
-                <text class="hz-plant__num hz-plant__num--big" x="26" y="88">${fmt(value)}${unit('°C')}</text>
-            </g>`;
-    };
-    const zone = (name) => `
-        <rect class="hz-plant__zone" x="8" y="32" width="178" height="366" rx="12"/>
-        <text class="hz-plant__caption" x="26" y="58">${name}</text>`;
     const arrow = (y) => `M104,${y} H184 M176,${y - 6} L184,${y} L176,${y + 6}`;
 
     // Brine: a ground probe (U tube below the ground line), cold brine going down, warmer brine coming up
@@ -319,20 +430,57 @@ function renderRefrigerantCircuitVisual(kf) {
         <path class="hz-plant__air${(v.fan1 || 0) > 0 || (v.fan2 || 0) > 0 ? ' is-running' : ''}" d="${arrow(170)} ${arrow(292)}"/>
         ${spot(144, 223, 'Lufteintritt', amount(v.primarySupply, '°C'), { align: 'middle', series: 'hp_primary_circuit_supply_temp', title: 'Temperatur der Luft am Verdampfer' })}`;
 
-    // --- Water side: supply over the heater to buffer and hot water store, return over the pump ---
-    const supply = waterFlowing ? (defrost ? 'warm' : 'hot') : '';
+    // --- Water side: supply (over the gas boiler of a hybrid or the heater) to buffer and hot water store,
+    // return over the pump. A hybrid needs room for the boiler: everything right of it moves by wx.
+    const wx = hybrid ? 190 : 0;
+    const bufferX = 906 + wx;
+    const dhwX = 994 + wx;
+    const pumpOn = (v.pump || 0) > 0 || (v.flow || 0) > 0;
+    // Water from the condenser; with the compressor off it is only as warm as the return
+    const hpOut = !waterFlowing ? '' : (running ? (defrost ? 'warm' : 'hot') : (hybrid ? 'warm' : 'hot'));
+    // Gas boiler in series after the condenser, switched in by the three-way valve, otherwise bypassed
+    const gasThrough = hybrid && gasActive;
+    const supply = gasThrough ? 'hot' : hpOut;
     const back = waterFlowing ? 'warm' : '';
     const toBuffer = waterFlowing && !dhwCharging;
     const toDhw = waterFlowing && dhwCharging;
     const hasBuffer = v.buffer !== null;
     const dhwNote = dhwCharging ? 'lädt' : (dhwOff ? 'aus' : (dhwCold ? 'kalt' : ''));
-    const water = `
-        ${pipe('M780,100 H906', supply, waterFlowing)}
-        ${pipe('M906,100 V160', toBuffer ? supply : '', toBuffer)}
-        ${dhwExists ? pipe('M906,100 H994 V160', toDhw ? supply : '', toDhw) : ''}
-        ${pipe('M906,290 V340', toBuffer ? back : '', toBuffer)}
-        ${dhwExists ? pipe('M994,290 V340 H906', toDhw ? back : '', toDhw) : ''}
-        ${pipe('M906,340 H780', back, waterFlowing)}
+
+    const gasState = gasActive
+        ? (gasModulation !== null && gasModulation > 0 ? amount(gasModulation, '%', 0) : 'an')
+        : (heater && heater.label ? heater.label : 'aus');
+    const gasTitle = 'Gas-Brennwertgerät ' + (gasActive ? 'heizt' : 'aus') + (partner ? '. Gerät öffnen' : '');
+    const gasBlock = `
+        <g class="hz-plant__gas${gasActive ? ' is-on' : ''}">
+            <title>${gasTitle}</title>
+            <rect class="hz-plant__part" x="850" y="150" width="100" height="112" rx="8"/>
+            <path class="hz-plant__plates" d="M866,172 H934 M866,182 H934 M866,192 H934"/>
+            ${flame(886, 232, 0.8)}${flame(900, 228)}${flame(914, 232, 0.8)}
+        </g>
+        ${caption(908, 'Gas-Brennwertgerät', 138, 'start')}`;
+    const hybridParts = hybrid ? `
+        ${pipe('M780,100 H798', hpOut, waterFlowing)}
+        ${pipe('M822,100 H900', gasThrough ? '' : hpOut, waterFlowing && !gasThrough)}
+        ${pipe('M810,112 V206 H850', gasThrough ? hpOut : '', gasThrough)}
+        ${pipe('M900,150 V100', gasThrough ? 'hot' : '', gasThrough)}
+        ${pipe(`M900,100 H${bufferX}`, supply, waterFlowing)}
+        <g class="hz-plant__switch${gasThrough ? ' is-on' : ''}">
+            <title>3-Wege-Umschaltventil: ${gasThrough ? 'Heizwasser durch das Gas-Brennwertgerät' : 'Gas-Brennwertgerät umgangen'}${typeof gasValve === 'number' ? ` (Stellung ${fmt(gasValve, 0)} %)` : ''}</title>
+            <path class="hz-plant__part" d="M798,92 L798,108 L810,100 Z M822,92 L822,108 L810,100 Z M802,112 L818,112 L810,100 Z"/>
+        </g>
+        ${partner ? `<a class="hz-plant__link" href="${partner.href}">${gasBlock}</a>` : gasBlock}
+        ${spot(962, 170, 'Kessel', amount(gasSupply, '°C'), { title: 'Vorlauftemperatur Gas-Brennwertgerät' })}
+        ${spot(962, 218, 'Brenner', gasState, { title: 'Brenner' + (gasModulation !== null ? ', Modulation' : '') })}
+        ${rodOn ? `
+            <g class="hz-plant__heater is-on">
+                <title>Heizstab an</title>
+                <rect class="hz-plant__part" x="990" y="90" width="32" height="20" rx="3"/>
+                <path class="hz-plant__mark" d="M994,100 L998,94 L1003,106 L1008,94 L1013,106 L1018,100"/>
+            </g>
+            <text class="hz-plant__note is-on" x="1006" y="82" text-anchor="middle">Heizstab an</text>` : ''}
+    ` : `
+        ${pipe(`M780,100 H${bufferX}`, supply, waterFlowing)}
         ${heaterKnown ? `
             <g class="hz-plant__heater${heaterOn ? ' is-on' : ''}">
                 <title>${heaterName} ${heaterOn ? 'an' : 'aus'}</title>
@@ -340,43 +488,131 @@ function renderRefrigerantCircuitVisual(kf) {
                 <path class="hz-plant__mark" d="M838,100 L842,94 L847,106 L852,94 L857,106 L862,100"/>
             </g>
             <text class="hz-plant__note${heaterOn ? ' is-on' : ''}" x="850" y="128" text-anchor="middle">${heaterName}${heaterOn ? ' an' : ''}</text>
-        ` : ''}
-        ${pumpSymbol(850, 340, (v.pump || 0) > 0 || (v.flow || 0) > 0, 'Interne Pumpe')}
+        ` : ''}`;
+
+    const water = `
+        ${hybridParts}
+        ${pipe(`M${bufferX},100 V160`, toBuffer ? supply : '', toBuffer)}
+        ${dhwExists ? pipe(`M${bufferX},100 H${dhwX} V160`, toDhw ? supply : '', toDhw) : ''}
+        ${pipe(`M${bufferX},290 V340`, toBuffer ? back : '', toBuffer)}
+        ${dhwExists ? pipe(`M${dhwX},290 V340 H${bufferX}`, toDhw ? back : '', toDhw) : ''}
+        ${pipe(`M${bufferX},340 H780`, back, waterFlowing)}
+        ${pumpSymbol(850, 340, pumpOn, 'Interne Pumpe')}
         ${hasBuffer
-            ? tank(906, 'Puffer', v.buffer, 'buffer_temp', toBuffer ? 'on' : '', '')
-            : tank(906, 'Heizkreis', v.circuitSupply, 'heating_circuit_0_supply_temp', toBuffer ? 'on' : '', '')}
-        ${dhwExists ? tank(994, 'Warmwasser', v.dhw, 'dhw_temp', dhwCharging ? 'on' : '', dhwNote) : ''}
+            ? tank(bufferX, 'Puffer', v.buffer, 'buffer_temp', toBuffer ? 'on' : '', '')
+            : tank(bufferX, 'Heizkreis', v.circuitSupply, 'heating_circuit_0_supply_temp', toBuffer ? 'on' : '', '')}
+        ${dhwExists ? tank(dhwX, 'Warmwasser', v.dhw, 'dhw_temp', dhwCharging ? 'on' : '', dhwNote) : ''}
         ${spot(790, 66, 'Vorlauf', amount(v.secondarySupply, '°C'), { series: 'hp_secondary_circuit_supply_temp', title: 'Vorlauftemperatur Sekundärkreis' })}
-        ${hasBuffer ? spot(950, 66, 'Heizkreis', amount(v.circuitSupply, '°C'), { align: 'middle', series: 'heating_circuit_0_supply_temp', title: 'Vorlauftemperatur Heizkreis 1' }) : ''}
+        ${hasBuffer ? spot(950 + wx, 66, 'Heizkreis', amount(v.circuitSupply, '°C'), { align: 'middle', series: 'heating_circuit_0_supply_temp', title: 'Vorlauftemperatur Heizkreis 1' }) : ''}
         ${spot(800, 296, 'Rücklauf', amount(v.returnTemp, '°C'), { series: 'return_temp', title: 'Rücklauftemperatur' })}
         ${spot(850, 372, 'Pumpe', amount(v.pump, '%', 0), { align: 'middle', series: 'internal_pump_current', title: 'Drehzahl interne Pumpe' })}
-        ${spot(938, 372, 'Durchfluss', amount(v.flow, 'l/h', 0), { align: 'middle', series: 'volumetric_flow', title: 'Volumenstrom' })}
-        ${spot(1016, 372, 'Druck', amount(v.pressure, 'bar'), { align: 'middle', series: 'pressure_supply', title: 'Anlagendruck' })}`;
+        ${spot(938 + wx, 372, 'Durchfluss', amount(v.flow, 'l/h', 0), { align: 'middle', series: 'volumetric_flow', title: 'Volumenstrom' })}
+        ${spot(1016 + wx, 372, 'Druck', amount(v.pressure, 'bar'), { align: 'middle', series: 'pressure_supply', title: 'Anlagendruck' })}`;
 
-    const label = 'Anlagenschema: Verdichter ' + (running ? (defrost ? 'taut ab' : 'läuft') : 'steht') +
+    const label = 'Anlagenschema, ' + PLANT_SCHEMAS[schema] + ': Verdichter ' + (running ? (defrost ? 'taut ab' : 'läuft') : 'steht') +
+        (hybrid ? ', Gas-Brennwertgerät ' + (gasActive ? 'heizt' : 'aus') : '') +
         (dhwCharging ? ', Warmwasser wird erwärmt' : '');
 
-    const key = (state, text) => `<span class="hz-plant__key"><span class="hz-plant__swatch${state ? ' is-' + state : ''}"></span>${text}</span>`;
-    const legend = `
-        <div class="hz-plant__legend">
-            ${key('hot', 'Heißgas, Vorlauf')}
-            ${key('warm', 'Flüssigkeit, Rücklauf')}
-            ${key('cold', brine ? 'Verdampfung, Sole aus' : 'Verdampfung')}
-            ${key('cool', brine ? 'Sauggas, Sole ein' : 'Sauggas')}
-            ${key('', 'Kein Durchfluss')}
-        </div>`;
+    return frame(1040 + wx, label, source + refrigerant + water, [
+        key('hot', 'Heißgas, Vorlauf'),
+        key('warm', 'Flüssigkeit, Rücklauf'),
+        key('cold', brine ? 'Verdampfung, Sole aus' : 'Verdampfung'),
+        key('cool', brine ? 'Sauggas, Sole ein' : 'Sauggas'),
+        key('', 'Kein Durchfluss'),
+    ], (running ? ' is-running' : '') + (hybrid ? ' hz-plant--wide' : ''));
+}
 
-    return `
-        <div class="hz-plant${running ? ' is-running' : ''}">
-            <div class="hz-plant__scroll">
-                <svg viewBox="0 24 1040 392" role="img" aria-label="${label}">
-                    ${source}
-                    ${refrigerant}
-                    ${water}
-                </svg>
-            </div>
-            ${legend}
-        </div>`;
+// Gas condensing boiler: burner under the heat exchanger, boiler pump, hydraulic separator if there
+// is one, heating circuit and hot water store
+function renderGasBoilerVisual(kf) {
+    const { amount, num, spot, pipe, caption, pumpSymbol, flame, tank, zone, key, frame } = plantKit();
+    const raw = (feature, property) => typeof rawFeatureProperty === 'function' ? rawFeatureProperty(feature, property) : null;
+
+    const modulation = num(kf.burnerModulation);
+    const burnerOn = raw('heating.burners.0', 'active') === true || (modulation || 0) > 0;
+    const pumpStatus = raw('heating.boiler.pumps.internal', 'status');
+    const pumpOn = pumpStatus === 'on' || (num(kf.pumpInternal) || 0) > 0 || burnerOn;
+    const dhwCharging = typeof isDhwCharging === 'function' && isDhwCharging(kf);
+    const starts = raw('heating.burners.0.statistics', 'starts');
+    const hours = raw('heating.burners.0.statistics', 'hours');
+    const separator = raw('heating.sensors.temperature.hydraulicSeparator', 'value');
+    const v = {
+        outside: num(kf.outsideTemp),
+        boiler: num(kf.boilerTemp),
+        circuitSupply: num(kf.supplyTemp),
+        returnTemp: num(kf.returnTemp),
+        pressure: num(kf.pressure),
+        dhw: num(kf.dhwTemp),
+    };
+    const dhwExists = v.dhw !== null;
+    const hasSeparator = typeof separator === 'number';
+
+    const supply = burnerOn ? 'hot' : (pumpOn ? 'warm' : '');
+    const back = pumpOn ? 'warm' : '';
+    const toCircuit = pumpOn && !dhwCharging;
+    const toDhw = pumpOn && dhwCharging;
+    const circuitX = 640;
+    const dhwX = 728;
+
+    // Heat exchanger: the water rises from the return (bottom right) in passes to the supply (top right)
+    let exchanger = 'M308,340 H262 V244';
+    for (let k = 0; k <= 5; k++) {
+        const y = 244 - k * 24;
+        const end = k % 2 === 0 ? 74 : 262;
+        exchanger += ` H${end}`;
+        if (k < 5) exchanger += ` A12,12 0 0 ${k % 2 === 0 ? 1 : 0} ${end},${y - 24}`;
+    }
+    exchanger += ' V100 H308';
+
+    const burnerText = burnerOn ? (modulation !== null ? amount(modulation, '%', 0) : 'an') : 'aus';
+    const whole = (value) => Math.round(value).toLocaleString('de-DE');
+    const statistics = [
+        typeof starts === 'number' ? whole(starts) + ' Starts' : null,
+        typeof hours === 'number' ? whole(hours) + ' h' : null,
+    ].filter(Boolean).join(' · ');
+
+    const boiler = `
+        ${zone('Gas-Brennwertgerät', 8, 300)}
+        ${pipe(exchanger, pumpOn ? supply : '', pumpOn, false, true)}
+        <g class="hz-plant__burner${burnerOn ? ' is-on' : ''}">
+            <title>Brenner ${burnerOn ? 'an' : 'aus'}</title>
+            ${[110, 140, 170, 200, 230].map(x => flame(x, 284, 0.9)).join('')}
+            <rect class="hz-plant__part" x="92" y="300" width="156" height="8" rx="3"/>
+        </g>
+        ${spot(26, 336, 'Brenner', burnerText, { series: 'burner_modulation', title: 'Brenner' + (modulation !== null ? ', Modulation' : '') })}
+        ${statistics ? `<text class="hz-plant__label" x="26" y="384"><title>Brennerstarts und Betriebsstunden</title>${statistics}</text>` : ''}`;
+
+    const right = hasSeparator ? 480 : 308;
+    const water = `
+        ${hasSeparator ? `
+            ${pipe('M308,100 H452', supply, pumpOn)}
+            ${pipe('M452,340 H308', back, pumpOn)}
+            <g><title>Hydraulische Weiche</title>
+                <rect class="hz-plant__part" x="452" y="84" width="28" height="272" rx="6"/>
+            </g>
+            ${spot(492, 210, 'Weiche', amount(separator, '°C'), { title: 'Temperatur hydraulische Weiche' })}
+            ${caption(466, 'Hydraulische Weiche')}
+        ` : ''}
+        ${pipe(`M${right},100 H${circuitX} V160`, toCircuit ? supply : '', toCircuit)}
+        ${dhwExists ? pipe(`M${circuitX},100 H${dhwX} V160`, toDhw ? supply : '', toDhw) : ''}
+        ${pipe(`M${circuitX},290 V340 H${right}`, toCircuit ? back : '', toCircuit)}
+        ${dhwExists ? pipe(`M${dhwX},290 V340 H${circuitX}`, toDhw ? back : '', toDhw) : ''}
+        ${pumpSymbol(360, 340, pumpOn, 'Kesselpumpe ' + (pumpOn ? 'an' : 'aus'))}
+        ${spot(360, 372, 'Pumpe', pumpOn ? 'an' : 'aus', { align: 'middle', title: 'Kesselpumpe' })}
+        ${tank(circuitX, 'Heizkreis', v.circuitSupply, 'heating_circuit_0_supply_temp', toCircuit && burnerOn ? 'on' : '', '')}
+        ${dhwExists ? tank(dhwX, 'Warmwasser', v.dhw, 'dhw_temp', dhwCharging ? 'on' : '', dhwCharging ? 'lädt' : '') : ''}
+        ${spot(320, 66, 'Kessel', amount(v.boiler, '°C'), { series: 'boiler_temp', title: 'Kesseltemperatur (Vorlauf)' })}
+        ${spot(320, 296, 'Rücklauf', amount(v.returnTemp, '°C'), { series: 'return_temp', title: 'Rücklauftemperatur' })}
+        ${spot(872, 66, 'Außen', amount(v.outside, '°C'), { align: 'end', series: 'outside_temp', title: 'Außentemperatur' })}
+        ${spot(872, 372, 'Druck', amount(v.pressure, 'bar'), { align: 'end', series: 'pressure_supply', title: 'Anlagendruck' })}`;
+
+    const label = 'Anlagenschema, Gas-Brennwertgerät: Brenner ' + (burnerOn ? 'an' : 'aus') +
+        (dhwCharging ? ', Warmwasser wird erwärmt' : '');
+    return frame(880, label, boiler + water, [
+        key('hot', 'Vorlauf, Brenner an'),
+        key('warm', 'Rücklauf, Vorlauf ohne Brenner'),
+        key('', 'Kein Durchfluss'),
+    ], ' hz-plant--narrow' + (burnerOn ? ' is-running' : ''));
 }
 
 // A value in the diagram opens its series in the history chart, like the small curves do
@@ -385,6 +621,14 @@ function openPlantSeries(column) {
     focusTemperatureSeries(column);
     const history = document.getElementById('verlauf');
     if (history) history.scrollIntoView({ block: 'start' });
+}
+
+// Draws the diagram again in place, e.g. once the values of the gas boiler of a hybrid have arrived
+function refreshPlantDiagram() {
+    const card = document.querySelector('.hz-diagramcard');
+    if (!card || !window.currentDeviceInfo || !window.currentKeyFeatures || typeof renderPlantDiagram !== 'function') return;
+    const html = renderPlantDiagram(window.currentDeviceInfo, window.currentKeyFeatures);
+    if (html) card.outerHTML = html;
 }
 
 document.addEventListener('click', (event) => {

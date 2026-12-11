@@ -26,6 +26,24 @@
             return property && property.value !== undefined ? property.value : null;
         }
 
+        // A heat pump whose second heat generator is a gas boiler. The heat pump reports such a boiler as
+        // secondaryHeatGenerator (also with connectionType "internal"); a heating rod then has its own
+        // feature heating.heatingRod. Hybrid if the device has a burner itself (e.g. Vitocaldens), a boiler
+        // of the same house was found (window.plantPartner, dashboard-core.js), or the heat pump has fossil
+        // prices or energy factors together with the three-way valve to the boiler.
+        function isGasHybrid(kf) {
+            if (!kf || !(kf.compressorSpeed || kf.compressorActive || kf.compressorHours || kf.compressorInletTemp)) return false;
+            if (kf.burnerModulation) return true;
+            if (window.plantPartner && window.plantPartner.burner) return true;
+            const fossil = kf.hybridFossilEnergyFactor || kf.hybridFossilPriceNormal || kf.hybridFossilPriceLow;
+            return Boolean(fossil && rawFeatureProperty('heating.secondaryHeatGenerator.valves.threeWay', 'current') !== null);
+        }
+
+        // Name of the second heat generator: the gas boiler in a hybrid, otherwise neutral
+        function secondaryHeaterName(kf) {
+            return isGasHybrid(kf) ? 'Gas-Brennwertgerät' : 'Zusatzheizung';
+        }
+
         // State of the secondary heat generator (heating rod or boiler of a hybrid system)
         function secondaryHeaterState(kf) {
             const heaterStatus = kf.secondaryHeater.value;
@@ -79,7 +97,12 @@
 
             if (kf.secondaryHeater?.value) {
                 const heater = secondaryHeaterState(kf);
-                lamp('Zusatzheizung', heater.label, heater.isActive ? 'on' : '');
+                lamp(secondaryHeaterName(kf), heater.label, heater.isActive ? 'on' : '');
+            }
+
+            // In a hybrid the heating rod is a part of its own; only shown while it heats
+            if (isGasHybrid(kf) && rawFeatureProperty('heating.heatingRod', 'active') === true) {
+                lamp('Heizstab', 'An', 'on');
             }
 
             // Only shown while it happens
@@ -346,20 +369,21 @@
         }
 
         // Diagram of the refrigerant circuit with the current values (heat pumps, can be switched off in the device settings)
+        // Plant diagram of a heat pump (air, brine, hybrid with gas) or a gas boiler. The type is set in the
+        // device settings or detected (plantSchemaFor, dashboard-refrigerant-visual.js)
         function renderPlantDiagram(deviceInfo, kf) {
-            const hasCompressor = kf.compressorSpeed || kf.compressorActive || kf.compressorHours;
-            if (!hasCompressor || typeof renderRefrigerantCircuitVisual !== 'function') return '';
+            if (typeof plantSchemaFor !== 'function' || !plantDeviceKind(kf)) return '';
 
-            // Check if refrigerant visual is enabled (default: true)
-            const deviceSettings = window.deviceSettingsCache[`${deviceInfo.installationId}_${deviceInfo.deviceId}`];
-            const showRefrigerantVisual = deviceSettings && deviceSettings.showRefrigerantVisual !== undefined
-                ? deviceSettings.showRefrigerantVisual
-                : true;
-            if (!showRefrigerantVisual) return '';
+            // Shown unless switched off in the device settings
+            const deviceSettings = window.deviceSettingsCache[`${deviceInfo.installationId}_${deviceInfo.deviceId}`] || {};
+            if (deviceSettings.showRefrigerantVisual === false) return '';
 
-            const diagram = renderRefrigerantCircuitVisual(kf);
+            const { schema, auto } = plantSchemaFor(kf, deviceSettings);
+            if (!schema) return '';
+            const diagram = schema === 'gas' ? renderGasBoilerVisual(kf) : renderRefrigerantCircuitVisual(kf, schema);
+            const type = `<span class="vc-hint" title="${auto ? 'Automatisch erkannt; in den Geräteeinstellungen änderbar' : 'In den Geräteeinstellungen gewählt'}">${PLANT_SCHEMAS[schema]}${auto ? '' : ' (gewählt)'}</span>`;
             return diagram && diagram.trim()
-                ? uiCard('Anlagenschema', diagram, { className: 'hz-diagramcard' })
+                ? uiCard('Anlagenschema', diagram, { className: 'hz-diagramcard', actions: type })
                 : '';
         }
 
@@ -1292,11 +1316,16 @@
             // Secondary Heater (only show if it has an actual value)
             if (kf.secondaryHeater?.value) {
                 const heater = secondaryHeaterState(kf);
-                sensors += uiKv('Zusatzheizung', `<span class="vc-state">${uiLamp(heater.isActive ? 'on' : '')}${escapeHtml(heater.label)}</span>`);
+                sensors += uiKv(secondaryHeaterName(kf), `<span class="vc-state">${uiLamp(heater.isActive ? 'on' : '')}${escapeHtml(heater.label)}</span>`);
             }
 
             if (typeof kf.secondaryHeaterTemp?.value === 'number') {
-                sensors += uiKv('Zusatzheizung Temperatur', `${formatNum(kf.secondaryHeaterTemp.value)} °C`);
+                sensors += uiKv(secondaryHeaterName(kf) + ' Temperatur', `${formatNum(kf.secondaryHeaterTemp.value)} °C`);
+            }
+
+            const rodActive = rawFeatureProperty('heating.heatingRod', 'active');
+            if (isGasHybrid(kf) && rodActive !== null) {
+                sensors += uiKv('Heizstab', `<span class="vc-state">${uiLamp(rodActive ? 'on' : '')}${rodActive ? 'An' : 'Aus'}</span>`);
             }
 
             // Noise Reduction (heat pump) - Read-only display

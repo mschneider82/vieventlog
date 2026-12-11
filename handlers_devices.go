@@ -174,6 +174,7 @@ func deviceSettingsGetHandler(w http.ResponseWriter, r *http.Request) {
 		ShowCyclesPerDay:                showCyclesPerDayPtr,
 		ShowRefrigerantVisual:           showRefrigerantVisualPtr,
 		UseOtherRefrigerantPic:          useOtherRefrigerantPicPtr,
+		PlantSchema:                     settings.PlantSchema,
 		ShowDhwSchedule:                 showDhwSchedulePtr,
 		ShowCirculationSchedule:         showCirculationSchedulePtr,
 	})
@@ -244,6 +245,18 @@ func deviceSettingsSetHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.UseOtherRefrigerantPic != nil {
 		settings.UseOtherRefrigerantPic = req.UseOtherRefrigerantPic
+	}
+	if req.PlantSchema != nil {
+		schema, ok := normalizePlantSchema(*req.PlantSchema)
+		if !ok {
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(DeviceSettingsResponse{
+				Success: false,
+				Error:   "Unbekanntes Anlagenschema: " + *req.PlantSchema,
+			})
+			return
+		}
+		settings.PlantSchema = schema
 	}
 	if req.ShowDhwSchedule != nil {
 		settings.ShowDhwSchedule = req.ShowDhwSchedule
@@ -1808,4 +1821,22 @@ func fanRingToggleHandler(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]interface{}{
 		"success": true,
 	})
+}
+
+// Plant diagram types a device can be set to (static/js/dashboard-refrigerant-visual.js, PLANT_SCHEMAS)
+var plantSchemas = map[string]bool{
+	"air":          true, // air-to-water heat pump
+	"brine":        true, // brine-to-water heat pump
+	"hybrid-air":   true, // air-to-water heat pump with gas condensing boiler
+	"hybrid-brine": true, // brine-to-water heat pump with gas condensing boiler
+	"gas":          true, // gas condensing boiler
+}
+
+// normalizePlantSchema maps "" and "auto" to "" (detect automatically) and rejects unknown types
+func normalizePlantSchema(schema string) (string, bool) {
+	schema = strings.TrimSpace(schema)
+	if schema == "" || schema == "auto" {
+		return "", true
+	}
+	return schema, plantSchemas[schema]
 }

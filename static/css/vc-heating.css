@@ -89,6 +89,10 @@
     font-family: var(--font-sans);
 }
 
+/* Same scale for all diagrams: the hybrid is wider, the gas boiler narrower than the heat pump (1040) */
+.hz-plant--wide svg { max-width: 1300px; }
+.hz-plant--narrow svg { max-width: 930px; }
+
 .hz-plant__pipe {
     fill: none;
     stroke: var(--color-border-strong);
@@ -188,6 +192,21 @@
 .hz-plant__switch.is-on .hz-plant__mark,
 .hz-plant__heater.is-on .hz-plant__part,
 .hz-plant__heater.is-on .hz-plant__mark { stroke: var(--color-heating); }
+
+/* Gas boiler (block in a hybrid, burner of a boiler): flames lit while the burner heats */
+.hz-plant__flame { fill: var(--color-border-strong); fill-rule: evenodd; }
+.hz-plant__gas.is-on .hz-plant__flame,
+.hz-plant__burner.is-on .hz-plant__flame { fill: var(--color-heating); }
+.hz-plant__gas.is-on .hz-plant__part,
+.hz-plant__burner.is-on .hz-plant__part { stroke: var(--color-heating); stroke-width: 2; }
+
+/* The boiler of a hybrid opens its own device */
+.hz-plant__link { cursor: pointer; }
+.hz-plant__link:focus { outline: none; }
+.hz-plant__link:hover .hz-plant__part,
+.hz-plant__link:focus-visible .hz-plant__part { stroke: var(--color-link); }
+.hz-plant__link:hover .hz-plant__caption,
+.hz-plant__link:focus-visible .hz-plant__caption { fill: var(--color-link); }
 
 .hz-plant__tankbody {
     fill: var(--color-surface-sunken);
@@ -1208,6 +1227,7 @@
     .hz-sched__entry .vc-select { flex: 1; width: auto; min-width: 0; }
     /* Below this width the values of the plant diagram get too small: it scrolls inside its card */
     .hz-plant svg { min-width: 820px; }
+    .hz-plant--wide svg { min-width: 960px; }
     .hz-hybrid__tabs { align-self: stretch; }
     .hz-hybrid__tabs .vc-seg__btn { flex: 1 1 auto; }
     .hz-diag__actions .vc-btn { flex: 1 1 auto; }
