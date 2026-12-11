@@ -1,18 +1,37 @@
-Package: vieventlog
-Version: 0.0.243
+Package: vicockpit
+Version: 0.1.0
 Architecture: amd64
 Maintainer: Matthias Schneider <mschneider82@users.noreply.github.com>
-Installed-Size: 25178
+Installed-Size: 24935
 Depends: ca-certificates, systemd
 Recommends: adduser
-Filename: pool/main/v/vieventlog/vieventlog_0.0.243_amd64.deb
-Size: 9949916
-MD5sum: 011abeebee9f547963047c89a35782b3
-SHA1: 5ad3ec3d606c958475d901ede14f6550b553c09f
-SHA256: 65714af35dddd0e734f557148b8f3a764061f96f23548ffb615d17102bf8127a
+Conflicts: vieventlog (<< 0.1.0)
+Replaces: vieventlog (<< 0.1.0)
+Filename: pool/main/v/vicockpit/vicockpit_0.1.0_amd64.deb
+Size: 9836738
+MD5sum: 08cb6663fef1d94618cde31ae601a822
+SHA1: 7bf86dbcd7d5ae8b2ed7a80c85bdfffb54d69e23
+SHA256: dbea37dc6576a1a6d96e7ead8ad100680b195e148f4b0cbca352fd99b7c681dc
 Section: net
 Priority: optional
-Homepage: https://github.com/mschneider82/vieventlog
-Description: Event Viewer und Dashboard für Viessmann Heizungssysteme via Developer API.
- Web-basierter Zugriff auf Heizungs-Events, Live-Monitoring und Steuerung.
+Homepage: https://github.com/mschneider82/vicockpit
+Description: Web-Cockpit für Viessmann-Heizungsanlagen über die Viessmann Developer API (früher ViEventLog).
+ Ereignisprotokoll, Live-Werte und Steuerung, Verlauf und Verbrauch, Räume, Lüftung und Energie.
+
+Package: vieventlog
+Version: 0.1.0
+Architecture: all
+Maintainer: Matthias Schneider <mschneider82@users.noreply.github.com>
+Installed-Size: 0
+Depends: vicockpit (>= 0.1.0)
+Filename: pool/main/v/vicockpit/vieventlog_0.1.0_all.deb
+Size: 1008
+MD5sum: 94adfaa49ec533600d6988f95d7c9d50
+SHA1: 43de3147cd93bf79d142392a527a4921217b7acc
+SHA256: 43ce05bee61beefe5e840f9a86b260e0dc68cc1baccee8112f194d21b1f380d6
+Section: oldlibs
+Priority: optional
+Homepage: https://github.com/mschneider82/vicockpit
+Description: Übergangspaket: ViEventLog heißt jetzt ViCockpit (Paket vicockpit).
+ Kann nach der Installation von vicockpit entfernt werden.
 
