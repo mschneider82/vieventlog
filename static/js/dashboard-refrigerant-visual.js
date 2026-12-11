@@ -253,13 +253,14 @@ function renderRefrigerantCircuitVisual(kf, schema) {
     const dhwCharging = typeof isDhwCharging === 'function' && isDhwCharging(kf);
     const brineFlowing = (v.primaryPump || 0) > 0 || running;
 
-    // Second heat generator. In a hybrid it is the gas boiler; a heating rod is then reported on its own
+    // Second heat generator: heating.secondaryHeatGenerator is what ViCare calls the (external) Zusatzheizung,
+    // in a hybrid the gas boiler, whatever its connectionType says. The heating rod is heating.heatingRod.
     const heaterKnown = Boolean(kf.secondaryHeater || kf.secondaryHeaterState || kf.secondaryHeatGeneratorStatus);
     const heater = typeof secondaryHeaterState === 'function' && kf.secondaryHeater ? secondaryHeaterState(kf) : null;
     const heaterOn = heaterKnown && (heater
         ? heater.isActive
         : ['on', 'heating', true].includes(kf.secondaryHeaterState?.value) || kf.secondaryHeatGeneratorStatus?.value === 'on');
-    const heaterName = raw('heating.secondaryHeatGenerator', 'connectionType') === 'external' ? 'Zusatzheizung' : 'Heizstab';
+    const rodKnown = raw('heating.heatingRod', 'active') !== null;
     const rodOn = raw('heating.heatingRod', 'active') === true;
 
     // Gas boiler of a hybrid: its own values from the boiler device if loaded, otherwise what the heat pump reports
@@ -459,6 +460,20 @@ function renderRefrigerantCircuitVisual(kf, schema) {
             ${flame(886, 232, 0.8)}${flame(900, 228)}${flame(914, 232, 0.8)}
         </g>
         ${caption(908, 'Gas-Brennwertgerät', 138, 'start')}`;
+    // Without gas: Zusatzheizung and heating rod as boxes on the supply. Alone each shows its state;
+    // next to a Zusatzheizung the rod appears only while it heats, both boxes then move apart.
+    const rodShown = rodKnown && (!heaterKnown || rodOn);
+    const both = heaterKnown && rodShown;
+    const heaterBox = (x, name, on, labelY, labelX = x + 16) => `
+        <g class="hz-plant__heater${on ? ' is-on' : ''}">
+            <title>${name} ${on ? 'an' : 'aus'}</title>
+            <rect class="hz-plant__part" x="${x}" y="90" width="32" height="20" rx="3"/>
+            <path class="hz-plant__mark" d="M${x + 4},100 L${x + 8},94 L${x + 13},106 L${x + 18},94 L${x + 23},106 L${x + 28},100"/>
+        </g>
+        <text class="hz-plant__note${on ? ' is-on' : ''}" x="${labelX}" y="${labelY}" text-anchor="middle">${name}${on ? ' an' : ''}</text>`;
+    const heaterParts = (heaterKnown ? heaterBox(both ? 808 : 834, 'Zusatzheizung', heaterOn, 128) : '') +
+        (rodShown ? (both ? heaterBox(856, 'Heizstab', rodOn, 146, 864) : heaterBox(834, 'Heizstab', rodOn, 128)) : '');
+
     const hybridParts = hybrid ? `
         ${pipe('M780,100 H798', hpOut, waterFlowing)}
         ${pipe('M822,100 H900', gasThrough ? '' : hpOut, waterFlowing && !gasThrough)}
@@ -481,14 +496,7 @@ function renderRefrigerantCircuitVisual(kf, schema) {
             <text class="hz-plant__note is-on" x="1006" y="82" text-anchor="middle">Heizstab an</text>` : ''}
     ` : `
         ${pipe(`M780,100 H${bufferX}`, supply, waterFlowing)}
-        ${heaterKnown ? `
-            <g class="hz-plant__heater${heaterOn ? ' is-on' : ''}">
-                <title>${heaterName} ${heaterOn ? 'an' : 'aus'}</title>
-                <rect class="hz-plant__part" x="834" y="90" width="32" height="20" rx="3"/>
-                <path class="hz-plant__mark" d="M838,100 L842,94 L847,106 L852,94 L857,106 L862,100"/>
-            </g>
-            <text class="hz-plant__note${heaterOn ? ' is-on' : ''}" x="850" y="128" text-anchor="middle">${heaterName}${heaterOn ? ' an' : ''}</text>
-        ` : ''}`;
+        ${heaterParts}`;
 
     const water = `
         ${hybridParts}

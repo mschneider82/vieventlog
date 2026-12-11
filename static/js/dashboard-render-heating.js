@@ -26,9 +26,9 @@
             return property && property.value !== undefined ? property.value : null;
         }
 
-        // A heat pump whose second heat generator is a gas boiler. The heat pump reports such a boiler as
-        // secondaryHeatGenerator (also with connectionType "internal"); a heating rod then has its own
-        // feature heating.heatingRod. Hybrid if the device has a burner itself (e.g. Vitocaldens), a boiler
+        // A heat pump whose second heat generator is a gas boiler. heating.secondaryHeatGenerator is what
+        // ViCare calls the (external) Zusatzheizung, in a hybrid the gas boiler, also with connectionType
+        // "internal"; the heating rod is always heating.heatingRod. Hybrid if the device has a burner itself (e.g. Vitocaldens), a boiler
         // of the same house was found (window.plantPartner, dashboard-core.js), or the heat pump has fossil
         // prices or energy factors together with the three-way valve to the boiler.
         function isGasHybrid(kf) {
@@ -100,8 +100,8 @@
                 lamp(secondaryHeaterName(kf), heater.label, heater.isActive ? 'on' : '');
             }
 
-            // In a hybrid the heating rod is a part of its own; only shown while it heats
-            if (isGasHybrid(kf) && rawFeatureProperty('heating.heatingRod', 'active') === true) {
+            // The heating rod is a part of its own (heating.heatingRod); only shown while it heats
+            if (rawFeatureProperty('heating.heatingRod', 'active') === true) {
                 lamp('Heizstab', 'An', 'on');
             }
 
@@ -1324,7 +1324,7 @@
             }
 
             const rodActive = rawFeatureProperty('heating.heatingRod', 'active');
-            if (isGasHybrid(kf) && rodActive !== null) {
+            if (rodActive !== null) {
                 sensors += uiKv('Heizstab', `<span class="vc-state">${uiLamp(rodActive ? 'on' : '')}${rodActive ? 'An' : 'Aus'}</span>`);
             }
 
