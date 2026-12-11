@@ -1068,7 +1068,8 @@ document.addEventListener('vc:themechange', rerenderConsumption);
                                      kf.heatProductionDhw || kf.heatProductionHeating || kf.gasConsumptionHeating;
 
             // Fallback to summary features
-            const hasSummaryFeatures = kf.powerConsumptionSummaryDhw || kf.powerConsumptionSummaryHeating;
+            const hasSummaryFeatures = kf.powerConsumptionSummaryDhw || kf.powerConsumptionSummaryHeating ||
+                                       kf.gasConsumptionSummaryHeating || kf.gasConsumptionSummaryDhw;
 
             if (!hasArrayFeatures && !hasSummaryFeatures) return '';
 
@@ -1076,6 +1077,7 @@ document.addEventListener('vc:themechange', rerenderConsumption);
             // this may lead to duplicate information shown
             let html = renderConsumptionStatisticsArrays(kf);
             html += renderConsumptionStatisticsSummary(kf);
+            html += renderGasConsumptionSummaryCard(kf);
             return html;
         }
 
@@ -1232,6 +1234,48 @@ document.addEventListener('vc:themechange', rerenderConsumption);
         function renderGasConsumptionCard(kf, getArrayValue) {
             return renderMeterHistoryCard('Gasverbrauch', 'heating', 'gas', 'm³',
                 kf.gasConsumptionDhw, kf.gasConsumptionHeating, getArrayValue);
+        }
+
+        // Gas consumption totals the boiler reports (heating.gas.consumption.summary.*): today, 7 days,
+        // this and last month, this and last year, split into heating and hot water
+        function renderGasConsumptionSummaryCard(kf) {
+            const heating = kf.gasConsumptionSummaryHeating;
+            const dhw = kf.gasConsumptionSummaryDhw;
+            if (!heating && !dhw) return '';
+            const units = { cubicMeter: 'm³', kilowattHour: 'kWh' };
+            const value = (feature, key) => {
+                const property = feature && feature.properties ? feature.properties[key] : null;
+                return property && typeof property.value === 'number' ? property.value : null;
+            };
+            const unitOf = (key) => {
+                const property = (heating && heating.properties && heating.properties[key]) || (dhw && dhw.properties && dhw.properties[key]);
+                return units[property && property.unit] || (property && property.unit) || 'm³';
+            };
+            const periods = [
+                { key: 'currentDay', label: 'Heute' },
+                { key: 'lastSevenDays', label: '7 Tage' },
+                { key: 'currentMonth', label: 'Monat' },
+                { key: 'lastMonth', label: 'Vormonat' },
+                { key: 'currentYear', label: 'Jahr' },
+                { key: 'lastYear', label: 'Vorjahr' }
+            ];
+            const tabs = periods.map(period => {
+                const h = value(heating, period.key);
+                const d = value(dhw, period.key);
+                if (h === null && d === null) return null;
+                const unit = unitOf(period.key);
+                return {
+                    id: `gassum-${period.key}`,
+                    label: period.label,
+                    body: meterValues([
+                        h !== null && ['Heizen', formatNum(h), unit],
+                        d !== null && ['Warmwasser', formatNum(d), unit],
+                        h !== null && d !== null && ['Gesamt', formatNum(h + d), unit]
+                    ])
+                };
+            }).filter(Boolean);
+            if (!tabs.length) return '';
+            return uiCard('Gasverbrauch Summen', meterTabs(tabs), { icon: 'heating', className: 'hz-meter' });
         }
 
         // Heat Production Card (Erzeugte Wärmeenergie) with full array history.

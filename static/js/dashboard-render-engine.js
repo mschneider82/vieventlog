@@ -192,7 +192,7 @@
 
                 // Compressor, burner, refrigerant circuit and hydraulics, then the plant diagram
                 const generatorCards = renderCompressorBurnerStatus(keyFeatures, deviceInfo) +
-                    renderRefrigerantCircuit(keyFeatures) + renderAdditionalSensors(keyFeatures);
+                    renderRefrigerantCircuit(keyFeatures) + renderAdditionalSensors(keyFeatures) + renderBurnerDiagnosis();
                 const diagram = deviceInfo ? renderPlantDiagram(deviceInfo, keyFeatures) : '';
                 if (generatorCards.trim() || diagram) {
                     sections.push({
@@ -219,7 +219,7 @@
                 meters = renderConsumptionStatistics(keyFeatures);
 
                 // Hybrid Pro Control (hybrid systems) and device information
-                const deviceCards = renderHybridProControlInfo(keyFeatures) + renderDeviceInfo(keyFeatures);
+                const deviceCards = renderHybridProControlInfo(keyFeatures) + renderGridAndLocks() + renderDeviceInfo(keyFeatures);
                 if (deviceCards.trim()) {
                     detailSections.push({ id: 'geraet', label: 'Gerät', title: 'Gerät', body: `<div class="vc-grid">${deviceCards}</div>` });
                 }
@@ -552,6 +552,11 @@
                     const f = features.rawFeatures.find(f => f.feature === 'heating.gas.consumption.dhw');
                     return f || null;
                 })(),
+                // Totals for today, 7 days, month and year (gas boilers)
+                gasConsumptionSummaryHeating: features.rawFeatures
+                    ? features.rawFeatures.find(f => f.feature === 'heating.gas.consumption.summary.heating' && f.isEnabled !== false) || null : null,
+                gasConsumptionSummaryDhw: features.rawFeatures
+                    ? features.rawFeatures.find(f => f.feature === 'heating.gas.consumption.summary.dhw' && f.isEnabled !== false) || null : null,
 
                 powerConsumptionDhw: (() => {
                     if (!features.rawFeatures) return null;

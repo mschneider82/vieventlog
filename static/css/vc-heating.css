@@ -193,6 +193,9 @@
 .hz-plant__heater.is-on .hz-plant__part,
 .hz-plant__heater.is-on .hz-plant__mark { stroke: var(--color-heating); }
 
+/* Burner diagnosis: the date of the latest entry on a line of its own below the counts */
+.hz-burnerdiag__when { display: block; color: var(--color-text-muted); font-weight: 400; }
+
 /* Gas boiler (block in a hybrid, burner of a boiler): flames lit while the burner heats */
 .hz-plant__flame { fill: var(--color-border-strong); fill-rule: evenodd; }
 .hz-plant__gas.is-on .hz-plant__flame,

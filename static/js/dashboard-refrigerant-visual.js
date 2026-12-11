@@ -71,6 +71,7 @@ function summarizePlantPartner(features, device) {
         supply: prop('heating.boiler.sensors.temperature.commonSupply', 'value') ?? prop('heating.boiler.temperature.current', 'value'),
         starts: prop('heating.burners.0.statistics', 'starts'),
         hours: prop('heating.burners.0.statistics', 'hours'),
+        bufferSize: prop('heating.configuration.bufferCylinderSize', 'value'),
         href: '/dashboard?installationId=' + encodeURIComponent(device.installationId) +
             '&gatewaySerial=' + encodeURIComponent(device.gatewaySerial || '') +
             '&deviceId=' + encodeURIComponent(device.deviceId) + '#erzeuger',
@@ -146,12 +147,14 @@ function plantKit() {
                 <text class="hz-plant__num hz-plant__num--tank" x="${x}" y="224">${fmt(temp)}${unit('°C')}</text>
             </g>`;
     };
-    const tank = (x, label, temp, series, state, extraTitle) => `
+    // size: volume in litres, shown small at the bottom when there is no note
+    const tank = (x, label, temp, series, state, extraTitle, size = null) => `
         <g class="hz-plant__tank${state === 'on' ? ' is-on' : ''}">
             <rect class="hz-plant__tankbody" x="${x - 38}" y="160" width="76" height="130" rx="14"/>
             <text class="hz-plant__label" x="${x}" y="188" text-anchor="middle">${label}</text>
             ${temp !== null && temp !== undefined ? spotTankTemp(x, temp, series, label) : ''}
-            ${extraTitle ? `<text class="hz-plant__note${state === 'on' ? ' is-on' : ''}" x="${x}" y="266" text-anchor="middle">${extraTitle}</text>` : ''}
+            ${extraTitle ? `<text class="hz-plant__note${state === 'on' ? ' is-on' : ''}" x="${x}" y="266" text-anchor="middle">${extraTitle}</text>`
+                : size ? `<text class="hz-plant__note" x="${x}" y="266" text-anchor="middle">${fmt(size, 0)} l</text>` : ''}
         </g>`;
 
     // A field of its own for the heat source, headed by its name
@@ -261,8 +264,12 @@ function renderRefrigerantCircuitVisual(kf, schema) {
         ? heater.isActive
         : ['on', 'heating', true].includes(kf.secondaryHeaterState?.value) || kf.secondaryHeatGeneratorStatus?.value === 'on');
     // Rod present: heating.heatingRod reported; heating only by its status, never by {active} (#306)
-    const rodKnown = raw('heating.heatingRod', 'active') !== null;
-    const rodOn = typeof heatingRodRunning === 'function' && heatingRodRunning() === true;
+    const rod = typeof heatingRodInfo === 'function' ? heatingRodInfo() : { known: false, running: null };
+    const rodKnown = rod.known;
+    const rodOn = rod.running === true;
+    const rodApproval = typeof heatingRodApproval === 'function' ? heatingRodApproval(rod) : null;
+    const rodTitle = 'Heizstab ' + (rod.running === null ? '(ob er gerade heizt, meldet die Anlage nicht)' : (rodOn ? 'an' : 'aus')) +
+        (rodApproval ? ', freigegeben: ' + rodApproval : '');
 
     // Gas boiler of a hybrid: its own values from the boiler device if loaded, otherwise what the heat pump reports
     const partner = window.plantPartner && window.plantPartner.burner ? window.plantPartner : null;
@@ -447,6 +454,9 @@ function renderRefrigerantCircuitVisual(kf, schema) {
     const toBuffer = waterFlowing && !dhwCharging;
     const toDhw = waterFlowing && dhwCharging;
     const hasBuffer = v.buffer !== null;
+    // Volume of the buffer: as configured in this device, else in the boiler of a hybrid
+    const ownBufferSize = raw('heating.configuration.bufferCylinderSize', 'value');
+    const bufferSize = ownBufferSize > 0 ? ownBufferSize : (partner && partner.bufferSize > 0 ? partner.bufferSize : null);
     const dhwNote = dhwCharging ? 'lädt' : (dhwOff ? 'aus' : (dhwCold ? 'kalt' : ''));
 
     const gasState = gasActive
@@ -465,15 +475,15 @@ function renderRefrigerantCircuitVisual(kf, schema) {
     // next to a Zusatzheizung the rod appears only while it heats, both boxes then move apart.
     const rodShown = rodKnown && (!heaterKnown || rodOn);
     const both = heaterKnown && rodShown;
-    const heaterBox = (x, name, on, labelY, labelX = x + 16) => `
+    const heaterBox = (x, name, on, labelY, labelX = x + 16, title = `${name} ${on ? 'an' : 'aus'}`) => `
         <g class="hz-plant__heater${on ? ' is-on' : ''}">
-            <title>${name} ${on ? 'an' : 'aus'}</title>
+            <title>${title}</title>
             <rect class="hz-plant__part" x="${x}" y="90" width="32" height="20" rx="3"/>
             <path class="hz-plant__mark" d="M${x + 4},100 L${x + 8},94 L${x + 13},106 L${x + 18},94 L${x + 23},106 L${x + 28},100"/>
         </g>
         <text class="hz-plant__note${on ? ' is-on' : ''}" x="${labelX}" y="${labelY}" text-anchor="middle">${name}${on ? ' an' : ''}</text>`;
     const heaterParts = (heaterKnown ? heaterBox(both ? 808 : 834, 'Zusatzheizung', heaterOn, 128) : '') +
-        (rodShown ? (both ? heaterBox(856, 'Heizstab', rodOn, 146, 864) : heaterBox(834, 'Heizstab', rodOn, 128)) : '');
+        (rodShown ? (both ? heaterBox(856, 'Heizstab', rodOn, 146, 864, rodTitle) : heaterBox(834, 'Heizstab', rodOn, 128, 850, rodTitle)) : '');
 
     const hybridParts = hybrid ? `
         ${pipe('M780,100 H798', hpOut, waterFlowing)}
@@ -508,7 +518,7 @@ function renderRefrigerantCircuitVisual(kf, schema) {
         ${pipe(`M${bufferX},340 H780`, back, waterFlowing)}
         ${pumpSymbol(850, 340, pumpOn, 'Interne Pumpe')}
         ${hasBuffer
-            ? tank(bufferX, 'Puffer', v.buffer, 'buffer_temp', toBuffer ? 'on' : '', '')
+            ? tank(bufferX, 'Puffer', v.buffer, 'buffer_temp', toBuffer ? 'on' : '', '', bufferSize)
             : tank(bufferX, 'Heizkreis', v.circuitSupply, 'heating_circuit_0_supply_temp', toBuffer ? 'on' : '', '')}
         ${dhwExists ? tank(dhwX, 'Warmwasser', v.dhw, 'dhw_temp', dhwCharging ? 'on' : '', dhwNote) : ''}
         ${spot(790, 66, 'Vorlauf', amount(v.secondarySupply, '°C'), { series: 'hp_secondary_circuit_supply_temp', title: 'Vorlauftemperatur Sekundärkreis' })}

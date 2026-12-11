@@ -758,6 +758,10 @@ Die Seite **Heizung** zeigt alle Werte eines Geräts mit Live-Daten. Hat ein Hau
 - Kompressor-Status bei Wärmepumpen: Drehzahl, Leistung, Ein-/Auslasstemperatur
 - Anlagenschema je nach Anlage: Luft- oder Sole-Wärmepumpe (Wärmequelle, Kältekreis mit Verdichter, Ventilen und Wärmetauschern, Wasserseite mit Puffer und Warmwasser), Hybrid mit Gas-Brennwertgerät (über das Umschaltventil im Vorlauf, mit Brenner und Kesseltemperatur des Gasgeräts) und Gas-Brennwertgerät allein (Brenner, Wärmetauscher, Pumpe, hydraulische Weiche). Die Art wird erkannt und lässt sich in den Geräteeinstellungen festlegen. Leitungen nach Temperatur gefärbt, Abtauen sichtbar, ein Klick auf einen Wert öffnet seinen Verlauf
 - Bei Hybridsystemen heißt der zweite Wärmeerzeuger der Wärmepumpe „Gas-Brennwertgerät“; ein Heizstab wird getrennt davon angezeigt
+- Heizstab mit Freigabe (Heizen, Warmwasser), Starts, Stunden und Stromverbrauch; „an“ nur, wenn die Anlage das meldet
+- Netz und Sperren: §14a-Steuerung des Netzbetreibers mit Leistungsgrenze, externe Sperre und Störungssperre; eine Lampe, solange begrenzt oder gesperrt wird
+- Brenner-Diagnose von Gasgeräten: Störabschaltungen nach Ursache, Zündzeiten, Flammenüberwachung und Druckspitzen
+- Gasverbrauch-Summen (heute, 7 Tage, Monat, Vormonat, Jahr, Vorjahr), Anlagendruck mit dem Normalbereich der Anlage, Puffergröße im Anlagenschema
 - Brenner-Status bei Gasheizungen: Modulation, Betriebszustand
 - Warmwasser-Informationen: Ist- und Soll-Temperatur, Betriebsmodus, Hysterese (als Band auf der Skala: wo die Erwärmung beginnt und endet)
 - Heizkreis-Status: Betriebsmodus, Betriebsprogramm, Heizkurve als Diagramm, Zeitpläne als Wochenansicht

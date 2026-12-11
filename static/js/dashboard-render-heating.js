@@ -26,6 +26,50 @@
             return property && property.value !== undefined ? property.value : null;
         }
 
+        // All property values of an enabled feature as { name: value }, or null
+        function rawFeatureValues(featureName) {
+            const rawFeatures = window.currentFeaturesData && window.currentFeaturesData.rawFeatures;
+            const feature = rawFeatures ? rawFeatures.find(f => f.feature === featureName) : null;
+            if (!feature || feature.isEnabled === false || !feature.properties || !Object.keys(feature.properties).length) return null;
+            return Object.fromEntries(Object.entries(feature.properties).map(([name, property]) => [name, property ? property.value : null]));
+        }
+
+        // Grid operator control (§14a EnWG) and locks, as the device reports them; null without any of it.
+        // limitation: "14aOff" while the control is off; statusReport.consumption.status "unlimited…" while
+        // the power draw is not limited, limit in W.
+        function gridState() {
+            const limitation = rawFeatureProperty('device.power.consumption.limitation', 'value');
+            const report = rawFeatureValues('device.power.statusReport.consumption');
+            const externalLock = [rawFeatureProperty('heating.external.lock', 'active'), rawFeatureProperty('device.lock.external', 'active')]
+                .filter(value => value !== null);
+            const malfunctionLock = rawFeatureProperty('device.lock.malfunction', 'active');
+            if (limitation === null && !report && !externalLock.length && malfunctionLock === null) return null;
+            const status = report && typeof report.status === 'string' ? report.status : null;
+            const limitationOn = typeof limitation === 'string' && !/off$/i.test(limitation);
+            const limited = limitationOn || Boolean(status && /limit/i.test(status) && !/^unlimited/i.test(status));
+            return {
+                limitation,
+                limitationOn,
+                status,
+                limit: report && typeof report.limit === 'number' ? report.limit : null,
+                limited,
+                externalLock: externalLock.length ? externalLock.some(Boolean) : null,
+                malfunctionLock,
+            };
+        }
+
+        // Normal range of the system pressure from heating.configuration.pressure.total, or null
+        function pressureRange() {
+            const config = rawFeatureValues('heating.configuration.pressure.total');
+            if (!config || typeof config.defaultPressure !== 'number' || typeof config.normalPressureDelta !== 'number') return null;
+            return {
+                target: config.defaultPressure,
+                low: config.defaultPressure - config.normalPressureDelta,
+                high: config.defaultPressure + config.normalPressureDelta,
+                max: typeof config.maximumPressure === 'number' ? config.maximumPressure : null,
+            };
+        }
+
         // A heat pump whose second heat generator is a gas boiler. heating.secondaryHeatGenerator is what
         // ViCare calls the (external) Zusatzheizung, in a hybrid the gas boiler, also with connectionType
         // "internal"; the heating rod is always heating.heatingRod. Hybrid if the device has a burner itself (e.g. Vitocaldens), a boiler
@@ -42,13 +86,56 @@
         // Whether the heating rod heats right now: true, false, or null when the device does not say.
         // heating.heatingRod {active} is not that: like heating.secondaryHeatGenerator {active}, which stays
         // true while that generator is off, it says the rod is there or released (#306). Running is
-        // heating.heatingRod.status, overall or one of its levels.
+        // heating.heatingRod.status, overall or one of its levels (older models such as Vitocal 333-G), or a
+        // current power draw or heat output above zero. Newer E3 heat pumps report none of these.
         function heatingRodRunning() {
             const states = ['overall', 'level1', 'level2', 'level3']
                 .map(level => rawFeatureProperty('heating.heatingRod.status', level))
                 .filter(value => value !== null);
-            if (!states.length) return null;
-            return states.some(value => value === true || value === 'on' || value === 'active');
+            const outputs = ['heating.heatingRod.power.consumption.current', 'heating.heatingRod.heat.production.current']
+                .map(feature => rawFeatureProperty(feature, 'value'))
+                .filter(value => typeof value === 'number');
+            if (!states.length && !outputs.length) return null;
+            return states.some(value => value === true || value === 'on' || value === 'active') || outputs.some(value => value > 0);
+        }
+
+        // What the device reports about its heating rod; each field null when not reported
+        function heatingRodInfo() {
+            const number = (feature, property) => {
+                const value = rawFeatureProperty(feature, property);
+                return typeof value === 'number' ? value : null;
+            };
+            const energy = (period) => {
+                const heating = number('heating.heatingRod.power.consumption.summary.heating', period);
+                const dhw = number('heating.heatingRod.power.consumption.summary.dhw', period);
+                return heating === null && dhw === null ? null : (heating || 0) + (dhw || 0);
+            };
+            const present = rawFeatureProperty('heating.heatingRod', 'active');
+            const running = heatingRodRunning();
+            const approvedHeating = rawFeatureProperty('heating.configuration.heatingRod.heating', 'useApproved');
+            const approvedDhw = rawFeatureProperty('heating.configuration.heatingRod.dhw', 'useApproved');
+            return {
+                known: present !== null || running !== null || approvedHeating !== null || approvedDhw !== null,
+                running,
+                approvedHeating,
+                approvedDhw,
+                starts: number('heating.heatingRod.statistics', 'starts'),
+                hours: number('heating.heatingRod.statistics', 'hours'),
+                levelOneSeconds: number('heating.heatingRod.runtime', 'levelOne'),
+                levelTwoSeconds: number('heating.heatingRod.runtime', 'levelTwo'),
+                energyToday: energy('currentDay'),
+                energyYear: energy('currentYear'),
+            };
+        }
+
+        // What the heating rod is approved for in the device configuration (useApproved), or null
+        function heatingRodApproval(rod) {
+            const { approvedHeating: heating, approvedDhw: dhw } = rod;
+            if (heating === null && dhw === null) return null;
+            if (heating && dhw) return 'Heizen und Warmwasser';
+            if (heating) return 'Heizen';
+            if (dhw) return 'Warmwasser';
+            return 'nein';
         }
 
         // Name of the second heat generator: the gas boiler in a hybrid, otherwise neutral
@@ -121,6 +208,14 @@
             if (rawFeatureProperty('heating.outdoor.defrosting', 'active') === true) {
                 lamp('Abtauung', 'Aktiv', 'warn');
             }
+
+            // Grid operator limits the power draw (§14a), or the device is locked; only while it happens
+            const grid = gridState();
+            if (grid && grid.limited) {
+                lamp('§14a', grid.limit !== null ? `Begrenzt auf ${formatNum(grid.limit / 1000)} kW` : 'Begrenzt', 'warn');
+            }
+            if (grid && grid.externalLock) lamp('Sperre', 'Extern gesperrt', 'warn');
+            if (grid && grid.malfunctionLock) lamp('Sperre', 'Störung', 'alarm');
 
             return lamps.length ? `<div class="vc-lamps" role="status" aria-label="Betriebszustand">${lamps.join('')}</div>` : '';
         }
@@ -1288,7 +1383,20 @@
             }
 
             if (kf.pressure) {
-                sensors += uiKv('Anlagendruck', `${formatNum(kf.pressure.value)} ${formatUnit(kf.pressure.unit) || 'bar'}`);
+                // Placed in the normal range the device is configured for, if it reports one
+                const value = `${formatNum(kf.pressure.value)} ${formatUnit(kf.pressure.unit) || 'bar'}`;
+                const range = pressureRange();
+                const pressure = kf.pressure.value;
+                if (range && typeof pressure === 'number') {
+                    const state = range.max !== null && pressure >= range.max ? 'alarm'
+                        : pressure < range.low || pressure > range.high ? 'warn' : '';
+                    const hint = `Normal ${formatNum(range.low)}–${formatNum(range.high)}`;
+                    sensors += uiKv('Anlagendruck', `<span class="vc-state">${state ? uiLamp(state) : ''}${value} <small>${hint}</small></span>`,
+                        `Normalbereich laut Anlage ${formatNum(range.low)} bis ${formatNum(range.high)} bar (Solldruck ${formatNum(range.target)} bar)` +
+                        (range.max !== null ? `, höchstens ${formatNum(range.max)} bar` : ''));
+                } else {
+                    sensors += uiKv('Anlagendruck', value);
+                }
             }
 
             if (kf.pumpInternal) {
@@ -1335,9 +1443,29 @@
                 sensors += uiKv(secondaryHeaterName(kf) + ' Temperatur', `${formatNum(kf.secondaryHeaterTemp.value)} °C`);
             }
 
-            const rodRunning = heatingRodRunning();
-            if (rodRunning !== null) {
-                sensors += uiKv('Heizstab', `<span class="vc-state">${uiLamp(rodRunning ? 'on' : '')}${rodRunning ? 'An' : 'Aus'}</span>`);
+            // Heating rod: running state only where reported (#306), its approval, counters and energy
+            const rod = heatingRodInfo();
+            const rodApproval = heatingRodApproval(rod);
+            let rodRows = '';
+            if (rod.running !== null) {
+                rodRows += uiKv('Zustand', `<span class="vc-state">${uiLamp(rod.running ? 'on' : '')}${rod.running ? 'An' : 'Aus'}</span>`);
+            }
+            if (rodApproval) {
+                rodRows += uiKv('Freigegeben', rodApproval, 'Freigabe in der Anlagenkonfiguration' +
+                    (rod.running === null ? '. Ob der Heizstab gerade heizt, meldet diese Anlage nicht' : ''));
+            }
+            if (rod.starts !== null || rod.hours !== null) {
+                rodRows += uiKv('Betrieb', [rod.starts !== null ? `${formatNum(rod.starts, 0)} Starts` : null,
+                    rod.hours !== null ? `${formatNum(rod.hours, 0)} h` : null].filter(Boolean).join(' · '));
+            }
+            if (rod.levelOneSeconds !== null || rod.levelTwoSeconds !== null) {
+                const hours = (seconds) => `${formatNum(Math.round((seconds || 0) / 3600), 0)} h`;
+                rodRows += uiKv('Laufzeit', `Stufe 1 ${hours(rod.levelOneSeconds)} · Stufe 2 ${hours(rod.levelTwoSeconds)}`);
+            }
+            if (rod.energyToday !== null || rod.energyYear !== null) {
+                rodRows += uiKv('Strom', [rod.energyToday !== null ? `heute ${formatNum(rod.energyToday)} kWh` : null,
+                    rod.energyYear !== null ? `Jahr ${formatNum(rod.energyYear)} kWh` : null].filter(Boolean).join(' · '),
+                'Stromverbrauch des Heizstabs für Heizen und Warmwasser');
             }
 
             // Noise Reduction (heat pump) - Read-only display
@@ -1351,9 +1479,96 @@
                 sensors += uiKv('Geräuschreduzierung', escapeHtml(modeLabels[currentApiMode] || currentApiMode));
             }
 
+            // Last, as everything after a group heading belongs to it
+            if (rodRows) sensors += uiKvGroup('Heizstab') + rodRows;
+
             if (!sensors) return '';
 
             return uiCard('Hydraulik & Komponenten', uiKvList(sensors), { icon: 'settings' });
+        }
+
+        // Grid operator control (§14a EnWG) and locks of the device
+        function renderGridAndLocks() {
+            const grid = gridState();
+            if (!grid) return '';
+            const statusLabels = { unlimitedAutonomous: 'Unbegrenzt', unlimited: 'Unbegrenzt', init: 'Startet' };
+            let rows = '';
+            if (grid.limitation !== null) {
+                rows += uiKv('§14a-Steuerung', uiState(grid.limitationOn, 'Aktiv', 'Aus'),
+                    `Steuerung durch den Netzbetreiber nach §14a EnWG (Gerät meldet „${grid.limitation}“)`);
+            }
+            if (grid.status !== null) {
+                const label = statusLabels[grid.status] || (grid.limited ? 'Begrenzt' : grid.status);
+                rows += uiKv('Strombezug', `<span class="vc-state">${uiLamp(grid.limited ? 'warn' : '')}${escapeHtml(label)}</span>`,
+                    `Meldung des Geräts: ${grid.status}`);
+            }
+            if (grid.limit !== null) {
+                rows += uiKv('Leistungsgrenze', `${formatNum(grid.limit / 1000, 2)} kW`,
+                    grid.limited ? 'Höchster Strombezug, solange begrenzt wird' : 'Grenze, die das Gerät für eine Begrenzung meldet');
+            }
+            if (grid.externalLock !== null) rows += uiKv('Externe Sperre', uiState(grid.externalLock, 'Gesperrt', 'Aus'));
+            if (grid.malfunctionLock !== null) rows += uiKv('Störungssperre', uiState(grid.malfunctionLock, 'Gesperrt', 'Aus'));
+            return rows ? uiCard('Netz und Sperren', uiKvList(rows), { icon: 'energy' }) : '';
+        }
+
+        // Diagnosis counters of a gas boiler (device.timeseries.*): burner stops by cause, ignition times,
+        // flame monitoring and pressure peaks. The meaning of the classes is not documented: shown as reported.
+        function renderBurnerDiagnosis() {
+            const heating = rawFeatureValues('device.timeseries.burner.stops');
+            const dhw = rawFeatureValues('device.timeseries.dhw.burner.stops');
+            const ignition = rawFeatureValues('device.timeseries.ignitionTimeSteps');
+            const ionization = rawFeatureValues('device.timeseries.monitoringIonization');
+            const peaks = rawFeatureValues('device.timeseries.water.pressure.peaks');
+            if (!heating && !dhw && !ignition && !ionization && !peaks) return '';
+
+            const causes = {
+                flameLossDuringOperation: 'Flammenverlust im Betrieb',
+                noGasAtStart: 'Kein Gas beim Start',
+                noIgnitionAtStart: 'Keine Zündung beim Start',
+                noIonizationAtStart: 'Kein Flammensignal beim Start',
+                ionizationAlignment: 'Ionisationsabgleich',
+                flueGasTemperatureSensor: 'Abgastemperaturfühler',
+                temperatureMonitor: 'Temperaturwächter',
+                temperatureMonitorIonizationComparison: 'Temperaturwächter, Flammenvergleich',
+                safetyTime: 'Sicherheitszeit',
+                safetyShutdown: 'Sicherheitsabschaltung',
+                safetyShutdownErrorShutdown: 'Störabschaltung',
+                stabilisationProcess: 'Stabilisierung',
+                undervoltage: 'Unterspannung',
+            };
+            const count = (values, key) => values && typeof values[key] === 'number' ? values[key] : 0;
+            const both = (key) => count(heating, key) + count(dhw, key);
+
+            let rows = '';
+            if (heating || dhw) {
+                const faults = Object.keys(causes).filter(cause => both(cause + 'AllStops') > 0);
+                const total = faults.reduce((sum, cause) => sum + both(cause + 'AllStops'), 0);
+                rows += uiKv('Störabschaltungen', total ? `<span class="vc-state">${uiLamp('warn')}${formatNum(total, 0)}</span>` : 'Keine',
+                    'Abschaltungen des Brenners aus einem anderen Grund als dem normalen Ende, Heizen und Warmwasser');
+                faults.forEach(cause => {
+                    rows += uiKv(causes[cause], `${formatNum(both(cause + 'AllStops'), 0)} <small>zuletzt ${formatNum(both(cause + 'LastStops'), 0)}</small>`,
+                        '„zuletzt“: jüngster Zählabschnitt des Geräts');
+                });
+                rows += uiKv('Normale Abschaltungen', `${formatNum(both('normalStopAllStops'), 0)} <small>zuletzt ${formatNum(both('normalStopLastStops'), 0)}</small>`,
+                    'Heizen und Warmwasser. „zuletzt“: jüngster Zählabschnitt des Geräts');
+            }
+
+            // Counts per class (One, Two, …) with the time of the latest entry
+            const numbers = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
+            const classes = (label, values, title) => {
+                if (!values) return;
+                const used = numbers.map((name, i) => [i + 1, count(values, 'count' + name), values['timestamp' + name]])
+                    .filter(([, n]) => n > 0);
+                const latest = used.map(([, , time]) => time).filter(time => time && !time.startsWith('1970')).sort().pop();
+                const text = used.length ? used.map(([klass, n]) => `${klass}: ${formatNum(n, 0)}`).join(' · ') : 'Keine';
+                const when = latest ? new Date(latest).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+                rows += uiKv(label, `${text}${when ? `<small class="hz-burnerdiag__when">zuletzt ${when}</small>` : ''}`, title);
+            };
+            classes('Zündzeit-Klassen', ignition, 'Zündungen je Zündzeit-Klasse, wie das Gerät sie zählt (Klasse: Anzahl)');
+            classes('Ionisations-Klassen', ionization, 'Meldungen der Flammenüberwachung (Ionisation) je Klasse (Klasse: Anzahl)');
+            classes('Druckspitzen-Klassen', peaks, 'Druckspitzen im Heizwasser je Klasse (Klasse: Anzahl)');
+
+            return rows ? uiCard('Brenner-Diagnose', uiKvList(rows), { icon: 'pulse', className: 'hz-burnerdiag' }) : '';
         }
 
         function renderHybridProControlInfo(kf) {
