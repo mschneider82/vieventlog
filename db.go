@@ -728,6 +728,25 @@ func runSchemaMigrations() error {
 		log.Println("Migration 12 completed: Added fan_0_speed, fan_1_speed")
 	}
 
+	// Migration 13: Grid operator control and locks, heating rod, gas boiler diagnosis counters
+	if !migrationApplied("add_grid_rod_burner_diagnosis") {
+		log.Println("Running migration 13: Adding grid, lock, heating rod and burner diagnosis fields")
+
+		for _, colName := range []string{"grid_limited", "grid_power_limit", "external_lock", "malfunction_lock", "heating_rod_active", "heating_rod_starts", "heating_rod_hours", "burner_fault_stops", "pressure_peaks"} {
+			if !columnExists("temperature_snapshots", colName) {
+				_, err := eventDB.Exec(fmt.Sprintf("ALTER TABLE temperature_snapshots ADD COLUMN %s REAL", colName))
+				if err != nil {
+					return fmt.Errorf("migration 13 failed (%s): %v", colName, err)
+				}
+			}
+		}
+
+		if err := recordMigration(13, "add_grid_rod_burner_diagnosis", "Add §14a limit, locks, heating rod state and counters, burner fault stops and pressure peaks"); err != nil {
+			return fmt.Errorf("failed to record migration 13: %v", err)
+		}
+		log.Println("Migration 13 completed: Added grid_limited, grid_power_limit, external_lock, malfunction_lock, heating_rod_active, heating_rod_starts, heating_rod_hours, burner_fault_stops, pressure_peaks")
+	}
+
 	return nil
 }
 
@@ -1105,9 +1124,10 @@ func SaveTemperatureSnapshot(snapshot *TemperatureSnapshot) error {
 			heating_circuit_1_pump_active, heating_circuit_2_pump_active, heating_circuit_3_pump_active,
 			internal_pump_target, internal_pump_current, compressor_speed_setpoint,
 			heating_circuit_0_supply_temp_target, heating_circuit_1_supply_temp_target, heating_circuit_2_supply_temp_target, heating_circuit_3_supply_temp_target,
-			secondary_heat_generator_temperature_current, fan_0_speed, fan_1_speed
+			secondary_heat_generator_temperature_current, fan_0_speed, fan_1_speed,
+			grid_limited, grid_power_limit, external_lock, malfunction_lock, heating_rod_active, heating_rod_starts, heating_rod_hours, burner_fault_stops, pressure_peaks
 		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-			?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`
 
 	_, err := eventDB.Exec(insertSQL,
@@ -1177,6 +1197,15 @@ func SaveTemperatureSnapshot(snapshot *TemperatureSnapshot) error {
 		snapshot.SecondaryHeatGeneratorTemperatureCurrent,
 		snapshot.Fan0Speed,
 		snapshot.Fan1Speed,
+		snapshot.GridLimited,
+		snapshot.GridPowerLimit,
+		snapshot.ExternalLock,
+		snapshot.MalfunctionLock,
+		snapshot.HeatingRodActive,
+		snapshot.HeatingRodStarts,
+		snapshot.HeatingRodHours,
+		snapshot.BurnerFaultStops,
+		snapshot.PressurePeaks,
 	)
 
 	if err != nil {
@@ -1214,7 +1243,8 @@ func GetTemperatureSnapshots(installationID, gatewayID, deviceID string, startTi
 			heating_circuit_1_pump_active, heating_circuit_2_pump_active, heating_circuit_3_pump_active,
 			internal_pump_target, internal_pump_current, compressor_speed_setpoint,
 			heating_circuit_0_supply_temp_target, heating_circuit_1_supply_temp_target, heating_circuit_2_supply_temp_target, heating_circuit_3_supply_temp_target,
-			secondary_heat_generator_temperature_current, fan_0_speed, fan_1_speed
+			secondary_heat_generator_temperature_current, fan_0_speed, fan_1_speed,
+			grid_limited, grid_power_limit, external_lock, malfunction_lock, heating_rod_active, heating_rod_starts, heating_rod_hours, burner_fault_stops, pressure_peaks
 		FROM temperature_snapshots
 		WHERE installation_id = ? AND timestamp >= ? AND timestamp <= ?
 	`
@@ -1318,6 +1348,15 @@ func GetTemperatureSnapshots(installationID, gatewayID, deviceID string, startTi
 			&snapshot.SecondaryHeatGeneratorTemperatureCurrent,
 			&snapshot.Fan0Speed,
 			&snapshot.Fan1Speed,
+			&snapshot.GridLimited,
+			&snapshot.GridPowerLimit,
+			&snapshot.ExternalLock,
+			&snapshot.MalfunctionLock,
+			&snapshot.HeatingRodActive,
+			&snapshot.HeatingRodStarts,
+			&snapshot.HeatingRodHours,
+			&snapshot.BurnerFaultStops,
+			&snapshot.PressurePeaks,
 		)
 
 		if err != nil {

@@ -170,7 +170,20 @@ const CHART_FIELDS = {
 
     // Operating state
     'burner_modulation': { label: 'Brenner Modulation', name: 'Brenner Mod.', axis: 2, color: 8, dash: 'dashdot' },
-    'secondary_heat_generator_status': { label: 'Zusatzheizung', name: 'Zusatzheizung', axis: 1, color: 8, step: true }
+    'secondary_heat_generator_status': { label: 'Zusatzheizung', name: 'Zusatzheizung', axis: 1, color: 8, step: true },
+    // Heating rod: running only where the device reports it, cumulative counters
+    'heating_rod_active': { label: 'Heizstab läuft', name: 'Heizstab', axis: 1, color: 7, step: true },
+    'heating_rod_starts': { label: 'Heizstab Starts', name: 'Heizstab Starts', axis: 2, color: 7, dash: 'dashdotdot', step: true },
+    'heating_rod_hours': { label: 'Heizstab Betriebsstunden', name: 'Heizstab Std.', axis: 2, color: 7, dash: 'longdash', step: true },
+    // Gas boiler diagnosis counters: a step up is a new event
+    'burner_fault_stops': { label: 'Brenner Störabschaltungen', name: 'Störabschaltungen', axis: 2, color: 3, step: true },
+    'pressure_peaks': { label: 'Druckspitzen', name: 'Druckspitzen', axis: 2, color: 2, dash: 'dashed', step: true },
+
+    // Grid operator control (§14a) and locks
+    'grid_limited': { label: '§14a begrenzt', name: '§14a begrenzt', axis: 1, color: 5, step: true },
+    'grid_power_limit': { label: '§14a Leistungsgrenze (W)', name: 'Leistungsgrenze', axis: 2, color: 5, dash: 'dotted', step: true, unit: 'W' },
+    'external_lock': { label: 'Externe Sperre', name: 'Ext. Sperre', axis: 1, color: 4, step: true },
+    'malfunction_lock': { label: 'Störungssperre', name: 'Störungssperre', axis: 1, color: 3, dash: 'dashed', step: true }
 };
 
 // Columns of the selection. A setpoint or actuator value stands right below the value it belongs to.
@@ -194,7 +207,9 @@ const CHART_CATEGORIES = {
              'internal_pump_target', 'internal_pump_current',
              'four_way_valve_target', 'four_way_valve_current'],
     'Energie': ['volumetric_flow', 'pressure_supply', 'thermal_power', 'cop'],
-    'Betrieb': ['burner_modulation', 'secondary_heat_generator_status']
+    'Betrieb': ['burner_modulation', 'secondary_heat_generator_status',
+                'heating_rod_active', 'heating_rod_starts', 'heating_rod_hours', 'burner_fault_stops', 'pressure_peaks'],
+    'Netz & Sperren': ['grid_limited', 'grid_power_limit', 'external_lock', 'malfunction_lock']
 };
 
 // What a click on a small curve shows: the series and what belongs to it (another layer of the same

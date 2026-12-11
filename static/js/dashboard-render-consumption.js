@@ -1062,7 +1062,25 @@ document.addEventListener('vc:themechange', rerenderConsumption);
 // into #consumptionMeters. Tabs are switched by switchStatPeriod / switchStatTab (dashboard-controls.js).
 // ---------------------------------------------------------------------------------------------
 
+        // Consumption statistics of the Viessmann API shown for the current device (device setting, #305)
+        function apiConsumptionShown() {
+            const device = window.currentDeviceInfo;
+            if (!device) return true;
+            const settings = (window.deviceSettingsCache || {})[`${device.installationId}_${device.deviceId}`];
+            return !settings || settings.showApiConsumption !== false;
+        }
+
+        // "Stand …" for a card header: when Viessmann last read the values, null without a date
+        function apiReadAtHint(readAt) {
+            const time = readAt ? new Date(readAt) : null;
+            if (!time || isNaN(time) || time.getFullYear() < 2000) return null;
+            const text = time.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+            return `<span class="vc-hint" title="Zuletzt von Viessmann aktualisiert; die Anlage meldet diese Werte nicht laufend">Stand ${text}</span>`;
+        }
+
         function renderConsumptionStatistics(kf) {
+            if (!apiConsumptionShown()) return '';
+
             // Check for array-based features (with includeDeviceFeatures=true)
             const hasArrayFeatures = kf.powerConsumptionDhw || kf.powerConsumptionHeating ||
                                      kf.heatProductionDhw || kf.heatProductionHeating || kf.gasConsumptionHeating;
@@ -1161,11 +1179,12 @@ document.addEventListener('vc:themechange', rerenderConsumption);
                 </div>
             `;
 
+            const readAt = apiReadAtHint(dayValueReadAt);
             return uiCard(title, periodButtons + periods.map((period, i) => `
                 <div id="${prefix}-period-${period.key}" class="hz-meter__period"${i === 0 ? '' : ' hidden'}>
                     ${period.tabs.length ? meterTabs(period.tabs) : '<p class="hz-meter__empty">Keine Werte.</p>'}
                 </div>
-            `).join(''), { icon, className: 'hz-meter' });
+            `).join(''), { icon, className: 'hz-meter', ...(readAt ? { actions: readAt } : {}) });
         }
 
         // Render statistics using array-based features, one card per meter

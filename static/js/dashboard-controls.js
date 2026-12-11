@@ -264,7 +264,8 @@
                         useOtherRefrigerantPic: data.useOtherRefrigerantPic !== undefined ? data.useOtherRefrigerantPic : false,
                         plantSchema: data.plantSchema || '',
                         showDhwSchedule: data.showDhwSchedule !== undefined ? data.showDhwSchedule : true,
-                        showCirculationSchedule: data.showCirculationSchedule !== undefined ? data.showCirculationSchedule : true
+                        showCirculationSchedule: data.showCirculationSchedule !== undefined ? data.showCirculationSchedule : true,
+                        showApiConsumption: data.showApiConsumption !== undefined ? data.showApiConsumption : true
                     };
                 }
             } catch (error) {
@@ -292,16 +293,17 @@
                 showDeviceSettingsModal(installationId, deviceId, data.compressorRpmMin || 0, data.compressorRpmMax || 0, data.compressorPowerCorrectionFactor || 1.0, 
 										data.electricityPrice || 0.30, 	data.useAirIntakeTemperatureLabel, data.hasHotWaterBuffer, data.cyclesperdaystart, 
 										data.showCyclesPerDay, data.showRefrigerantVisual, data.useOtherRefrigerantPic || false,
-										data.showDhwSchedule, data.showCirculationSchedule, data.plantSchema || '');
+										data.showDhwSchedule, data.showCirculationSchedule, data.plantSchema || '', data.showApiConsumption);
             } catch (error) {
                 console.error('Error loading device settings:', error);
-                showDeviceSettingsModal(installationId, deviceId, 0, 0, 1.0, 0.30, null, null, null, false, true, false, true, true, '');
+                showDeviceSettingsModal(installationId, deviceId, 0, 0, 1.0, 0.30, null, null, null, false, true, false, true, true, '', true);
             }
         }
 
         function showDeviceSettingsModal(installationId, deviceId, currentMin, currentMax, correctionFactor,
 					electricityPrice, useAirIntakeTemperatureLabel, hasHotWaterBuffer, cyclesperdaystart,
-					showCyclesPerDay, showRefrigerantVisual, useOtherRefrigerantPic, showDhwSchedule, showCirculationSchedule, plantSchema) {
+					showCyclesPerDay, showRefrigerantVisual, useOtherRefrigerantPic, showDhwSchedule, showCirculationSchedule, plantSchema,
+					showApiConsumption) {
             // Determine radio button state for temperature label
             let radioState = 'auto'; // default
             if (useAirIntakeTemperatureLabel === true) {
@@ -345,6 +347,7 @@
                 .join('');
             const dhwScheduleToggleChecked = showDhwSchedule !== undefined ? showDhwSchedule : true;
             const circulationScheduleToggleChecked = showCirculationSchedule !== undefined ? showCirculationSchedule : true;
+            const apiConsumptionToggleChecked = showApiConsumption !== undefined ? showApiConsumption : true;
 
             const radio = (id, name, value, checked, label) =>
                 `<label class="vc-check"><input type="radio" id="${id}" name="${name}" value="${value}"${checked ? ' checked' : ''}><span>${label}</span></label>`;
@@ -412,6 +415,13 @@
                                 ${uiSwitch('Warmwasser', `id="showDhwScheduleToggle"${dhwScheduleToggleChecked ? ' checked' : ''}`)}
                                 ${uiSwitch('Zirkulationspumpe', `id="showCirculationScheduleToggle"${circulationScheduleToggleChecked ? ' checked' : ''}`)}
                             </div>
+                        `)}
+
+                        ${group('Verbrauchswerte der Anlage', `
+                            <div class="hz-form__row">
+                                ${uiSwitch('Anzeigen', `id="showApiConsumptionToggle"${apiConsumptionToggleChecked ? ' checked' : ''}`)}
+                            </div>
+                            <p class="vc-hint">Zählerstände und Summen aus der Viessmann-API. Viessmann aktualisiert sie oft nur nach einem Neustart des Kommunikationsmoduls. Der aus der eigenen Aufzeichnung berechnete Verbrauch bleibt immer sichtbar.</p>
                         `)}
                     </div>
                 `,
@@ -519,6 +529,10 @@
             const showCirculationScheduleToggle = document.querySelector('#showCirculationScheduleToggle');
             const showCirculationSchedule = showCirculationScheduleToggle ? showCirculationScheduleToggle.checked : true;
 
+            // Consumption statistics of the Viessmann API (#305)
+            const showApiConsumptionToggle = document.querySelector('#showApiConsumptionToggle');
+            const showApiConsumption = showApiConsumptionToggle ? showApiConsumptionToggle.checked : true;
+
             try {
                 const response = await fetch('/api/device-settings/set', {
                     method: 'POST',
@@ -539,7 +553,8 @@
                         useOtherRefrigerantPic: useOtherRefrigerantPic,
                         plantSchema: plantSchema,
                         showDhwSchedule: showDhwSchedule,
-                        showCirculationSchedule: showCirculationSchedule
+                        showCirculationSchedule: showCirculationSchedule,
+                        showApiConsumption: showApiConsumption
                     })
                 });
 
@@ -564,6 +579,7 @@
                     window.deviceSettingsCache[deviceKey].plantSchema = plantSchema;
                     window.deviceSettingsCache[deviceKey].showDhwSchedule = showDhwSchedule;
                     window.deviceSettingsCache[deviceKey].showCirculationSchedule = showCirculationSchedule;
+                    window.deviceSettingsCache[deviceKey].showApiConsumption = showApiConsumption;
 
                     uiToast('Einstellungen gespeichert', 'ok');
                     closeDeviceSettingsModal();

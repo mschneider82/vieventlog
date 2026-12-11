@@ -236,6 +236,7 @@ type DeviceSettingsRequest struct {
 	PlantSchema                     *string  `json:"plantSchema,omitempty"`
 	ShowDhwSchedule                 *bool    `json:"showDhwSchedule,omitempty"`
 	ShowCirculationSchedule         *bool    `json:"showCirculationSchedule,omitempty"`
+	ShowApiConsumption              *bool    `json:"showApiConsumption,omitempty"`
 }
 
 type DeviceSettingsResponse struct {
@@ -254,6 +255,7 @@ type DeviceSettingsResponse struct {
 	PlantSchema                     string   `json:"plantSchema,omitempty"`
 	ShowDhwSchedule                 *bool    `json:"showDhwSchedule,omitempty"`
 	ShowCirculationSchedule         *bool    `json:"showCirculationSchedule,omitempty"`
+	ShowApiConsumption              *bool    `json:"showApiConsumption,omitempty"`
 }
 
 type DebugDeviceInfo struct {
@@ -399,6 +401,23 @@ type TemperatureSnapshot struct {
 	// Fans of the outdoor unit in percent (heating.primaryCircuit.fans.0/1.current, #271)
 	Fan0Speed *float64 `json:"fan_0_speed,omitempty"`
 	Fan1Speed *float64 `json:"fan_1_speed,omitempty"`
+
+	// Grid operator control (§14a EnWG) and locks: 1/0, power limit in W (device.power.*, *.lock)
+	GridLimited     *float64 `json:"grid_limited,omitempty"`
+	GridPowerLimit  *float64 `json:"grid_power_limit,omitempty"`
+	ExternalLock    *float64 `json:"external_lock,omitempty"`
+	MalfunctionLock *float64 `json:"malfunction_lock,omitempty"`
+
+	// Heating rod: running 1/0 only where the device reports it (heating.heatingRod.status, current power),
+	// cumulative starts and hours (heating.heatingRod.statistics)
+	HeatingRodActive *float64 `json:"heating_rod_active,omitempty"`
+	HeatingRodStarts *float64 `json:"heating_rod_starts,omitempty"`
+	HeatingRodHours  *float64 `json:"heating_rod_hours,omitempty"`
+
+	// Gas boiler diagnosis counters (device.timeseries.*): burner stops for any cause but the normal end,
+	// heating and hot water together, and pressure peaks of the heating water (all classes)
+	BurnerFaultStops *float64 `json:"burner_fault_stops,omitempty"`
+	PressurePeaks    *float64 `json:"pressure_peaks,omitempty"`
 
 	// Flow/Energy
 	VolumetricFlow *float64 `json:"volumetric_flow,omitempty"`

@@ -1462,7 +1462,7 @@
                 const hours = (seconds) => `${formatNum(Math.round((seconds || 0) / 3600), 0)} h`;
                 rodRows += uiKv('Laufzeit', `Stufe 1 ${hours(rod.levelOneSeconds)} · Stufe 2 ${hours(rod.levelTwoSeconds)}`);
             }
-            if (rod.energyToday !== null || rod.energyYear !== null) {
+            if ((rod.energyToday !== null || rod.energyYear !== null) && (typeof apiConsumptionShown !== 'function' || apiConsumptionShown())) {
                 rodRows += uiKv('Strom', [rod.energyToday !== null ? `heute ${formatNum(rod.energyToday)} kWh` : null,
                     rod.energyYear !== null ? `Jahr ${formatNum(rod.energyYear)} kWh` : null].filter(Boolean).join(' · '),
                 'Stromverbrauch des Heizstabs für Heizen und Warmwasser');

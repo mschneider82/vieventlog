@@ -762,6 +762,8 @@ Die Seite **Heizung** zeigt alle Werte eines Geräts mit Live-Daten. Hat ein Hau
 - Netz und Sperren: §14a-Steuerung des Netzbetreibers mit Leistungsgrenze, externe Sperre und Störungssperre; eine Lampe, solange begrenzt oder gesperrt wird
 - Brenner-Diagnose von Gasgeräten: Störabschaltungen nach Ursache, Zündzeiten, Flammenüberwachung und Druckspitzen
 - Gasverbrauch-Summen (heute, 7 Tage, Monat, Vormonat, Jahr, Vorjahr), Anlagendruck mit dem Normalbereich der Anlage, Puffergröße im Anlagenschema
+- Aufzeichnung mit Verlauf: §14a-Begrenzung und Leistungsgrenze, externe Sperre, Störungssperre, Heizstab (läuft, Starts, Stunden), Störabschaltungen des Brenners und Druckspitzen
+- Verbrauchswerte aus der Viessmann-API je Gerät abschaltbar (Geräteeinstellungen); die Zählerkarten zeigen, wann Viessmann sie zuletzt aktualisiert hat
 - Brenner-Status bei Gasheizungen: Modulation, Betriebszustand
 - Warmwasser-Informationen: Ist- und Soll-Temperatur, Betriebsmodus, Hysterese (als Band auf der Skala: wo die Erwärmung beginnt und endet)
 - Heizkreis-Status: Betriebsmodus, Betriebsprogramm, Heizkurve als Diagramm, Zeitpläne als Wochenansicht

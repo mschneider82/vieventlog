@@ -344,6 +344,10 @@ const aiSchemaNotes = `Hinweise:
   heating_circuit_N_supply_temp_target = Vorlauf-Solltemperatur von Heizkreis N. pressure_supply = Anlagendruck in bar.
   secondary_heat_generator_status (Text: heating/on/standby/off) und secondary_heat_generator_temperature_current = Zusatzheizung (Hybrid).
   fan_0_speed/fan_1_speed = Drehzahl der Lüfter der Außeneinheit in % (0 = aus).
+  grid_limited 1/0 = Strombezug vom Netzbetreiber begrenzt (§14a), grid_power_limit = gemeldete Leistungsgrenze in W,
+  external_lock/malfunction_lock 1/0 = externe Sperre bzw. Störungssperre.
+  heating_rod_active 1/0 = Heizstab läuft (nur wenn die Anlage das meldet), heating_rod_starts/heating_rod_hours = kumulative Zähler.
+  burner_fault_stops = Störabschaltungen des Gasbrenners gesamt, pressure_peaks = Druckspitzen im Heizwasser gesamt (kumulativ, ein Sprung = neues Vorkommnis).
   supply_temp/return_temp = Vor-/Rücklauf, dhw_temp = Warmwasserspeicher, outside_temp = Außentemperatur.
   burner_modulation in % (Gasheizung).
   Energie eines Intervalls: compressor_power * sample_interval / 60 = Wh, thermal_power * sample_interval / 60 = kWh.

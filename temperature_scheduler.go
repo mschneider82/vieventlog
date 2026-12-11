@@ -5,6 +5,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 )
@@ -669,7 +670,122 @@ func extractFeatureIntoSnapshot(feature Feature, snapshot *TemperatureSnapshot, 
 		snapshot.SecondaryHeatGeneratorStatus = getStringValue(feature.Properties)
 	case "heating.secondaryHeatGenerator.temperature.current":
 		snapshot.SecondaryHeatGeneratorTemperatureCurrent = getFloatValue(feature.Properties)
+
+	// Grid operator control (§14a EnWG): "14aOff" while off; the status report says "unlimited…" while
+	// the power draw is not limited. Either one reporting a limit counts.
+	case "device.power.consumption.limitation":
+		if value := getStringValue(feature.Properties); value != nil {
+			setFlag(&snapshot.GridLimited, !strings.HasSuffix(strings.ToLower(*value), "off"))
+		}
+	case "device.power.statusReport.consumption":
+		if props, ok := feature.Properties["limit"].(map[string]interface{}); ok {
+			snapshot.GridPowerLimit = getFloatValue(props)
+		}
+		if props, ok := feature.Properties["status"].(map[string]interface{}); ok {
+			if status, ok := props["value"].(string); ok {
+				lower := strings.ToLower(status)
+				setFlag(&snapshot.GridLimited, strings.Contains(lower, "limit") && !strings.HasPrefix(lower, "unlimited"))
+			}
+		}
+	case "heating.external.lock", "device.lock.external":
+		if active := getActiveValue(feature.Properties); active != nil {
+			setFlag(&snapshot.ExternalLock, *active)
+		}
+	case "device.lock.malfunction":
+		if active := getActiveValue(feature.Properties); active != nil {
+			setFlag(&snapshot.MalfunctionLock, *active)
+		}
+
+	// Heating rod. heating.heatingRod {active} only says it is there or released (#306), it is not used.
+	case "heating.heatingRod.status":
+		for _, level := range []string{"overall", "level1", "level2", "level3"} {
+			if props, ok := feature.Properties[level].(map[string]interface{}); ok {
+				switch value := props["value"].(type) {
+				case bool:
+					setFlag(&snapshot.HeatingRodActive, value)
+				case string:
+					setFlag(&snapshot.HeatingRodActive, value == "on" || value == "active")
+				}
+			}
+		}
+	case "heating.heatingRod.power.consumption.current", "heating.heatingRod.heat.production.current":
+		if value := getFloatValue(feature.Properties); value != nil {
+			setFlag(&snapshot.HeatingRodActive, *value > 0)
+		}
+	case "heating.heatingRod.statistics":
+		if props, ok := feature.Properties["starts"].(map[string]interface{}); ok {
+			snapshot.HeatingRodStarts = getFloatValue(props)
+		}
+		if props, ok := feature.Properties["hours"].(map[string]interface{}); ok {
+			snapshot.HeatingRodHours = getFloatValue(props)
+		}
+
+	// Gas boiler diagnosis: stops per fault cause as "<cause>AllStops", the same causes the dashboard
+	// card counts (no normal end, no unexplained "time" counter). Heating and hot water burner add up.
+	case "device.timeseries.burner.stops", "device.timeseries.dhw.burner.stops":
+		total := 0.0
+		found := false
+		for _, cause := range burnerFaultCauses {
+			if props, ok := feature.Properties[cause+"AllStops"].(map[string]interface{}); ok {
+				if value := getFloatValue(props); value != nil {
+					total += *value
+					found = true
+				}
+			}
+		}
+		if found {
+			if snapshot.BurnerFaultStops != nil {
+				total += *snapshot.BurnerFaultStops
+			}
+			snapshot.BurnerFaultStops = &total
+		}
+	case "device.timeseries.water.pressure.peaks":
+		total := 0.0
+		found := false
+		for name, raw := range feature.Properties {
+			if !strings.HasPrefix(name, "count") {
+				continue
+			}
+			if props, ok := raw.(map[string]interface{}); ok {
+				if value := getFloatValue(props); value != nil {
+					total += *value
+					found = true
+				}
+			}
+		}
+		if found {
+			snapshot.PressurePeaks = &total
+		}
 	}
+}
+
+// burnerFaultCauses are the burner stop causes counted as faults (same list as the Brenner-Diagnose card)
+var burnerFaultCauses = []string{
+	"flameLossDuringOperation", "noGasAtStart", "noIgnitionAtStart", "noIonizationAtStart",
+	"ionizationAlignment", "flueGasTemperatureSensor", "temperatureMonitor",
+	"temperatureMonitorIonizationComparison", "safetyTime", "safetyShutdown",
+	"safetyShutdownErrorShutdown", "stabilisationProcess", "undervoltage",
+}
+
+// setFlag stores a 1/0 flag; once set to 1 by one feature, another feature reporting 0 does not clear it
+func setFlag(target **float64, on bool) {
+	value := 0.0
+	if on {
+		value = 1
+	}
+	if *target == nil || value > **target {
+		*target = &value
+	}
+}
+
+// getActiveValue reads the boolean property "active" of a feature
+func getActiveValue(properties map[string]interface{}) *bool {
+	if props, ok := properties["active"].(map[string]interface{}); ok {
+		if value, ok := props["value"].(bool); ok {
+			return &value
+		}
+	}
+	return nil
 }
 
 // getFloatValue extracts a float64 value from feature properties

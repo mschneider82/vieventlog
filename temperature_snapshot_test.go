@@ -84,3 +84,100 @@ func TestSnapshotPumpPowerAndSetpoints(t *testing.T) {
 		t.Error("power of another gateway must not count")
 	}
 }
+
+// TestSnapshotGridRodBurnerDiagnosis records §14a limit, locks, heating rod and burner diagnosis counters (migration 13)
+func TestSnapshotGridRodBurnerDiagnosis(t *testing.T) {
+	dbMutex.Lock()
+	oldDB, oldInit := eventDB, dbInitialized
+	eventDB, dbInitialized = nil, false
+	dbMutex.Unlock()
+	t.Cleanup(func() {
+		dbMutex.Lock()
+		if eventDB != nil {
+			eventDB.Close()
+		}
+		eventDB, dbInitialized = oldDB, oldInit
+		dbMutex.Unlock()
+	})
+	if err := InitEventDatabase(filepath.Join(t.TempDir(), "test.db")); err != nil {
+		t.Fatal(err)
+	}
+
+	prop := func(kind string, v any) map[string]any { return map[string]any{"type": kind, "value": v} }
+	str := func(v string) map[string]any { return map[string]any{"value": prop("string", v)} }
+	active := func(v bool) map[string]any { return map[string]any{"active": prop("boolean", v)} }
+
+	extract := func(list []Feature) *TemperatureSnapshot {
+		t.Helper()
+		s := extractTemperatureSnapshot(parseFeatures(list, "inst", "gw", "0"), "inst", "gw", "0", &Account{ID: "a", Name: "A"})
+		if s == nil {
+			t.Fatal("no snapshot extracted")
+		}
+		return s
+	}
+	check := func(name string, v *float64, want float64) {
+		t.Helper()
+		if v == nil || *v != want {
+			t.Errorf("%s = %v, want %v", name, v, want)
+		}
+	}
+
+	// Limited by the grid operator, locked externally, rod running by its status, faults on both burners
+	s := extract([]Feature{
+		{Feature: "device.power.consumption.limitation", Properties: str("14aOn")},
+		{Feature: "device.power.statusReport.consumption", Properties: map[string]any{
+			"status": prop("string", "limitedByGridOperator"), "limit": prop("number", 4200.0)}},
+		{Feature: "heating.external.lock", Properties: active(true)},
+		{Feature: "device.lock.malfunction", Properties: active(false)},
+		{Feature: "heating.heatingRod", Properties: active(true)},
+		{Feature: "heating.heatingRod.status", Properties: map[string]any{
+			"overall": prop("boolean", false), "level1": prop("boolean", true)}},
+		{Feature: "heating.heatingRod.statistics", Properties: map[string]any{
+			"starts": prop("number", 47.0), "hours": prop("number", 12.0)}},
+		{Feature: "device.timeseries.burner.stops", Properties: map[string]any{
+			"normalStopAllStops": prop("number", 196.0), "timeAllStops": prop("number", 29347.0),
+			"flameLossDuringOperationAllStops": prop("number", 2.0), "noIgnitionAtStartAllStops": prop("number", 1.0),
+			"flameLossDuringOperationLastStops": prop("number", 1.0)}},
+		{Feature: "device.timeseries.dhw.burner.stops", Properties: map[string]any{
+			"normalStopAllStops": prop("number", 50.0), "undervoltageAllStops": prop("number", 3.0)}},
+		{Feature: "device.timeseries.water.pressure.peaks", Properties: map[string]any{
+			"countOne": prop("number", 33.0), "countTwo": prop("number", 2.0), "timestampOne": prop("string", "2026-12-09T08:00:00.000Z")}},
+	})
+	if err := SaveTemperatureSnapshot(s); err != nil {
+		t.Fatal(err)
+	}
+	got, err := GetTemperatureSnapshots("inst", "gw", "0", time.Now().Add(-time.Hour), time.Now().Add(time.Hour), 0)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("got %d snapshots, err %v", len(got), err)
+	}
+	r := got[0]
+	check("grid_limited", r.GridLimited, 1)
+	check("grid_power_limit", r.GridPowerLimit, 4200)
+	check("external_lock", r.ExternalLock, 1)
+	check("malfunction_lock", r.MalfunctionLock, 0)
+	check("heating_rod_active", r.HeatingRodActive, 1)
+	check("heating_rod_starts", r.HeatingRodStarts, 47)
+	check("heating_rod_hours", r.HeatingRodHours, 12)
+	check("burner_fault_stops", r.BurnerFaultStops, 6)
+	check("pressure_peaks", r.PressurePeaks, 35)
+
+	// Not limited (values of the Vitocal 250-A), rod only present (#306): no running state, it stays unknown
+	s = extract([]Feature{
+		{Feature: "device.power.consumption.limitation", Properties: str("14aOff")},
+		{Feature: "device.power.statusReport.consumption", Properties: map[string]any{
+			"status": prop("string", "unlimitedAutonomous"), "limit": prop("number", 4870.0)}},
+		{Feature: "heating.heatingRod", Properties: active(true)},
+		{Feature: "heating.heatingRod.power.consumption.current", Properties: value(0.0)},
+	})
+	check("grid_limited off", s.GridLimited, 0)
+	check("grid_power_limit off", s.GridPowerLimit, 4870)
+	check("heating_rod_active from power 0", s.HeatingRodActive, 0)
+	if s.ExternalLock != nil || s.BurnerFaultStops != nil || s.PressurePeaks != nil || s.HeatingRodStarts != nil {
+		t.Errorf("values without features must stay nil: lock %v, faults %v, peaks %v, starts %v",
+			s.ExternalLock, s.BurnerFaultStops, s.PressurePeaks, s.HeatingRodStarts)
+	}
+	s = extract([]Feature{{Feature: "heating.heatingRod", Properties: active(true)}})
+	if s.HeatingRodActive != nil {
+		t.Errorf("heating.heatingRod {active} alone must not set heating_rod_active, got %v", *s.HeatingRodActive)
+	}
+}

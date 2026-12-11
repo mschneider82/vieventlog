@@ -160,6 +160,11 @@ func deviceSettingsGetHandler(w http.ResponseWriter, r *http.Request) {
 	if settings.ShowCirculationSchedule != nil {
 		showCirculationSchedulePtr = settings.ShowCirculationSchedule
 	}
+	// Consumption statistics of the Viessmann API are shown by default (#305)
+	showApiConsumptionPtr := &defaultTrue
+	if settings.ShowApiConsumption != nil {
+		showApiConsumptionPtr = settings.ShowApiConsumption
+	}
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(DeviceSettingsResponse{
@@ -177,6 +182,7 @@ func deviceSettingsGetHandler(w http.ResponseWriter, r *http.Request) {
 		PlantSchema:                     settings.PlantSchema,
 		ShowDhwSchedule:                 showDhwSchedulePtr,
 		ShowCirculationSchedule:         showCirculationSchedulePtr,
+		ShowApiConsumption:              showApiConsumptionPtr,
 	})
 }
 
@@ -245,6 +251,9 @@ func deviceSettingsSetHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.UseOtherRefrigerantPic != nil {
 		settings.UseOtherRefrigerantPic = req.UseOtherRefrigerantPic
+	}
+	if req.ShowApiConsumption != nil {
+		settings.ShowApiConsumption = req.ShowApiConsumption
 	}
 	if req.PlantSchema != nil {
 		schema, ok := normalizePlantSchema(*req.PlantSchema)
