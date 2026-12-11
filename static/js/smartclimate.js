@@ -737,6 +737,23 @@
                     item('rm-radiator', 'Thermostate und Sensoren', 'Ventilstellung, Kindersicherung, Batterie und Funksignal'))));
     }
 
+    // Room colder than its heating setpoint by more than the thermostats' usual swing
+    function belowSetpoint(room) {
+        return isNum(room.temperature) && room.temperatureStatus === 'connected' && isNum(room.heatingSetpoint)
+            && room.temperature < room.heatingSetpoint - 0.3;
+    }
+
+    // Tooltip of the rooms lamp: each room with actual and set temperature and the demand it reports
+    function roomList(rooms) {
+        const demandWords = { heating: 'heizt', cooling: 'kühlt', energySaving: 'Energiesparen' };
+        return 'Ist / Soll und gemeldeter Bedarf:\n' + rooms.map((room) => {
+            const actual = isNum(room.temperature) && room.temperatureStatus === 'connected' ? number(room.temperature, 1) : '–';
+            const target = isNum(room.heatingSetpoint) ? number(room.heatingSetpoint, 1) : '–';
+            const demand = room.operatingState ? demandWords[room.operatingState] || room.operatingState : 'keiner gemeldet';
+            return roomNames(room).shown + ': ' + actual + ' / ' + target + ' °C, ' + demand;
+        }).join('\n');
+    }
+
     // Tooltip of a lamp: what counts as weak, then each device with its value, weakest first
     function weakList(rule, list, key) {
         return rule + ':\n' + list.slice().sort((a, b) => a[key] - b[key])
@@ -748,14 +765,18 @@
         const several = (list, one, many) => (list.length === 1 ? one(list[0]) : list.length + ' ' + many);
 
         if (rooms.length) {
+            // Demand as the rooms report it (rooms.N.operating.state, demand). Not every system reports
+            // "heating" while the valves are open (#307): without it the lamp tells rooms below their
+            // setpoint, from temperature and setpoint, and claims nothing about the demand.
             const heating = rooms.filter((room) => room.operatingState === 'heating').length;
             const cooling = rooms.filter((room) => room.operatingState === 'cooling').length;
-            // No room reports heating or cooling right now (#307: "kein Bedarf" was unclear)
-            let demand = rooms.length === 1 ? '1 Raum, heizt nicht' : rooms.length + ' Räume, keiner heizt';
+            const below = rooms.filter(belowSetpoint);
+            const count = rooms.length === 1 ? '1 Raum' : rooms.length + ' Räume';
+            let demand = count + (below.length ? ', ' + below.length + ' unter Soll' : ', alle auf Soll');
             if (heating && cooling) demand = heating + ' heizen, ' + cooling + ' kühlen';
             else if (heating) demand = heating + ' von ' + rooms.length + (heating === 1 ? ' heizt' : ' heizen');
             else if (cooling) demand = cooling + ' von ' + rooms.length + (cooling === 1 ? ' kühlt' : ' kühlen');
-            lamps.push({ label: 'Räume', state: heating || cooling ? 'on' : 'off', value: demand });
+            lamps.push({ label: 'Räume', state: heating || cooling || below.length ? 'on' : 'off', value: demand, title: roomList(rooms) });
 
             const open = rooms.filter((room) => room.windowOpen);
             lamps.push({
