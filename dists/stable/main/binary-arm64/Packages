@@ -1,5 +1,5 @@
 Package: vicockpit
-Version: 0.1.0
+Version: 0.2.0
 Architecture: arm64
 Maintainer: Matthias Schneider <mschneider82@users.noreply.github.com>
 Installed-Size: 23803
@@ -7,11 +7,11 @@ Depends: ca-certificates, systemd
 Recommends: adduser
 Conflicts: vieventlog (<< 0.1.0)
 Replaces: vieventlog (<< 0.1.0)
-Filename: pool/main/v/vicockpit/vicockpit_0.1.0_arm64.deb
-Size: 9135876
-MD5sum: db36d373a1a910665d6523aa8b2d0729
-SHA1: 4239ac5529ccbb17dda5177dd48d9b2f1c0a23d3
-SHA256: 12d99e498fea4d08da6e98a50ae0216b0aaed352e663d5d66ac1ab5749607f45
+Filename: pool/main/v/vicockpit/vicockpit_0.2.0_arm64.deb
+Size: 9144364
+MD5sum: ff5b581bf46611dea1cd232efa718cfd
+SHA1: c7f022428850eb6a37f749cdbebad1ffe04b033e
+SHA256: aae38909de066a434b447c5cb54fcb999a268d8c7a3d49fab5074bfde4880349
 Section: net
 Priority: optional
 Homepage: https://github.com/mschneider82/vicockpit
@@ -19,16 +19,16 @@ Description: Web-Cockpit für Viessmann-Heizungsanlagen über die Viessmann Deve
  Ereignisprotokoll, Live-Werte und Steuerung, Verlauf und Verbrauch, Räume, Lüftung und Energie.
 
 Package: vieventlog
-Version: 0.1.0
+Version: 0.2.0
 Architecture: all
 Maintainer: Matthias Schneider <mschneider82@users.noreply.github.com>
 Installed-Size: 0
 Depends: vicockpit (>= 0.1.0)
-Filename: pool/main/v/vicockpit/vieventlog_0.1.0_all.deb
-Size: 1008
-MD5sum: 94adfaa49ec533600d6988f95d7c9d50
-SHA1: 43de3147cd93bf79d142392a527a4921217b7acc
-SHA256: 43ce05bee61beefe5e840f9a86b260e0dc68cc1baccee8112f194d21b1f380d6
+Filename: pool/main/v/vicockpit/vieventlog_0.2.0_all.deb
+Size: 1012
+MD5sum: 00beb9e5c383e2ea7e6c8b1379399604
+SHA1: 0a33f8aebc473bce63476de9090c32ce71ea4b3d
+SHA256: e943cb3b8849a23db92ee12a1cf3561b48f7498b38905a0b8fdb79a848a7e525
 Section: oldlibs
 Priority: optional
 Homepage: https://github.com/mschneider82/vicockpit
