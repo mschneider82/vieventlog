@@ -39,6 +39,18 @@
             return Boolean(fossil && rawFeatureProperty('heating.secondaryHeatGenerator.valves.threeWay', 'current') !== null);
         }
 
+        // Whether the heating rod heats right now: true, false, or null when the device does not say.
+        // heating.heatingRod {active} is not that: like heating.secondaryHeatGenerator {active}, which stays
+        // true while that generator is off, it says the rod is there or released (#306). Running is
+        // heating.heatingRod.status, overall or one of its levels.
+        function heatingRodRunning() {
+            const states = ['overall', 'level1', 'level2', 'level3']
+                .map(level => rawFeatureProperty('heating.heatingRod.status', level))
+                .filter(value => value !== null);
+            if (!states.length) return null;
+            return states.some(value => value === true || value === 'on' || value === 'active');
+        }
+
         // Name of the second heat generator: the gas boiler in a hybrid, otherwise neutral
         function secondaryHeaterName(kf) {
             return isGasHybrid(kf) ? 'Gas-Brennwertgerät' : 'Zusatzheizung';
@@ -100,8 +112,8 @@
                 lamp(secondaryHeaterName(kf), heater.label, heater.isActive ? 'on' : '');
             }
 
-            // The heating rod is a part of its own (heating.heatingRod); only shown while it heats
-            if (rawFeatureProperty('heating.heatingRod', 'active') === true) {
+            // The heating rod is a part of its own; only shown while it heats
+            if (heatingRodRunning() === true) {
                 lamp('Heizstab', 'An', 'on');
             }
 
@@ -1323,9 +1335,9 @@
                 sensors += uiKv(secondaryHeaterName(kf) + ' Temperatur', `${formatNum(kf.secondaryHeaterTemp.value)} °C`);
             }
 
-            const rodActive = rawFeatureProperty('heating.heatingRod', 'active');
-            if (rodActive !== null) {
-                sensors += uiKv('Heizstab', `<span class="vc-state">${uiLamp(rodActive ? 'on' : '')}${rodActive ? 'An' : 'Aus'}</span>`);
+            const rodRunning = heatingRodRunning();
+            if (rodRunning !== null) {
+                sensors += uiKv('Heizstab', `<span class="vc-state">${uiLamp(rodRunning ? 'on' : '')}${rodRunning ? 'An' : 'Aus'}</span>`);
             }
 
             // Noise Reduction (heat pump) - Read-only display

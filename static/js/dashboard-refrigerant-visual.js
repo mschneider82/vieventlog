@@ -260,8 +260,9 @@ function renderRefrigerantCircuitVisual(kf, schema) {
     const heaterOn = heaterKnown && (heater
         ? heater.isActive
         : ['on', 'heating', true].includes(kf.secondaryHeaterState?.value) || kf.secondaryHeatGeneratorStatus?.value === 'on');
+    // Rod present: heating.heatingRod reported; heating only by its status, never by {active} (#306)
     const rodKnown = raw('heating.heatingRod', 'active') !== null;
-    const rodOn = raw('heating.heatingRod', 'active') === true;
+    const rodOn = typeof heatingRodRunning === 'function' && heatingRodRunning() === true;
 
     // Gas boiler of a hybrid: its own values from the boiler device if loaded, otherwise what the heat pump reports
     const partner = window.plantPartner && window.plantPartner.burner ? window.plantPartner : null;
