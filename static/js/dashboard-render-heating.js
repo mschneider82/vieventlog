@@ -1312,7 +1312,6 @@
             if (hasNow) {
                 const x = xScale(currentOutside);
                 const y = yScale(currentSupply);
-                const labelLeft = x > width - 190;
 
                 svg.append('circle')
                     .attr('class', 'hz-curve__now')
@@ -1320,12 +1319,17 @@
                     .attr('cy', y)
                     .attr('r', 6);
 
-                svg.append('text')
+                const label = svg.append('text')
                     .attr('class', 'hz-curve__nowlabel')
-                    .attr('x', labelLeft ? x - 10 : x + 10)
-                    .attr('y', y - 10)
-                    .attr('text-anchor', labelLeft ? 'end' : 'start')
+                    .attr('text-anchor', 'start')
                     .text('Aktuell ' + formatNum(currentOutside) + ' °C / ' + formatNum(currentSupply) + ' °C');
+                // Right of the point if it fits, else left of it, else centred above it; always inside
+                // the plot, so on a narrow screen it does not run over the y-axis labels
+                const labelWidth = label.node().getComputedTextLength();
+                let labelX = x + 10;
+                if (labelX + labelWidth > width) labelX = x - 10 - labelWidth;
+                if (labelX < 0) labelX = Math.max(0, Math.min(width - labelWidth, x - labelWidth / 2));
+                label.attr('x', labelX).attr('y', y - 10 < 12 ? y + 22 : y - 10);
             }
 
             // Add hover functionality
