@@ -26,6 +26,19 @@
             return property && property.value !== undefined ? property.value : null;
         }
 
+        // Factor for the shown compressor speed from the device settings (#308: some devices report
+        // twice the speed); 1 without one
+        function compressorSpeedFactor() {
+            const device = window.currentDeviceInfo;
+            const settings = device && (window.deviceSettingsCache || {})[`${device.installationId}_${device.deviceId}`];
+            return settings && typeof settings.speedFactor === 'number' && settings.speedFactor > 0 ? settings.speedFactor : 1;
+        }
+
+        // From the reported compressor speed to U/min: revolutions per second times 60 and the factor
+        function compressorSpeedScale(kf) {
+            return kf && kf.compressorSpeed && kf.compressorSpeed.unit === 'revolutionsPerSecond' ? 60 * compressorSpeedFactor() : 1;
+        }
+
         // All property values of an enabled feature as { name: value }, or null
         function rawFeatureValues(featureName) {
             const rawFeatures = window.currentFeaturesData && window.currentFeaturesData.rawFeatures;
@@ -181,7 +194,7 @@
                 const running = isCompressorRunning(kf);
                 // In U/min like the compressor card and the schema
                 const speed = !(kf.compressorSpeed && isValidNumericValue(kf.compressorSpeed)) ? 'Läuft'
-                    : kf.compressorSpeed.unit === 'revolutionsPerSecond' ? `${formatNum(kf.compressorSpeed.value * 60, 0)} U/min`
+                    : kf.compressorSpeed.unit === 'revolutionsPerSecond' ? `${formatNum(kf.compressorSpeed.value * compressorSpeedScale(kf), 0)} U/min`
                     : formatValue(kf.compressorSpeed);
                 lamp('Verdichter', running ? speed : 'Aus', running ? 'on' : '');
             }
@@ -516,7 +529,7 @@
                 let speedUnit = kf.compressorSpeed && kf.compressorSpeed.value !== undefined ? kf.compressorSpeed.unit : '';
 
                 if (speedUnit === 'revolutionsPerSecond') {
-                    speedValue = speedValue * 60;
+                    speedValue = speedValue * compressorSpeedScale(kf);
                     speedUnit = 'U/min';
                 } else {
                     speedUnit = formatUnit(speedUnit);
@@ -608,7 +621,7 @@
                         ${uiReadout('Drehzahl', speedValue !== 0 ? formatNum(speedValue, 0) : '--', speedValue !== 0 ? speedUnit : '', {
                             ...(rpmPercentage !== null ? { sub: `${rpmPercentage} % des Drehzahlbereichs` } : {}),
                             history: 'compressor_speed', historyValue: speedValue, historyDigits: 0,
-                            historyScale: kf.compressorSpeed.unit === 'revolutionsPerSecond' ? 60 : 1 })}
+                            historyScale: compressorSpeedScale(kf) })}
                         ${rpmPercentage !== null ? uiMeter(rpmPercentage, 'ok') : ''}
                     </div>
                 ` : '';

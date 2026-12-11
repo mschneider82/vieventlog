@@ -52,6 +52,7 @@ type DeviceSettings struct {
 	ShowDhwSchedule                 *bool                     `json:"showDhwSchedule,omitempty"`              // Show/hide DHW schedule in hot water card (default: true)
 	ShowCirculationSchedule         *bool                     `json:"showCirculationSchedule,omitempty"`      // Show/hide DHW circulation pump schedule (default: true)
 	ShowApiConsumption              *bool                     `json:"showApiConsumption,omitempty"`           // Show/hide the consumption statistics of the Viessmann API (default: true, #305)
+	CompressorSpeedFactor           float64                   `json:"compressorSpeedFactor,omitempty"`        // Factor for the shown compressor speed (default: 1.00; 0.50 if the device reports twice the speed, #308)
 }
 
 type HybridProControlSettings struct {

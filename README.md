@@ -52,6 +52,8 @@ sudo apt update
 sudo apt install vicockpit
 ```
 
+Bleibt die alte Quelle stehen, bricht `apt update` mit „does not have a Release file“ ab und `apt install` greift auf einen veralteten Paketindex zurück.
+
 Das Paket `vicockpit` übernimmt dabei die bisherige Installation: Es hält den Dienst `vieventlog` an, verschiebt `/var/lib/vieventlog` nach `/var/lib/vicockpit` (der alte Pfad bleibt als Verweis), übernimmt die Einstellungen aus `/etc/default/vieventlog` nach `/etc/default/vicockpit` und startet den Dienst `vicockpit`. Aus dem Paket `vieventlog` wird ein leeres Übergangspaket; danach kann es weg: `sudo apt remove vieventlog`.
 
 **Docker:** Das Image auf `ghcr.io/mschneider82/vicockpit` umstellen, sonst nichts. Volume (`/config`) und Benutzer (UID 1000) bleiben gleich. Unter dem alten Namen erscheinen keine neuen Versionen mehr; die letzte ist v0.0.243.
@@ -169,6 +171,8 @@ Besuchen Sie die [Release-Seite](https://github.com/mschneider82/vicockpit/relea
 - **Linux (64-bit)**: `vicockpit_X.X.X_Linux_x86_64.tar.gz`
 - **Linux (ARM64)**: `vicockpit_X.X.X_Linux_arm64.tar.gz`
 
+Diese Dateien sind für den Desktop und speichern die Zugangsdaten im Schlüsselbund. Für Server und Raspberry Pi gibt es `vicockpit-container_X.X.X_Linux_*.tar.gz` ohne Schlüsselbund (Konten in `accounts.json`, siehe Option 2).
+
 **Schritt 2: Entpacken**
 
 **Windows:**
@@ -224,7 +228,7 @@ go build -tags nokeyring  # Baut ohne Keyring, nutzt ENV/File-Storage
 
 Nach erfolgreicher Kompilierung erhalten Sie eine ausführbare Datei `vicockpit`.
 
-**Hinweis:** Die vorkompilierten Binaries von GitHub Releases verwenden **keine Keyring-Integration** (um Cross-Platform-Builds zu ermöglichen). Sie nutzen automatisch Environment Variables oder File-Storage für Credentials. Wenn Sie Keyring-Support benötigen, kompilieren Sie bitte lokal aus dem Quellcode.
+**Hinweis:** Von den vorkompilierten Programmen auf der Release-Seite nutzen nur `vicockpit_X.X.X_*` den Schlüsselbund. `vicockpit-container_X.X.X_*`, das Docker-Image und das APT-Paket kommen ohne aus und lesen die Konten aus `accounts.json` im Konfigurationsverzeichnis oder aus Umgebungsvariablen. Eine Installation aus dem APT-Paket wird mit `sudo apt update && sudo apt upgrade` aktualisiert. Wer `/usr/bin/vicockpit` von Hand ersetzt, braucht `vicockpit-container_X.X.X_Linux_*` (umbenannt in `vicockpit`). Mit `vicockpit_X.X.X_Linux_*` findet der Dienst seine Konten nicht mehr.
 
 ### Option 3: APT-Repository (Ubuntu/Debian/Raspberry Pi OS) ⭐ EMPFOHLEN
 
