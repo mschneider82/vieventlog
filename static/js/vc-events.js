@@ -744,12 +744,15 @@
             });
         };
 
+        // With one house its name heads nothing: it is left out (#307)
         Array.from(houses.keys())
             .sort((a, b) => houseOrder(a) - houseOrder(b) || a.localeCompare(b))
             .forEach((installationId) => {
-                const house = houseOf(installationId);
-                const name = houseLabel(installationId);
-                rows.push({ kind: 'house', label: name, sub: house && house.location !== name ? house.location : '' });
+                if (houses.size > 1) {
+                    const house = houseOf(installationId);
+                    const name = houseLabel(installationId);
+                    rows.push({ kind: 'house', label: name, sub: house && house.location !== name ? house.location : '' });
+                }
 
                 // Devices first, the gateway last
                 houses.get(installationId)
@@ -945,35 +948,46 @@
         const y = api.coord([0, api.value(0)])[1];
         const height = api.size([0, 1])[1];
         const left = 8;
-        const width = area.x + area.width - left;
-        const text = '{name|' + plain(row.label) + '}' + (row.sub ? '   {place|' + plain(row.sub) + '}' : '');
 
+        // A heading, not a lane (#307): the name in the label column, shortened (in full in the tooltip),
+        // across the chart only a rule; the row's own grid lines are covered
         return {
             type: 'group',
-            silent: true,
             children: [{
                 type: 'rect',
-                shape: { x: left, y: y - height / 2 + 6, width, height: height - 12, r: 4 },
-                style: { fill: palette.band },
+                silent: true,
+                shape: { x: area.x + 1, y: y - height / 2 + 1, width: area.width - 1, height: height - 2 },
+                style: { fill: palette.surface },
+            }, {
+                type: 'line',
+                silent: true,
+                shape: { x1: area.x, y1: y, x2: area.x + area.width, y2: y },
+                style: { stroke: palette.borderStrong, lineWidth: 1 },
             }, {
                 type: 'text',
                 style: {
-                    text,
-                    x: left + 10,
+                    text: plain(row.label),
+                    x: left,
                     y,
-                    width: width - 20,
+                    width: area.x - left - 12,
                     overflow: 'truncate',
                     verticalAlign: 'middle',
-                    rich: {
-                        name: { fill: palette.strong, font: '700 12px ' + palette.font },
-                        place: { fill: palette.muted, font: '400 12px ' + palette.font },
-                    },
+                    fill: palette.strong,
+                    font: '700 12px ' + palette.font,
                 },
             }],
         };
     }
 
     function tooltip(params) {
+        // Heading of a house: its full name and place
+        if (params.seriesIndex === 1) {
+            const row = chartRows[params.value[0]];
+            if (!row) return '';
+            return h('div', { class: 'ev-tip' },
+                h('div', { class: 'ev-tip__title' }, h('strong', { text: row.label })),
+                row.sub ? h('div', { text: row.sub }) : null);
+        }
         const item = params.seriesIndex === 0 ? chartItems[params.dataIndex] : null;
         if (!item) return '';
 
@@ -1103,8 +1117,6 @@
                 type: 'custom',
                 renderItem: renderHouse,
                 encode: { x: [1, 2], y: 0 },
-                silent: true,
-                tooltip: { show: false },
                 data: chartRows.map((row, index) => (row.kind === 'house' ? [index, first, last] : null)).filter(Boolean),
             }],
         };

@@ -737,6 +737,12 @@
                     item('rm-radiator', 'Thermostate und Sensoren', 'Ventilstellung, Kindersicherung, Batterie und Funksignal'))));
     }
 
+    // Tooltip of a lamp: what counts as weak, then each device with its value, weakest first
+    function weakList(rule, list, key) {
+        return rule + ':\n' + list.slice().sort((a, b) => a[key] - b[key])
+            .map((device) => device.name + ' ' + number(device[key], 0) + ' %').join('\n');
+    }
+
     function renderLamps(rooms, devices) {
         const lamps = [];
         const several = (list, one, many) => (list.length === 1 ? one(list[0]) : list.length + ' ' + many);
@@ -744,7 +750,8 @@
         if (rooms.length) {
             const heating = rooms.filter((room) => room.operatingState === 'heating').length;
             const cooling = rooms.filter((room) => room.operatingState === 'cooling').length;
-            let demand = (rooms.length === 1 ? '1 Raum' : rooms.length + ' Räume') + ', kein Bedarf';
+            // No room reports heating or cooling right now (#307: "kein Bedarf" was unclear)
+            let demand = rooms.length === 1 ? '1 Raum, heizt nicht' : rooms.length + ' Räume, keiner heizt';
             if (heating && cooling) demand = heating + ' heizen, ' + cooling + ' kühlen';
             else if (heating) demand = heating + ' von ' + rooms.length + (heating === 1 ? ' heizt' : ' heizen');
             else if (cooling) demand = cooling + ' von ' + rooms.length + (cooling === 1 ? ' kühlt' : ' kühlen');
@@ -771,7 +778,8 @@
             lamps.push({
                 label: 'Batterien',
                 state: low.length ? 'warn' : 'on',
-                value: low.length ? several(low, (device) => device.name + ' ' + number(device.battery, 0) + ' %', 'schwach') : 'In Ordnung',
+                value: low.length ? several(low, (device) => device.name + ' ' + number(device.battery, 0) + ' %', 'von ' + batteries.length + ' schwach') : 'In Ordnung',
+                title: low.length ? weakList('Batterie höchstens 20 %', low, 'battery') : undefined,
             });
         }
 
@@ -781,7 +789,8 @@
             lamps.push({
                 label: 'Funk',
                 state: low.length ? 'warn' : 'on',
-                value: low.length ? several(low, (device) => device.name + ' ' + number(device.signalStrength, 0) + ' %', 'schwach') : 'In Ordnung',
+                value: low.length ? several(low, (device) => device.name + ' ' + number(device.signalStrength, 0) + ' %', 'von ' + signals.length + ' schwach') : 'In Ordnung',
+                title: low.length ? weakList('Zigbee-Signal höchstens 30 %', low, 'signalStrength') : undefined,
             });
         }
 

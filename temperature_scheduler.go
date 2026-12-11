@@ -671,15 +671,15 @@ func extractFeatureIntoSnapshot(feature Feature, snapshot *TemperatureSnapshot, 
 	case "heating.secondaryHeatGenerator.temperature.current":
 		snapshot.SecondaryHeatGeneratorTemperatureCurrent = getFloatValue(feature.Properties)
 
-	// Grid operator control (§14a EnWG): "14aOff" while off; the status report says "unlimited…" while
-	// the power draw is not limited. Either one reporting a limit counts.
-	case "device.power.consumption.limitation":
-		if value := getStringValue(feature.Properties); value != nil {
-			setFlag(&snapshot.GridLimited, !strings.HasSuffix(strings.ToLower(*value), "off"))
-		}
+	// Grid operator control (§14a EnWG). device.power.consumption.limitation only names how the control
+	// is connected ("14aOff", "14aEEBUS" …), not whether it limits now (#307): the status report says that,
+	// "unlimitedAutonomous" or "unlimitedControlled" while the power draw is not limited.
+	// Its limit in W; -1, 0 and 1000000 stand for no limit and are not stored.
 	case "device.power.statusReport.consumption":
 		if props, ok := feature.Properties["limit"].(map[string]interface{}); ok {
-			snapshot.GridPowerLimit = getFloatValue(props)
+			if limit := getFloatValue(props); limit != nil && validGridLimit(*limit) {
+				snapshot.GridPowerLimit = limit
+			}
 		}
 		if props, ok := feature.Properties["status"].(map[string]interface{}); ok {
 			if status, ok := props["value"].(string); ok {
@@ -757,6 +757,11 @@ func extractFeatureIntoSnapshot(feature Feature, snapshot *TemperatureSnapshot, 
 			snapshot.PressurePeaks = &total
 		}
 	}
+}
+
+// validGridLimit tells a real power limit (W) from the values that stand for none (-1, 0, 1000000)
+func validGridLimit(limit float64) bool {
+	return limit > 0 && limit < 1000000
 }
 
 // burnerFaultCauses are the burner stop causes counted as faults (same list as the Brenner-Diagnose card)

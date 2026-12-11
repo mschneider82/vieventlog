@@ -35,8 +35,9 @@
         }
 
         // Grid operator control (§14a EnWG) and locks, as the device reports them; null without any of it.
-        // limitation: "14aOff" while the control is off; statusReport.consumption.status "unlimited…" while
-        // the power draw is not limited, limit in W.
+        // limitation names how the control is connected ("14aOff", "14aEEBUS" …), not whether it limits now (#307).
+        // That says statusReport.consumption.status: "unlimitedAutonomous" or "unlimitedControlled" while the
+        // power draw is not limited. Its limit is in W; -1, 0 and 1000000 stand for no limit.
         function gridState() {
             const limitation = rawFeatureProperty('device.power.consumption.limitation', 'value');
             const report = rawFeatureValues('device.power.statusReport.consumption');
@@ -46,12 +47,13 @@
             if (limitation === null && !report && !externalLock.length && malfunctionLock === null) return null;
             const status = report && typeof report.status === 'string' ? report.status : null;
             const limitationOn = typeof limitation === 'string' && !/off$/i.test(limitation);
-            const limited = limitationOn || Boolean(status && /limit/i.test(status) && !/^unlimited/i.test(status));
+            const limited = Boolean(status && /limit/i.test(status) && !/^unlimited/i.test(status));
+            const limit = report && typeof report.limit === 'number' && report.limit > 0 && report.limit < 1000000 ? report.limit : null;
             return {
                 limitation,
                 limitationOn,
                 status,
-                limit: report && typeof report.limit === 'number' ? report.limit : null,
+                limit,
                 limited,
                 externalLock: externalLock.length ? externalLock.some(Boolean) : null,
                 malfunctionLock,
@@ -1491,11 +1493,13 @@
         function renderGridAndLocks() {
             const grid = gridState();
             if (!grid) return '';
-            const statusLabels = { unlimitedAutonomous: 'Unbegrenzt', unlimited: 'Unbegrenzt', init: 'Startet' };
+            const statusLabels = { unlimitedAutonomous: 'Unbegrenzt', unlimitedControlled: 'Unbegrenzt', unlimited: 'Unbegrenzt', init: 'Startet' };
+            // How the control is connected: "14aEEBUS" -> "EEBUS"
+            const connection = typeof grid.limitation === 'string' ? grid.limitation.replace(/^14a/, '') || grid.limitation : '';
             let rows = '';
             if (grid.limitation !== null) {
-                rows += uiKv('§14a-Steuerung', uiState(grid.limitationOn, 'Aktiv', 'Aus'),
-                    `Steuerung durch den Netzbetreiber nach §14a EnWG (Gerät meldet „${grid.limitation}“)`);
+                rows += uiKv('§14a-Steuerung', uiState(grid.limitationOn, `Über ${escapeHtml(connection)}`, 'Aus'),
+                    `Wie der Netzbetreiber nach §14a EnWG steuern kann (Gerät meldet „${grid.limitation}“). Ob gerade begrenzt wird, steht unter Strombezug.`);
             }
             if (grid.status !== null) {
                 const label = statusLabels[grid.status] || (grid.limited ? 'Begrenzt' : grid.status);

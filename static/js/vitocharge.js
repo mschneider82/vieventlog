@@ -255,7 +255,8 @@
         };
 
         // What the house consumes is not measured: it is what photovoltaics, battery and
-        // grid deliver together (charging and feed-in count negative)
+        // grid deliver together (charging and feed-in count negative). That includes the heat pump
+        // and a wallbox; ViCare's "Hausverbrauch" leaves the heat pump out (#307).
         model.housePower = isNum(model.pvPower) && isNum(model.batteryPower) && isNum(model.gridPower)
             ? Math.max(0, model.pvPower + model.batteryPower + model.gridPower)
             : null;
@@ -361,7 +362,7 @@
                 link('pv', 'fwd', 'pv', isNum(storage.pvPower) && storage.pvPower >= FLOW_MIN_W),
                 core,
                 link('house', 'fwd', 'house', isNum(storage.housePower) && storage.housePower >= FLOW_MIN_W),
-                node('house', 'rooms', 'Haus', storage.housePower, isNum(storage.housePower) ? 'Verbrauch, berechnet' : 'Verbrauch nicht bestimmbar', wallboxPart),
+                node('house', 'rooms', 'Haus', storage.housePower, isNum(storage.housePower) ? 'Gesamt mit Wärmepumpe, berechnet' : 'Verbrauch nicht bestimmbar', wallboxPart),
                 node('battery', 'battery', 'Batterie', magnitude(storage.batteryPower), batterySub.length ? batterySub : null),
                 // Two streams can turn around: charging runs from the inverter to the battery,
                 // grid import from the grid to the inverter
@@ -542,7 +543,8 @@
             }
 
             if (isNum(storage.housePower)) {
-                lamps.push({ label: 'Verbrauch Haus', state: storage.housePower >= FLOW_MIN_W ? 'on' : 'off', value: kilowatts(storage.housePower) + ' kW' });
+                lamps.push({ label: 'Verbrauch gesamt', state: storage.housePower >= FLOW_MIN_W ? 'on' : 'off', value: kilowatts(storage.housePower) + ' kW',
+                    title: 'Verbrauch gesamt: ' + kilowatts(storage.housePower) + ' kW. Haus mit Wärmepumpe und Wallbox, aus Photovoltaik, Batterie und Netz berechnet. ViCare zeigt als Hausverbrauch den Wert ohne Wärmepumpe.' });
             }
         }
 

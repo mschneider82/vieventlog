@@ -747,7 +747,31 @@ func runSchemaMigrations() error {
 		log.Println("Migration 13 completed: Added grid_limited, grid_power_limit, external_lock, malfunction_lock, heating_rod_active, heating_rod_starts, heating_rod_hours, burner_fault_stops, pressure_peaks")
 	}
 
+	// Migration 14: Version 0.2.2/0.2.3 counted a connected §14a control as a limitation (#307)
+	if !migrationApplied("fix_grid_limited") {
+		log.Println("Running migration 14: Correcting recorded §14a limitation")
+		if err := fixGridLimitedValues(); err != nil {
+			return fmt.Errorf("migration 14 failed: %v", err)
+		}
+		if err := recordMigration(14, "fix_grid_limited", "Grid limitation only from the status report, no placeholder limits (#307)"); err != nil {
+			return fmt.Errorf("failed to record migration 14: %v", err)
+		}
+		log.Println("Migration 14 completed: Corrected grid_limited and grid_power_limit")
+	}
+
 	return nil
+}
+
+// fixGridLimitedValues corrects what 0.2.2/0.2.3 recorded: a connected §14a control (e.g. "14aEEBUS")
+// counted as limited, with a placeholder limit (-1, 0, 1000000). A real limitation reports a real limit.
+func fixGridLimitedValues() error {
+	if _, err := eventDB.Exec(`UPDATE temperature_snapshots SET grid_limited = 0
+		WHERE grid_limited = 1 AND (grid_power_limit IS NULL OR grid_power_limit <= 0 OR grid_power_limit >= 1000000)`); err != nil {
+		return err
+	}
+	_, err := eventDB.Exec(`UPDATE temperature_snapshots SET grid_power_limit = NULL
+		WHERE grid_power_limit <= 0 OR grid_power_limit >= 1000000`)
+	return err
 }
 
 // boolToNullInt converts a bool pointer to a nullable int (SQLite has no bool type)

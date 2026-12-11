@@ -124,7 +124,7 @@ func TestSnapshotGridRodBurnerDiagnosis(t *testing.T) {
 
 	// Limited by the grid operator, locked externally, rod running by its status, faults on both burners
 	s := extract([]Feature{
-		{Feature: "device.power.consumption.limitation", Properties: str("14aOn")},
+		{Feature: "device.power.consumption.limitation", Properties: str("14aEEBUS")},
 		{Feature: "device.power.statusReport.consumption", Properties: map[string]any{
 			"status": prop("string", "limitedByGridOperator"), "limit": prop("number", 4200.0)}},
 		{Feature: "heating.external.lock", Properties: active(true)},
@@ -179,5 +179,41 @@ func TestSnapshotGridRodBurnerDiagnosis(t *testing.T) {
 	s = extract([]Feature{{Feature: "heating.heatingRod", Properties: active(true)}})
 	if s.HeatingRodActive != nil {
 		t.Errorf("heating.heatingRod {active} alone must not set heating_rod_active, got %v", *s.HeatingRodActive)
+	}
+
+	// #307: control connected by EEBUS, not limiting now, placeholder limit -1
+	s = extract([]Feature{
+		{Feature: "device.power.consumption.limitation", Properties: str("14aEEBUS")},
+		{Feature: "device.power.statusReport.consumption", Properties: map[string]any{
+			"status": prop("string", "unlimitedControlled"), "limit": prop("number", -1.0)}},
+	})
+	check("grid_limited EEBUS", s.GridLimited, 0)
+	if s.GridPowerLimit != nil {
+		t.Errorf("placeholder limit -1 must not be stored, got %v", *s.GridPowerLimit)
+	}
+
+	// Migration 14 corrects what 0.2.2/0.2.3 stored: limited with a placeholder limit -> not limited, no limit
+	wrong, minusOne, real := 1.0, -1.0, 4200.0
+	s.GridLimited, s.GridPowerLimit = &wrong, &minusOne
+	s.Timestamp = time.Now().Add(-30 * time.Minute)
+	if err := SaveTemperatureSnapshot(s); err != nil {
+		t.Fatal(err)
+	}
+	if err := fixGridLimitedValues(); err != nil {
+		t.Fatal(err)
+	}
+	got, err = GetTemperatureSnapshots("inst", "gw", "0", time.Now().Add(-time.Hour), time.Now().Add(time.Hour), 0)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("got %d snapshots, err %v", len(got), err)
+	}
+	for _, row := range got {
+		if row.GridPowerLimit != nil && *row.GridPowerLimit == real {
+			check("real limitation kept", row.GridLimited, 1)
+			continue
+		}
+		check("placeholder limitation corrected", row.GridLimited, 0)
+		if row.GridPowerLimit != nil {
+			t.Errorf("placeholder limit must be removed, got %v", *row.GridPowerLimit)
+		}
 	}
 }
