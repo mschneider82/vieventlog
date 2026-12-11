@@ -1,11 +1,7 @@
 // Dashboard Render Engine
 // Main orchestration, feature extraction, and circuit detection
-// Part 1 of 3 - refactored from dashboard-render.js
 
         function renderIndoorUnitInfo(deviceInfo, keyFeatures, features) {
-            const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, char => ({
-                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-            })[char]);
             const featureNames = (features.rawFeatures || []).map(feature => feature.feature).filter(Boolean);
             const details = [
                 ['Gerätetyp', deviceInfo.deviceType],
@@ -14,29 +10,130 @@
                 ['Variante', keyFeatures.deviceVariant?.value]
             ].filter(([, value]) => value !== null && value !== undefined && value !== '');
 
-            return `
-                <div class="card wide">
-                    <div class="card-header"><h2>${escapeHTML(deviceInfo.displayName || deviceInfo.modelId || 'Inneneinheit')}</h2></div>
-                    <div class="status-list">
-                        ${details.map(([label, value]) => `<div class="status-item"><span class="status-label">${label}</span><span class="status-value">${escapeHTML(value)}</span></div>`).join('')}
-                        <div class="status-item"><span class="status-label">Verfügbare Features</span><span class="status-value">${featureNames.length}</span></div>
-                    </div>
-                    ${featureNames.length ? `<div class="status-list">${featureNames.map(name => `<div class="status-item"><span class="status-value">${escapeHTML(name)}</span></div>`).join('')}</div>` : ''}
-                </div>
-            `;
+            return uiCard(escapeHtml(deviceInfo.displayName || deviceInfo.modelId || 'Inneneinheit'), `
+                ${uiKvList(details.map(([label, value]) => uiKv(label, escapeHtml(value))).join('') +
+                    uiKv('Verfügbare Features', featureNames.length))}
+                ${featureNames.length ? `<pre class="vc-code">${featureNames.map(escapeHtml).join('\n')}</pre>` : ''}
+            `, { wide: true });
         }
 
-        function renderDashboard(features) {
-            const contentDiv = document.getElementById('dashboardContent');
-            contentDiv.className = 'dashboard-grid';
-
-            // Helper function to unwrap nested value objects (available locally in renderDashboard)
+        // Stores what the heating curve charts need, per heating circuit
+        function storeHeatingCurveData(features, keyFeatures, circuits) {
+            // Helper function to unwrap nested value objects
             const unwrapValue = (val) => {
                 while (val && typeof val === 'object' && val.value !== undefined) {
                     val = val.value;
                 }
                 return val;
             };
+            const categories = [features.circuits, features.operatingModes, features.temperatures, features.other];
+
+            // Room temperature setpoint of the program that is active in a circuit
+            const roomSetpointOf = (circuitPrefix, activeProgram) => {
+                if (!activeProgram) return 20; // Default fallback
+                const programFeatureName = `${circuitPrefix}.operating.programs.${activeProgram}`;
+                for (const category of categories) {
+                    if (category && category[programFeatureName]) {
+                        const programFeature = category[programFeatureName];
+                        if (programFeature.value && programFeature.value.temperature) {
+                            const tempProp = programFeature.value.temperature;
+                            if (tempProp.value !== undefined && tempProp.value !== null) {
+                                return tempProp.value;
+                            }
+                        }
+                    }
+                }
+                return 20;
+            };
+
+            window.heatingCurveData = {};
+
+            // Store data for circuit 0 (backward compatibility)
+            window.heatingCurveData[0] = {
+                slope: keyFeatures.heatingCurveSlope ? keyFeatures.heatingCurveSlope.value : null,
+                shift: keyFeatures.heatingCurveShift ? keyFeatures.heatingCurveShift.value : null,
+                currentOutside: keyFeatures.outsideTemp ? keyFeatures.outsideTemp.value : null,
+                currentSupply: keyFeatures.supplyTemp ? keyFeatures.supplyTemp.value : null,
+                maxSupply: keyFeatures.supplyTempMax ? keyFeatures.supplyTempMax.value : null,
+                minSupply: keyFeatures.supplyTempMin ? keyFeatures.supplyTempMin.value : null,
+                roomTempSetpoint: roomSetpointOf('heating.circuits.0', keyFeatures.operatingProgram && keyFeatures.operatingProgram.value)
+            };
+            // Keep legacy format for backward compatibility (for chart rendering)
+            Object.assign(window.heatingCurveData, window.heatingCurveData[0]);
+
+            // Store data for each circuit
+            for (const circuitId of circuits) {
+                const circuitPrefix = `heating.circuits.${circuitId}`;
+                const find = (exactName) => {
+                    for (const category of categories) {
+                        if (category && category[exactName]) {
+                            const feature = category[exactName];
+                            // Handle both simple values and Objects with properties/value
+                            if (feature.type === 'object') {
+                                // For objects, try to extract the actual value from properties or value
+                                const container = feature.value || feature.properties;
+                                if (container && typeof container === 'object') {
+                                    // Look for a "value" property that has an actual numeric value
+                                    if (container.value && container.value.value !== undefined) {
+                                        return container.value; // Return the value object
+                                    }
+                                    // Or return the container itself if it has a direct value
+                                    if (container.value !== undefined && typeof container.value === 'number') {
+                                        return { value: container.value, type: feature.type, unit: feature.unit };
+                                    }
+                                }
+                                // For object types without specific numeric values, return the whole feature
+                                return feature;
+                            }
+                            // For non-object types, check if it has a value
+                            if (feature.value !== null && feature.value !== undefined) {
+                                return feature;
+                            }
+                        }
+                    }
+                    return null;
+                };
+                const findNested = (featureName, propertyName) => {
+                    for (const category of categories) {
+                        if (category && category[featureName]) {
+                            const feature = category[featureName];
+                            if (feature.type === 'object') {
+                                // Support both "value" and "properties" formats
+                                const container = feature.value || feature.properties;
+                                if (container && typeof container === 'object') {
+                                    const nestedValue = container[propertyName];
+                                    if (nestedValue && nestedValue.value !== undefined) {
+                                        return nestedValue.value;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    return null;
+                };
+
+                const circuitSupplyTemp = find(`${circuitPrefix}.sensors.temperature.supply`);
+                const operatingProgram = find(`${circuitPrefix}.operating.programs.active`);
+
+                // Unwrap values that might be nested objects
+                const unwrappedOutsideTemp = keyFeatures.outsideTemp ? unwrapValue(keyFeatures.outsideTemp.value) : null;
+                const unwrappedSupplyTemp = circuitSupplyTemp ? unwrapValue(circuitSupplyTemp.value) : null;
+
+                window.heatingCurveData[circuitId] = {
+                    slope: findNested(`${circuitPrefix}.heating.curve`, 'slope'),
+                    shift: findNested(`${circuitPrefix}.heating.curve`, 'shift'),
+                    currentOutside: typeof unwrappedOutsideTemp === 'number' ? unwrappedOutsideTemp : null,
+                    currentSupply: typeof unwrappedSupplyTemp === 'number' ? unwrappedSupplyTemp : null,
+                    maxSupply: findNested(`${circuitPrefix}.temperature.levels`, 'max'),
+                    minSupply: findNested(`${circuitPrefix}.temperature.levels`, 'min'),
+                    roomTempSetpoint: roomSetpointOf(circuitPrefix, operatingProgram && operatingProgram.value)
+                };
+            }
+        }
+
+        function renderDashboard(features) {
+            const contentDiv = document.getElementById('dashboardContent');
+            const detailsDiv = document.getElementById('dashboardDetails');
 
             // Store features globally for debugging
             window.currentFeaturesData = features;
@@ -47,30 +144,6 @@
             // Store key features globally for use in Modal
             window.currentKeyFeatures = keyFeatures;
 
-            // Debug: Log features with specific keywords
-            if (features.rawFeatures) {
-                const volumeFlowFeatures = features.rawFeatures.filter(f =>
-                    f.feature && (
-                        f.feature.toLowerCase().includes('volume') ||
-                        f.feature.toLowerCase().includes('flow') ||
-                        f.feature.toLowerCase().includes('fan')
-                    )
-                );
-                if (volumeFlowFeatures.length > 0) {
-                    console.log('🔍 Features mit volume/flow/fan:', volumeFlowFeatures);
-                }
-
-                const statsFeatures = features.rawFeatures.filter(f =>
-                    f.feature && f.feature.toLowerCase().includes('statistic')
-                );
-                if (statsFeatures.length > 0) {
-                    console.log('📊 Statistics Features:', statsFeatures);
-                }
-            }
-
-            // Build dashboard HTML
-            let html = '';
-
             // Check if this is a SmartClimate / Zigbee device
             const deviceInfo = features.deviceInfo;
             const deviceType = deviceInfo ? deviceInfo.deviceType : null;
@@ -78,254 +151,125 @@
             window.currentDeviceReadOnly = ['systemController', 'indoorUnit', 'outdoorUnit'].includes(deviceType);
             window.heatingCurveData = null;
 
-            console.log('Device Type:', deviceType, 'Model ID:', modelId);
+            // Sections above the chart ({ id, label, title, body }), below it and the meter values of the API
+            const sections = [];
+            const detailSections = [];
+            let meters = '';
 
             // Render appropriate view based on device type
             if (deviceType === 'zigbee') {
                 // SmartClimate / Zigbee device
+                let html = '';
                 if (modelId && modelId.includes('eTRV')) {
                     // Heizkörper-Thermostat
-                    html += renderThermostatView(keyFeatures, deviceInfo);
+                    html = renderThermostatView(keyFeatures, deviceInfo);
                 } else if (modelId && modelId.includes('cs_generic')) {
                     // Klimasensor
-                    html += renderClimateSensorView(keyFeatures, deviceInfo);
+                    html = renderClimateSensorView(keyFeatures, deviceInfo);
                 } else if (modelId && modelId.includes('fht')) {
                     // Fußboden-Thermostat
-                    html += renderFloorHeatingView(keyFeatures, deviceInfo);
+                    html = renderFloorHeatingView(keyFeatures, deviceInfo);
                 } else if (modelId && modelId.includes('repeater')) {
                     // Repeater
-                    html += renderRepeaterView(keyFeatures, deviceInfo);
+                    html = renderRepeaterView(keyFeatures, deviceInfo);
                 } else {
                     // Unknown zigbee device - show generic info
-                    html += renderDeviceHeader(deviceInfo, keyFeatures);
-                    html += renderZigbeeDeviceInfo(keyFeatures);
+                    html = renderDeviceHeader(deviceInfo, keyFeatures) + renderZigbeeDeviceInfo(keyFeatures);
                 }
+                sections.push({ id: 'ueberblick', label: 'Überblick', body: html });
             } else if (deviceType === 'indoorUnit') {
-                html += renderIndoorUnitInfo(deviceInfo, keyFeatures, features);
+                sections.push({ id: 'ueberblick', label: 'Überblick', body: renderIndoorUnitInfo(deviceInfo, keyFeatures, features) });
             } else {
                 // Standard heating device (Vitocal/Vitodens)
 
-                // Detect heating circuits first
+                // Detect heating circuits first; the device header needs their heating curve data
                 const circuits = detectHeatingCircuits(features);
-                console.log('Rendering circuits:', circuits);
+                storeHeatingCurveData(features, keyFeatures, circuits);
 
-                // Store heating curve data per circuit for later use (BEFORE rendering header)
-                if (!window.heatingCurveData) {
-                    window.heatingCurveData = {};
+                if (deviceInfo) {
+                    sections.push({ id: 'ueberblick', label: 'Überblick', body: renderDeviceHeader(deviceInfo, keyFeatures) });
                 }
 
-                // Get room temperature setpoint from active program
-                let roomTempSetpoint = 20; // Default fallback
-                if (keyFeatures.operatingProgram && keyFeatures.operatingProgram.value) {
-                    const activeProgram = keyFeatures.operatingProgram.value;
-                    console.log('🔍 Active program for heating curve:', activeProgram);
-                    // Try to get temperature for active program (it's a nested property)
-                    const programFeatureName = `heating.circuits.0.operating.programs.${activeProgram}`;
-                    console.log('🔍 Looking for feature:', programFeatureName);
-                    for (const category of [features.circuits, features.operatingModes, features.temperatures, features.other]) {
-                        if (category && category[programFeatureName]) {
-                            const programFeature = category[programFeatureName];
-                            console.log('🔍 Found program feature:', programFeature);
-                            if (programFeature.value && programFeature.value.temperature) {
-                                const tempProp = programFeature.value.temperature;
-                                if (tempProp.value !== undefined && tempProp.value !== null) {
-                                    roomTempSetpoint = tempProp.value;
-                                    console.log(`✅ Using room temp setpoint from active program ${activeProgram}: ${roomTempSetpoint}°C`);
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                    if (roomTempSetpoint === 20) {
-                        console.log('⚠️ Could not find temperature for active program, using default 20°C');
-                    }
+                // Compressor, burner, refrigerant circuit and hydraulics, then the plant diagram
+                const generatorCards = renderCompressorBurnerStatus(keyFeatures, deviceInfo) +
+                    renderRefrigerantCircuit(keyFeatures) + renderAdditionalSensors(keyFeatures);
+                const diagram = deviceInfo ? renderPlantDiagram(deviceInfo, keyFeatures) : '';
+                if (generatorCards.trim() || diagram) {
+                    sections.push({
+                        id: 'erzeuger', label: 'Wärmeerzeuger', title: 'Wärmeerzeuger',
+                        body: (generatorCards.trim() ? `<div class="vc-grid hz-generator">${generatorCards}</div>` : '') + diagram
+                    });
                 }
 
-                // Store data for circuit 0 (backward compatibility)
-                window.heatingCurveData[0] = {
-                    slope: keyFeatures.heatingCurveSlope ? keyFeatures.heatingCurveSlope.value : null,
-                    shift: keyFeatures.heatingCurveShift ? keyFeatures.heatingCurveShift.value : null,
-                    currentOutside: keyFeatures.outsideTemp ? keyFeatures.outsideTemp.value : null,
-                    currentSupply: keyFeatures.supplyTemp ? keyFeatures.supplyTemp.value : null,
-                    maxSupply: keyFeatures.supplyTempMax ? keyFeatures.supplyTempMax.value : null,
-                    minSupply: keyFeatures.supplyTempMin ? keyFeatures.supplyTempMin.value : null,
-                    roomTempSetpoint: roomTempSetpoint
-                };
-                // Keep legacy format for backward compatibility (for chart rendering)
-                window.heatingCurveData.slope = window.heatingCurveData[0].slope;
-                window.heatingCurveData.shift = window.heatingCurveData[0].shift;
-                window.heatingCurveData.currentOutside = window.heatingCurveData[0].currentOutside;
-                window.heatingCurveData.currentSupply = window.heatingCurveData[0].currentSupply;
-                window.heatingCurveData.maxSupply = window.heatingCurveData[0].maxSupply;
-                window.heatingCurveData.minSupply = window.heatingCurveData[0].minSupply;
-                window.heatingCurveData.roomTempSetpoint = window.heatingCurveData[0].roomTempSetpoint;
-
-                // Device info header (if available) - NOW with heatingCurveData available
-                if (features.deviceInfo) {
-                    html += renderDeviceHeader(features.deviceInfo, keyFeatures);
+                // Heating circuits. Without enabled circuits the values of circuit 0 are shown, if the device reports any
+                const circuitCards = (circuits.length > 0 ? circuits : [0])
+                    .map(circuitId => renderHeatingCircuitCard(features, circuitId, deviceInfo)).join('');
+                if (circuitCards.trim()) {
+                    const title = circuits.length > 1 ? 'Heizkreise' : 'Heizkreis';
+                    sections.push({ id: 'heizkreise', label: title, title: title, body: `<div class="hz-stack">${circuitCards}</div>` });
                 }
 
-                // Main temperature displays (outside, supply)
-                html += renderMainTemperatures(keyFeatures);
-
-                // Store data for each circuit
-                for (const circuitId of circuits) {
-                    const circuitPrefix = `heating.circuits.${circuitId}`;
-                    const find = (exactName) => {
-                        for (const category of [features.circuits, features.operatingModes, features.temperatures, features.other]) {
-                            if (category && category[exactName]) {
-                                const feature = category[exactName];
-                                // Handle both simple values and Objects with properties/value
-                                if (feature.type === 'object') {
-                                    // For objects, try to extract the actual value from properties or value
-                                    const container = feature.value || feature.properties;
-                                    if (container && typeof container === 'object') {
-                                        // Look for a "value" property that has an actual numeric value
-                                        if (container.value && container.value.value !== undefined) {
-                                            return container.value; // Return the value object
-                                        }
-                                        // Or return the container itself if it has a direct value
-                                        if (container.value !== undefined && typeof container.value === 'number') {
-                                            return { value: container.value, type: feature.type, unit: feature.unit };
-                                        }
-                                    }
-                                    // For object types without specific numeric values, return the whole feature
-                                    return feature;
-                                }
-                                // For non-object types, check if it has a value
-                                if (feature.value !== null && feature.value !== undefined) {
-                                    return feature;
-                                }
-                            }
-                        }
-                        return null;
-                    };
-                    const findNested = (featureName, propertyName) => {
-                        for (const category of [features.circuits, features.operatingModes, features.temperatures, features.other]) {
-                            if (category && category[featureName]) {
-                                const feature = category[featureName];
-                                if (feature.type === 'object') {
-                                    // Support both "value" and "properties" formats
-                                    const container = feature.value || feature.properties;
-                                    if (container && typeof container === 'object') {
-                                        const nestedValue = container[propertyName];
-                                        if (nestedValue && nestedValue.value !== undefined) {
-                                            return nestedValue.value;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        return null;
-                    };
-
-                    const slope = findNested(`${circuitPrefix}.heating.curve`, 'slope');
-                    const shift = findNested(`${circuitPrefix}.heating.curve`, 'shift');
-                    const circuitSupplyTemp = find(`${circuitPrefix}.sensors.temperature.supply`);
-                    const maxSupply = findNested(`${circuitPrefix}.temperature.levels`, 'max');
-                    const minSupply = findNested(`${circuitPrefix}.temperature.levels`, 'min');
-
-                    // Get room temperature setpoint from active program for this circuit
-                    let circuitRoomTempSetpoint = 20; // Default fallback
-                    const operatingProgram = find(`${circuitPrefix}.operating.programs.active`);
-                    if (operatingProgram && operatingProgram.value) {
-                        const activeProgram = operatingProgram.value;
-                        const programFeatureName = `${circuitPrefix}.operating.programs.${activeProgram}`;
-                        for (const category of [features.circuits, features.operatingModes, features.temperatures, features.other]) {
-                            if (category && category[programFeatureName]) {
-                                const programFeature = category[programFeatureName];
-                                if (programFeature.value && programFeature.value.temperature) {
-                                    const tempProp = programFeature.value.temperature;
-                                    if (tempProp.value !== undefined && tempProp.value !== null) {
-                                        circuitRoomTempSetpoint = tempProp.value;
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Unwrap values that might be nested objects
-                    const unwrappedOutsideTemp = keyFeatures.outsideTemp ? unwrapValue(keyFeatures.outsideTemp.value) : null;
-                    const unwrappedSupplyTemp = circuitSupplyTemp ? unwrapValue(circuitSupplyTemp.value) : null;
-
-                    window.heatingCurveData[circuitId] = {
-                        slope: slope,
-                        shift: shift,
-                        currentOutside: typeof unwrappedOutsideTemp === 'number' ? unwrappedOutsideTemp : null,
-                        currentSupply: typeof unwrappedSupplyTemp === 'number' ? unwrappedSupplyTemp : null,
-                        maxSupply: maxSupply,
-                        minSupply: minSupply,
-                        roomTempSetpoint: circuitRoomTempSetpoint
-                    };
-                    console.log(`📊 Stored heating curve data for circuit ${circuitId}:`, window.heatingCurveData[circuitId]);
+                // Hot water incl. hot water / circulation pump schedules
+                const hotWater = renderHotWater(keyFeatures, renderDhwScheduleSection(features)) || renderDhwSchedules(features);
+                if (hotWater.trim()) {
+                    sections.push({ id: 'warmwasser', label: 'Warmwasser', title: 'Warmwasser', body: hotWater });
                 }
 
-                // Compressor/burner status card with all details
-                html += renderCompressorBurnerStatus(keyFeatures, deviceInfo);
+                // Meter values of the device (shown in the consumption section, with or without data recording)
+                meters = renderConsumptionStatistics(keyFeatures);
 
-                // Render heating circuits
-                for (const circuitId of circuits) {
-                    html += renderHeatingCircuitCard(features, circuitId, deviceInfo);
+                // Hybrid Pro Control (hybrid systems) and device information
+                const deviceCards = renderHybridProControlInfo(keyFeatures) + renderDeviceInfo(keyFeatures);
+                if (deviceCards.trim()) {
+                    detailSections.push({ id: 'geraet', label: 'Gerät', title: 'Gerät', body: `<div class="vc-grid">${deviceCards}</div>` });
                 }
-
-                // Hot water card
-                // Hot water card incl. hot water / circulation pump schedules
-                const hotWaterHtml = renderHotWater(keyFeatures, renderDhwScheduleSection(features));
-                html += hotWaterHtml || renderDhwSchedules(features);
-
-                // Heating curve & settings - only show if no heating circuit cards were rendered
-                if (circuits.length === 0) {
-                    html += renderHeatingCurve(keyFeatures);
-                }
-
-                // Consumption
-                html += renderConsumption(keyFeatures);
-
-// moved to dashboard-render-consumption 
-                // Consumption/Production Statistics
-                // html += renderConsumptionStatistics(keyFeatures);
-
-                // Additional sensors & pumps
-                html += renderAdditionalSensors(keyFeatures);
-
-                // Refrigerant circuit (heat pump only)
-                html += renderRefrigerantCircuit(keyFeatures);
-
-                // Hybrid Pro Control (hybrid systems)
-                html += renderHybridProControlInfo(keyFeatures);
-
-                // System status - only show if no heating circuit cards were rendered
-                if (circuits.length === 0) {
-                    html += renderSystemStatus(keyFeatures);
-                }
-
-                // Device information
-                html += renderDeviceInfo(keyFeatures);
             }
 
-            contentDiv.innerHTML = html;
+            const sectionHtml = (section) => `
+                <section class="vc-section" id="${section.id}">
+                    ${section.title ? `<div class="vc-section__head"><h2 class="vc-section__title">${section.title}</h2></div>` : ''}
+                    ${section.body}
+                </section>
+            `;
+            contentDiv.innerHTML = sections.map(sectionHtml).join('');
+            detailsDiv.innerHTML = detailSections.map(sectionHtml).join('');
+
+            // The calculated consumption is rebuilt for every load (renderConsumptionTile below);
+            // its place keeps its height meanwhile, so that the page does not jump
+            const consumptionMount = document.getElementById('consumptionMount');
+            const hadConsumption = Boolean(document.getElementById('consumption-stats-section'));
+            consumptionMount.style.minHeight = consumptionMount.offsetHeight + 'px';
+            document.getElementById('consumption-stats-section')?.remove();
+            setTimeout(() => {
+                consumptionMount.style.minHeight = '';
+                syncConsumptionSection();
+            }, 5000);
+
+            const hasMeters = Boolean(meters && meters.trim());
+            document.getElementById('consumptionMeters').innerHTML = hasMeters ? `<div class="vc-grid hz-meters">${meters}</div>` : '';
+            document.getElementById('verbrauch').hidden = !(hasMeters || hadConsumption);
+
+            // Jump marks for all sections, including chart and consumption that live outside of the rendered content
+            const anchors = [...sections, { id: 'verlauf', label: 'Verlauf' }, { id: 'verbrauch', label: 'Verbrauch' }, ...detailSections];
+            const anchorNav = document.getElementById('sectionAnchors');
+            anchorNav.innerHTML = anchors.map(anchor =>
+                `<a href="#${anchor.id}"${document.getElementById(anchor.id).hidden ? ' hidden' : ''}>${anchor.label}</a>`).join('');
+            anchorNav.hidden = sections.length + detailSections.length < 2;
+            markCurrentSection();
 
             // Render D3 charts after DOM is updated (only for heating devices)
             if (deviceType !== 'zigbee' && window.heatingCurveData) {
-                // Use longer timeout to allow DOM to fully layout (especially important with multiple circuits)
+                // Use a timeout to allow DOM to fully layout (especially important with multiple circuits)
                 setTimeout(() => {
-                    console.log('📈 Starting to render all heating curve charts...');
-                    console.log('Available circuits in heatingCurveData:', Object.keys(window.heatingCurveData));
                     // Render chart for each circuit that has heating curve data
                     for (const circuitId in window.heatingCurveData) {
-                        if (circuitId !== 'slope' && circuitId !== 'shift' && circuitId !== 'currentOutside' &&
-                            circuitId !== 'currentSupply' && circuitId !== 'maxSupply' && circuitId !== 'minSupply' &&
-                            circuitId !== 'roomTempSetpoint') {
-                            const data = window.heatingCurveData[circuitId];
-                            console.log(`  Circuit ${circuitId}: data=${JSON.stringify(data)}`);
-                            if (data && (data.slope !== null || data.shift !== null)) {
-                                console.log(`  └─ Rendering chart for circuit ${circuitId}`);
-                                renderHeatingCurveChart(parseInt(circuitId));
-                            }
+                        if (!/^\d+$/.test(circuitId)) continue; // legacy flat copy of circuit 0
+                        const data = window.heatingCurveData[circuitId];
+                        if (data && (data.slope !== null || data.shift !== null)) {
+                            renderHeatingCurveChart(parseInt(circuitId));
                         }
                     }
-                }, 300); // Increased timeout from 100ms to 300ms for better DOM layout with multiple circuits
+                }, 300);
             }
 
             // Load consumption tile after temperature chart (if enabled)
@@ -335,6 +279,26 @@
                 }
             }, 400);
         }
+
+        // The consumption section is shown as long as it has something to show:
+        // meter values of the device or the consumption calculated from the recorded data
+        function syncConsumptionSection() {
+            const hasContent = document.getElementById('consumptionMeters').children.length > 0 ||
+                Boolean(document.getElementById('consumption-stats-section'));
+            setDashboardSection('verbrauch', hasContent);
+        }
+
+        // Marks the jump mark of the section that is at the top of the window
+        function markCurrentSection() {
+            const anchors = [...document.querySelectorAll('#sectionAnchors a:not([hidden])')];
+            let current = anchors[0];
+            anchors.forEach(anchor => {
+                const section = document.getElementById(anchor.getAttribute('href').slice(1));
+                if (section && section.getBoundingClientRect().top <= 140) current = anchor;
+            });
+            anchors.forEach(anchor => anchor.setAttribute('aria-current', String(anchor === current)));
+        }
+        window.addEventListener('scroll', () => requestAnimationFrame(markCurrentSection), { passive: true });
 
         function extractKeyFeatures(features) {
             // Find features by exact name first, then by pattern
@@ -415,19 +379,6 @@
                 return null;
             };
 
-            const findAll = (pattern) => {
-                const results = [];
-                for (const category of [features.temperatures, features.dhw, features.circuits,
-                       features.operatingModes, features.other]) {
-                    for (const [key, value] of Object.entries(category)) {
-                        if (key.toLowerCase().includes(pattern.toLowerCase()) &&
-            value.value !== null && value.value !== undefined) {
-            results.push({ name: key, value: value });
-                        }
-                    }
-                }
-                return results;
-            };
 
             return {
                 // Temperatures

@@ -1,0 +1,382 @@
+/* ViCockpit event log (/events). Page-specific rules, prefix ev-.
+ *
+ * Components come from vc-ui.css, colours from vc-tokens.css. From top to bottom: the
+ * state (connection, faults), the filters, the timeline of the operating states with
+ * its legend, the list of the events.
+ */
+
+/* --- Filters --------------------------------------------------------------------------- */
+
+.ev-main .script-warnings { margin-bottom: var(--space-4); }
+
+.ev-filters__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--space-4) var(--space-5);
+}
+
+.ev-filters__device { flex: 0 1 340px; }
+.ev-filters__search { flex: 1 1 240px; }
+
+.ev-search {
+    position: relative;
+    display: block;
+}
+
+.ev-search > .vc-icon {
+    position: absolute;
+    top: 50%;
+    left: 10px;
+    width: 16px;
+    height: 16px;
+    margin-top: -8px;
+    color: var(--color-text-faint);
+    pointer-events: none;
+}
+
+.ev-search > .vc-input { padding-left: 34px; }
+
+/* --- Timeline -------------------------------------------------------------------------- */
+
+.ev-timeline {
+    gap: 0;
+    padding: 0;
+}
+
+/* The height is set by the script: it follows the number of rows */
+.ev-chart {
+    width: 100%;
+    min-height: 240px;
+}
+
+/* Tooltip of the chart. ECharts brings the box, the content is built by the script */
+.ev-tip {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    max-width: 320px;
+    font: var(--weight-normal) var(--text-sm) / var(--leading-normal) var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text);
+    white-space: normal;
+}
+
+.ev-tip__title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-md);
+    color: var(--color-text-strong);
+}
+
+.ev-tip__code {
+    font: var(--text-xs) var(--font-mono);
+    color: var(--color-text-muted);
+}
+
+.ev-tip__text {
+    color: var(--color-text-muted);
+    overflow-wrap: anywhere;
+}
+
+.ev-tip__times {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 2px var(--space-3);
+    margin: var(--space-1) 0 0;
+}
+
+.ev-tip__times dt { color: var(--color-text-muted); }
+
+.ev-tip__times dd {
+    margin: 0;
+    font-weight: var(--weight-semibold);
+    color: var(--color-text-strong);
+}
+
+/* --- Legend: the states of the timeline, each one can be switched off -------------------- */
+
+.ev-legend {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--card-padding) var(--card-padding);
+    border-top: 1px solid var(--color-border-subtle);
+}
+
+.ev-legend__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+}
+
+.ev-legend__toggle { margin-left: calc(var(--space-2) * -1); }
+.ev-legend__toggle .vc-icon { transition: transform var(--duration-fast) var(--ease-standard); }
+.ev-legend__toggle[aria-expanded="false"] .vc-icon { transform: rotate(-90deg); }
+
+.ev-legend__count {
+    font-weight: var(--weight-normal);
+    color: var(--color-text-muted);
+}
+
+.ev-legend__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.ev-legend__groups {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+    gap: var(--space-4) var(--space-6);
+}
+
+.ev-group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.ev-group__types {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.ev-type {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    padding: 0 var(--space-2);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-raised);
+    color: var(--color-text-strong);
+    font: var(--weight-medium) var(--text-sm) / 1 var(--font-sans);
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.ev-type:hover { border-color: var(--color-accent-border); }
+
+/* A state that does not occur in the loaded period steps back */
+.ev-type.is-absent { color: var(--color-text-muted); }
+
+.ev-type[aria-pressed="false"] {
+    border-style: dashed;
+    background: transparent;
+    color: var(--color-text-disabled);
+    text-decoration: line-through;
+}
+
+.ev-type[aria-pressed="false"] .vc-swatch {
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--color-border-strong);
+    opacity: 1;
+}
+
+/* --- List ------------------------------------------------------------------------------ */
+
+.ev-zoom {
+    align-items: center;
+    margin-bottom: var(--space-3);
+}
+
+.ev-zoom__text { flex: 1; min-width: 0; }
+
+.ev-list {
+    gap: 0;
+    padding: 0;
+    overflow: hidden;
+}
+
+.ev-list > .vc-alert { margin: var(--card-padding); }
+
+.ev-loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-3);
+    padding: var(--space-10) var(--space-4);
+    color: var(--color-text-muted);
+}
+
+.ev-day {
+    padding: var(--space-2) var(--card-padding);
+    border-bottom: 1px solid var(--color-border-subtle);
+    background: var(--color-surface-sunken);
+}
+
+.ev-row { border-bottom: 1px solid var(--color-border-subtle); }
+.ev-row:last-child { border-bottom: 0; }
+
+.ev-row__head {
+    display: grid;
+    grid-template-columns: 70px 84px minmax(0, 1fr) auto 16px;
+    grid-template-areas: "time state main kind arrow";
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+    width: 100%;
+    min-height: 48px;
+    padding: var(--space-2) var(--card-padding);
+    border: 0;
+    background: transparent;
+    color: var(--color-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.ev-row__head:hover { background: var(--color-surface-hover); }
+.ev-row__head:focus-visible { outline-offset: -2px; }
+.ev-row.is-open > .ev-row__head { background: var(--color-surface-raised); }
+
+.ev-row__time {
+    grid-area: time;
+    font-size: var(--text-md);
+    color: var(--color-text-muted);
+    white-space: nowrap;
+}
+
+.ev-row__state {
+    grid-area: state;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+    white-space: nowrap;
+}
+
+.ev-row__state[data-state="on"] { color: var(--color-text); }
+.ev-row__state[data-state="warn"] { color: var(--color-warn-text); }
+.ev-row__state[data-state="alarm"] { color: var(--color-error-text); }
+
+.ev-row__main {
+    grid-area: main;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+    min-width: 0;
+}
+
+.ev-row__title {
+    flex: 1 1 320px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.ev-row__title strong {
+    margin-right: var(--space-2);
+    font-weight: var(--weight-bold);
+    color: var(--color-text-strong);
+}
+
+.ev-row__value { color: var(--color-text-muted); }
+
+.ev-row__meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    min-width: 0;
+}
+
+.ev-row__meta .vc-chip {
+    max-width: 100%;
+    overflow: hidden;
+    font-weight: var(--weight-medium);
+}
+
+.ev-row__meta .vc-chip > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ev-row__kind { grid-area: kind; justify-self: end; }
+
+.ev-row__arrow {
+    grid-area: arrow;
+    width: 16px;
+    height: 16px;
+    color: var(--color-text-faint);
+    transition: transform var(--duration-fast) var(--ease-standard);
+}
+
+.ev-row.is-open .ev-row__arrow { transform: rotate(180deg); }
+
+/* Details of an event: what the message says on the left, the raw data on the right */
+.ev-detail {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: var(--space-4) var(--space-6);
+    padding: var(--space-3) var(--card-padding) var(--space-4);
+    border-top: 1px solid var(--color-border-subtle);
+    background: var(--color-surface-sunken);
+}
+
+.ev-detail .vc-kv__row { min-height: 32px; padding: 4px 0; }
+.ev-detail .vc-kv dt { flex: none; }
+.ev-detail .vc-kv dd { min-width: 0; overflow-wrap: anywhere; }
+.ev-detail__mono { font: var(--text-sm) var(--font-mono); }
+
+.ev-detail__side {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.ev-detail__raw {
+    max-height: 300px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.ev-detail__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.ev-more {
+    display: flex;
+    justify-content: center;
+    margin-top: var(--space-4);
+}
+
+/* Question before the saved selection is deleted */
+.ev-confirm p { margin: 0; }
+
+/* --- Narrow windows ---------------------------------------------------------------------- */
+
+@media (max-width: 900px) {
+    .ev-detail { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 700px) {
+    .vc-pagehead__actions { flex-wrap: wrap; width: 100%; justify-content: space-between; }
+
+    /* The connection names accounts and installations: it gets the full width */
+    .ev-main .vc-lampbox:first-child { flex-basis: 100%; }
+
+    .ev-filters__row > .vc-field { flex: 1 1 100%; }
+
+    .ev-legend__actions .vc-btn > .vc-icon { display: none; }
+
+    .ev-row__head {
+        grid-template-columns: auto minmax(0, 1fr) auto 16px;
+        grid-template-areas:
+            "time state kind arrow"
+            "main main main main";
+    }
+
+    .ev-row__title { flex-basis: 100%; }
+    .ev-row__kind { justify-self: end; }
+}

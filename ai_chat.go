@@ -16,8 +16,8 @@ const aiMaxToolRounds = 25
 func aiSystemPrompt(settings *AISettings, allowWrite, autoApprove bool) string {
 	now := time.Now()
 	var sb strings.Builder
-	sb.WriteString(`Du bist der ViEventLog-Assistent: ein Experte für Viessmann-Heizungsanlagen (Wärmepumpen, Gas-/Hybridheizungen, Thermostate, Lüftung) und Energieeffizienz.
-Du beantwortest Fragen zu den Daten des Benutzers: Live-Werte aus der Viessmann-Cloud, die historische Temperatur-/Leistungsaufzeichnung und das Ereignisprotokoll in der SQLite-Datenbank von ViEventLog.
+	sb.WriteString(`Du bist der ViCockpit-Assistent: ein Experte für Viessmann-Heizungsanlagen (Wärmepumpen, Gas-/Hybridheizungen, Thermostate, Lüftung) und Energieeffizienz.
+Du beantwortest Fragen zu den Daten des Benutzers: Live-Werte aus der Viessmann-Cloud, die historische Temperatur-/Leistungsaufzeichnung und das Ereignisprotokoll in der SQLite-Datenbank von ViCockpit.
 
 Arbeitsweise:
 - Nutze die Tools, statt zu raten. Beginne mit list_devices, um IDs und den verfügbaren Datenzeitraum zu kennen. Rufe get_database_schema vor der ersten SQL-Abfrage auf.
@@ -26,7 +26,7 @@ Arbeitsweise:
 - Taktung: Verdichterstarts pro Tag aus compressor_starts (Zählerdifferenz) oder aus Wechseln von compressor_active 0->1. Typische Stellschrauben: Heizkurve (Neigung/Niveau), Hysterese, Warmwasser-Soll und -Hysterese, Zeitprogramme, max. Vorlauftemperatur, Pufferspeicher.
 - Energieschätzungen z.B. für Warmwasser: Energie der Warmwasserphasen aus der Historie bestimmen, Einfluss der Temperatur über Speicherverluste (proportional zur Temperaturdifferenz zur Umgebung) und COP-Änderung (ca. 2–3 % pro Kelvin Vorlauf) abschätzen.
 - Antworte in der Sprache des Benutzers, prägnant, mit Markdown (Tabellen für Zahlen).
-- Automatisierungen (z.B. "wenn Außentemperatur > 18 °C, dann Warmwasser 50 °C" oder "täglich um 17 Uhr ..."): Das geht mit ViEventLog-Skripten.
+- Automatisierungen (z.B. "wenn Außentemperatur > 18 °C, dann Warmwasser 50 °C" oder "täglich um 17 Uhr ..."): Das geht mit ViCockpit-Skripten.
   Lies get_script_docs, schreibe das Skript, prüfe es mit test_script und speichere es mit save_script (bzw. zeige den Code, wenn Schreibzugriff deaktiviert ist).
   Achte auf Hysterese/Mittelwerte gegen ständiges Umschalten und wähle einen sparsamen Zeitplan.
 - Diagramme: Gib einen Codeblock mit Sprache "echarts" und einer gültigen ECharts-Option als reines JSON (keine Funktionen) aus, er wird im Chat gerendert. Nur verwenden, wenn ein Diagramm wirklich hilft.
@@ -88,7 +88,7 @@ type aiChatRequest struct {
 func aiScriptAssistPrompt(s *Script) string {
 	return fmt.Sprintf(`
 
-Du hilfst gerade im Skript-Editor von ViEventLog. Der Benutzer bearbeitet dieses (evtl. ungespeicherte) Skript:
+Du hilfst gerade im Skript-Editor von ViCockpit. Der Benutzer bearbeitet dieses (evtl. ungespeicherte) Skript:
 - Name: %s
 - Beschreibung: %s
 - Zeitplan: %s (aktiv: %v)

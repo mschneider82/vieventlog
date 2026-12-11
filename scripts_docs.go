@@ -9,7 +9,7 @@ import (
 // served in the UI and to the AI assistant, and written to docs/SCRIPTS.md (see TestScriptDocsUpToDate).
 func scriptDocs() string {
 	var sb strings.Builder
-	sb.WriteString(`# ViEventLog Skripte
+	sb.WriteString(`# ViCockpit Skripte
 
 Skripte automatisieren Einstellungen deiner Anlage, z.B. „Warmwasser im Sommer kühler“ oder „um 17 Uhr Warmwasser bereiten“.
 Sie werden in der Ausdruckssprache [expr](https://expr-lang.org/docs/language-definition) geschrieben und nach einem
@@ -21,12 +21,12 @@ Zeitplan (Cron) im Hintergrund ausgeführt. Jedes Skript gehört zu genau einem 
   ` + "`* * * * *`" + ` = jede Minute, ` + "`*/15 * * * *`" + ` = alle 15 Minuten, ` + "`0 17 * * *`" + ` = täglich 17:00,
   ` + "`0 6 * * 1-5`" + ` = werktags 6:00. Kurzformen: ` + "`@every 5m`" + `, ` + "`@hourly`" + `, ` + "`@daily`" + `.
 - **Datenquelle**: Skripte rufen die Viessmann-API für Werte praktisch nie selbst ab, damit das API-Limit (ca. 1450 Aufrufe/Tag)
-  auch bei minütlichen Skripten hält. Werte kommen aus dem Live-Daten-Cache, den Temperatur-Logging und Dashboard füllen,
+  auch bei minütlichen Skripten hält. Werte kommen aus dem Live-Daten-Cache, den Datenaufzeichnung und Heizungsseite füllen,
   bzw. aus dem letzten Eintrag der Temperatur-Historie (SQLite), solange sie höchstens 30 Minuten alt sind.
   Nur wenn keine aktuellen Daten vorliegen, holt ein Skript sie selbst – höchstens einmal pro Gerät alle 30 Minuten.
-  **Empfehlung:** Temperatur-Logging aktivieren; dann verursachen Skripte für Werte keine zusätzlichen API-Aufrufe.
+  **Empfehlung:** Datenaufzeichnung aktivieren (Konten & Daten); dann verursachen Skripte für Werte keine zusätzlichen API-Aufrufe.
 - **Wetter**: Die Wetter-Funktionen nutzen [OpenWeatherMap](https://openweathermap.org/api) (kostenloser API-Key). Einrichten auf der
-  Skript-Seite unter **🌤️ Wetter** (API-Key, PLZ oder Ort, Land). ViEventLog ruft das Wetter im Hintergrund ab (Standard stündlich,
+  Seite Automatisierung unter **Wetter** (API-Key, PLZ oder Ort, Land). ViCockpit ruft das Wetter im Hintergrund ab (Standard stündlich,
   2 API-Aufrufe), Skripte lesen nur aus diesem Cache. Die Vorhersage reicht 5 Tage in 3-Stunden-Schritten; ein Schritt gilt für
   1,5 Stunden vor bis 1,5 Stunden nach seiner Uhrzeit (der Wert für 16:00 also für 14:30–17:30). Alle Zeiten sind lokale Zeit.
 - **Externe Daten**: ` + "`httpGet`" + ` liest Werte aus anderen Systemen im Heimnetz (evcc, Home Assistant, Shelly, Tasmota, ioBroker …),
@@ -35,7 +35,7 @@ Zeitplan (Cron) im Hintergrund ausgeführt. Jedes Skript gehört zu genau einem 
 - **Aktionen** (` + "`set...`" + `, ` + "`start...`" + `) prüfen zuerst den aktuellen Wert und rufen die API nur auf, wenn sich etwas ändert.
   Sie geben ` + "`true`" + ` zurück, wenn etwas geändert wurde, sonst ` + "`false`" + `. Eine identische Aktion wird innerhalb von 15 Minuten
   nicht wiederholt (die Cloud übernimmt neue Werte verzögert). Maximal 10 Aktionen pro Lauf.
-- **Hinweise**: ` + "`setWarning`" + ` zeigt eigene Warn- und Wartungshinweise dauerhaft oberhalb von Event-Log und Dashboard an,
+- **Hinweise**: ` + "`setWarning`" + ` zeigt eigene Warn- und Wartungshinweise dauerhaft oben auf jeder Seite an,
   auch nach einem Neustart. Die Überwachungslogik steckt im Skript; ruft es ` + "`setWarning`" + ` bei jedem Lauf mit derselben id auf,
   bleibt es bei einem Hinweis. Sind die Werte wieder normal, entfernt ` + "`clearWarning`" + ` ihn. Im Banner ausgeblendete Hinweise
   erscheinen erst wieder, wenn das Skript sie entfernt und später erneut setzt (oder das level ändert).
@@ -208,12 +208,12 @@ if t > 16 {
 }
 ` + "```" + `
 
-**Wartungshinweis Filter** (Zeitplan ` + "`0 * * * *`" + `, benötigt Temperatur-Logging): Ein verschmutzter Filter in der
+**Wartungshinweis Filter** (Zeitplan ` + "`0 * * * *`" + `, benötigt Datenaufzeichnung): Ein verschmutzter Filter in der
 Außeneinheit lässt den Volumenstrom schleichend sinken. Das Skript vergleicht den höchsten Volumenstrom der letzten 24 Stunden
 (Pumpe auf voller Drehzahl) mit einem Referenzwert und zeigt einen Hinweis an, bis der Wert wieder normal ist:
 
 ` + "```" + `
-let ref = 1400; // Volumenstrom in l/h bei sauberem Filter, z.B. aus dem Diagramm im Dashboard
+let ref = 1400; // Volumenstrom in l/h bei sauberem Filter, z.B. aus dem Verlauf auf der Heizungsseite
 let flow = history("volumetric_flow", 1440, "max");
 let drop = flow == nil ? 0 : (1 - flow / ref) * 100;
 log("Volumenstrom:", flow, "l/h, Abfall:", round(drop), "%");
@@ -227,7 +227,7 @@ if drop >= 25 {
 }
 ` + "```" + `
 
-**Volumenstrom trotz hoher Pumpenleistung zu niedrig** (Zeitplan ` + "`*/15 * * * *`" + `, benötigt Temperatur-Logging): Fordert
+**Volumenstrom trotz hoher Pumpenleistung zu niedrig** (Zeitplan ` + "`*/15 * * * *`" + `, benötigt Datenaufzeichnung): Fordert
 die interne Pumpe bei laufendem Verdichter viel Leistung an, kommt aber wenig Volumenstrom an, deutet das auf Luft, einen
 zugesetzten Filter oder ein klemmendes Ventil hin. Die Grenze an die eigene Anlage anpassen:
 

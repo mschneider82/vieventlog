@@ -1,13 +1,14 @@
-// ViEventLog – Banner for warnings and maintenance notes set by scripts (setWarning / clearWarning).
-// Renders into <div id="scriptWarnings"> on the event log and the dashboard.
+// ViCockpit: banner for warnings and maintenance notes set by scripts (setWarning / clearWarning).
+// Renders into <div id="scriptWarnings">. The icons come from the sprite of the shell.
 (function () {
     'use strict';
+    const { icon } = window.ViCockpit;
 
     const LEVELS = {
-        error: { icon: '🚨', label: 'Störung' },
-        warning: { icon: '⚠️', label: 'Warnung' },
-        maintenance: { icon: '🔧', label: 'Wartungshinweis' },
-        info: { icon: 'ℹ️', label: 'Hinweis' },
+        error: { icon: 'alert', label: 'Störung' },
+        warning: { icon: 'alert', label: 'Warnung' },
+        maintenance: { icon: 'wrench', label: 'Wartungshinweis' },
+        info: { icon: 'info', label: 'Hinweis' },
     };
     const REFRESH_MS = 60 * 1000;
 
@@ -28,7 +29,9 @@
         warnings.forEach((w) => {
             const level = LEVELS[w.level] || LEVELS.warning;
             const item = el('div', 'script-warning lvl-' + (LEVELS[w.level] ? w.level : 'warning'));
-            item.appendChild(el('div', 'sw-icon', level.icon));
+            const mark = el('div', 'sw-icon');
+            mark.appendChild(icon(level.icon));
+            item.appendChild(mark);
 
             const body = el('div', 'sw-body');
             const title = el('div', 'sw-title');
@@ -47,17 +50,34 @@
             }
             item.appendChild(body);
 
-            const dismiss = el('button', 'sw-dismiss', '✕');
+            const dismiss = el('button', 'vc-btn vc-btn--ghost vc-btn--sm vc-btn--icon sw-dismiss');
             dismiss.type = 'button';
             dismiss.title = 'Ausblenden';
-            dismiss.onclick = () => dismissWarning(box, w);
+            dismiss.setAttribute('aria-label', 'Hinweis ausblenden');
+            dismiss.appendChild(icon('close'));
+            dismiss.onclick = () => askDismiss(box, w, body, dismiss);
             item.appendChild(dismiss);
             box.appendChild(item);
         });
     }
 
+    // Asks inside the banner instead of a browser dialog
+    function askDismiss(box, w, body, dismiss) {
+        if (body.querySelector('.sw-confirm')) return;
+        const row = el('div', 'sw-confirm');
+        row.appendChild(el('span', '', 'Ausblenden? Der Hinweis erscheint wieder, wenn das Skript ihn aufhebt und später erneut setzt.'));
+        const yes = el('button', 'vc-btn vc-btn--sm', 'Ausblenden');
+        const no = el('button', 'vc-btn vc-btn--ghost vc-btn--sm', 'Abbrechen');
+        yes.type = no.type = 'button';
+        yes.onclick = () => { yes.disabled = no.disabled = true; dismissWarning(box, w); };
+        no.onclick = () => { row.remove(); dismiss.hidden = false; dismiss.focus(); };
+        row.append(yes, no);
+        body.appendChild(row);
+        dismiss.hidden = true;
+        yes.focus();
+    }
+
     async function dismissWarning(box, w) {
-        if (!confirm('Hinweis ausblenden?\n\nEr erscheint wieder, wenn das Skript ihn aufhebt und später erneut setzt.')) return;
         try {
             await fetch('/api/script-warnings/dismiss', {
                 method: 'POST',

@@ -169,3 +169,7 @@ func getConfigPath() string {
 func newCredentialStorage() CredentialStorage {
 	return &SimpleStorage{}
 }
+
+// credentialsInKeyring tells the login page that this build cannot keep a login: it reads
+// the environment variables or credentials.json only.
+const credentialsInKeyring = false

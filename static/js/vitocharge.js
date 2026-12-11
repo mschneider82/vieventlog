@@ -1,756 +1,821 @@
-let currentInstallationId = null;
-let installations = [];
-let autoRefreshInterval = null;
-let debugMode = false;
+// ViCockpit energy page (Vitocharge VX3): energy flow, photovoltaics, battery, grid and
+// wallbox of one house. The page only shows values, it switches nothing.
+// The house comes from the shell (window.ViCockpit); its devices are read from
+// /api/vitocharge/devices and their values from /api/features, which the backend caches.
+// With ?debug in the URL the page shows the sample data of /api/vitocharge/debug and
+// /api/wallbox/debug instead of a house.
+(function () {
+    'use strict';
+    const { h, icon, toast, lampbox } = window.ViCockpit;
 
-// Parse URL parameters
-const urlParams = new URLSearchParams(window.location.search);
-if (urlParams.has('installationId')) {
-    currentInstallationId = urlParams.get('installationId');
-}
-if (urlParams.has('debug')) {
-    debugMode = true;
-    console.log('🔧 Debug mode enabled - using mock data from vitocharge.json');
-}
+    // The shell redirects to the remembered house before it defines its API
+    if (!window.ViCockpit) return;
 
-async function init() {
-    // In debug mode, skip installation loading and load mock data directly
-    if (debugMode) {
-        document.getElementById('installationSelect').innerHTML = '<option>Debug Mode (Mock Data)</option>';
-        document.getElementById('currentInstallation').textContent = 'Debug Mode';
-        await loadVitochargeData();
-        return;
+    // Below this power the battery counts as idle: its reading is never exactly zero
+    const BATTERY_IDLE_W = 100;
+    // Below this power a stream of the energy flow stands still
+    const FLOW_MIN_W = 10;
+    // A string below this current does not produce
+    const STRING_MIN_A = 0.1;
+    // Nominal voltage for the phase current, which is computed from the phase power
+    const GRID_VOLTAGE = 230;
+    const COUNT_NAMES = ['One', 'Two', 'Three', 'Four', 'Five', 'Six'];
+
+    // Factors to the base unit (W, Wh, s) by the unit of the answer. Without a known
+    // unit the factor that is passed along applies: what the device usually delivers.
+    const POWER_UNITS = { watt: 1, kilowatt: 1000 };
+    const ENERGY_UNITS = { wattHour: 1, kilowattHour: 1000 };
+    const TIME_UNITS = { second: 1, minute: 60, hour: 3600 };
+
+    // Devices that stand in for the real ones in the debug view
+    const DEBUG_STORAGE = { modelId: 'E3_VitoCharge_03', deviceId: 'mock', gatewaySerial: 'mock' };
+    const DEBUG_WALLBOX = { modelId: 'E3_HEMS_VCS', deviceId: 'eebus-1', deviceType: 'vehicleChargingStation' };
+
+    // Unknown values are shown as delivered
+    const PV_STATES = { production: 'Produktion', ready: 'Bereit', unknown: 'Unbekannt' };
+    const BATTERY_STATES = { charge: 'Lädt', discharge: 'Entlädt', standby: 'Standby' };
+    const GRID_STATES = { import: 'Netzbezug', feedin: 'Einspeisung', idle: 'Kein Austausch' };
+    const WALLBOX_STATES = { charging: 'Lädt', connected: 'Verbunden' };
+    const SYSTEM_TYPES = { hybrid: 'Hybrid' };
+
+    const $ = (id) => document.getElementById(id);
+    const urlParams = new URLSearchParams(window.location.search);
+    const urlInstallationId = urlParams.get('installationId');
+    // ?debug (with any value): sample data instead of a house
+    const debugMode = urlParams.has('debug');
+
+    let currentInstallationId = null;
+    let run = 0;
+
+    // ------------------------------------------------------------------
+    // Small helpers
+    // ------------------------------------------------------------------
+
+    const isNum = (value) => typeof value === 'number' && isFinite(value);
+
+    // German number with a fixed count of decimals; a rounded zero carries no sign
+    function number(value, digits) {
+        const rounded = Number(value.toFixed(digits));
+        return (rounded === 0 ? 0 : rounded).toLocaleString('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
     }
 
-    await loadInstallations();
-    if (currentInstallationId) {
-        await loadVitochargeData();
-        // Auto-refresh deaktiviert - manueller Refresh über Button
+    // Power in kW
+    function kilowatts(watts) {
+        return number(watts / 1000, 2);
     }
-}
 
-async function loadInstallations() {
-    try {
-        const response = await fetch('/api/vitocharge/devices');
-        const devicesByInstall = await response.json();
-        installations = devicesByInstall;
+    // Wh as kWh, from 10 000 kWh on as MWh
+    function energyParts(wattHours) {
+        return wattHours >= 10000000
+            ? { text: number(wattHours / 1000000, 1), unit: 'MWh' }
+            : { text: number(wattHours / 1000, 1), unit: 'kWh' };
+    }
 
-        const installSelect = document.getElementById('installationSelect');
-        installSelect.innerHTML = '';
+    function duration(seconds) {
+        return Math.floor(seconds / 3600) + ' h ' + Math.floor((seconds % 3600) / 60) + ' min';
+    }
 
-        devicesByInstall.forEach(install => {
-            const option = document.createElement('option');
-            option.value = install.installationId;
-            option.textContent = `${install.description || install.installationId} - ${install.location}`;
-            if (install.installationId === currentInstallationId) {
-                option.selected = true;
-            }
-            installSelect.appendChild(option);
+    // Label, value and unit. text: the formatted value, or null if it is missing
+    function readout(label, text, unit, size, sub) {
+        const value = h('div', { class: 'vc-readout__value' + (text === null ? ' is-missing' : '') }, text === null ? '–' : text);
+        if (text !== null && unit) value.append(h('span', { class: 'vc-readout__unit', text: unit }));
+        return h('div', { class: 'vc-readout' + (size ? ' vc-readout--' + size : '') },
+            h('div', { class: 'vc-label', text: label }),
+            value,
+            sub ? h('div', { class: 'vc-readout__sub', text: sub }) : null);
+    }
+
+    function energyReadout(label, wattHours, size) {
+        if (!isNum(wattHours)) return readout(label, null, '', size);
+        const parts = energyParts(wattHours);
+        return readout(label, parts.text, parts.unit, size);
+    }
+
+    function kvRow(label, value, unit, title) {
+        return h('div', { class: 'vc-kv__row', title: title || null },
+            h('dt', { text: label }),
+            h('dd', {}, value, unit ? [' ', h('small', { text: unit })] : null));
+    }
+
+    function energyRow(label, wattHours) {
+        if (!isNum(wattHours)) return kvRow(label, '–');
+        const parts = energyParts(wattHours);
+        return kvRow(label, parts.text, parts.unit);
+    }
+
+    function meter(percent, className) {
+        const value = Math.max(0, Math.min(100, percent));
+        return h('div', { class: 'vc-meter' + (className ? ' ' + className : '') }, h('span', { style: '--value: ' + value.toFixed(0) + '%' }));
+    }
+
+    // State of a part: a dot in the colour of its kind of energy, grey when idle, and a word
+    function stateChip(word, flow, title) {
+        return h('span', { class: 'vc-chip', title: title || null }, h('span', { class: 'vc-swatch vc-swatch--dot', 'data-color': flow || null }), word);
+    }
+
+    // opts: { chip: node, className }
+    function card(key, title, iconName, body, opts) {
+        const options = opts || {};
+        return h('section', { class: 'vc-card' + (options.className ? ' ' + options.className : ''), 'data-card': key },
+            h('div', { class: 'vc-card__head' },
+                icon(iconName),
+                h('h2', { class: 'vc-card__title', text: title }),
+                options.chip ? h('div', { class: 'vc-card__actions' }, options.chip) : null),
+            body);
+    }
+
+    // A part of a card below a hairline, with its own small title
+    function block(title, body) {
+        return h('div', { class: 'en-block' }, h('h3', { class: 'vc-label', text: title }), body);
+    }
+
+    // Table with the quantities as rows and the strings or phases as columns.
+    // columns: head cells, rows: [label, unit, cells, title]; a cell that is null is missing
+    function matrix(caption, columns, rows) {
+        return h('div', { class: 'vc-table-wrap' },
+            h('table', { class: 'vc-table en-matrix', 'aria-label': caption },
+                h('colgroup', {}, h('col'), columns.map(() => h('col'))),
+                h('thead', {}, h('tr', {}, h('th', { scope: 'col' }), columns.map((column) => h('th', { scope: 'col' }, column)))),
+                h('tbody', {}, rows.map(([label, unit, cells, title]) => h('tr', { title: title || null },
+                    h('th', { scope: 'row' }, label, h('small', { text: unit })),
+                    cells.map((cell) => h('td', { class: 'is-num' + (cell === null ? ' is-missing' : ''), text: cell === null ? '–' : cell })))))));
+    }
+
+    // ------------------------------------------------------------------
+    // Messages
+    // ------------------------------------------------------------------
+
+    function showError(message) {
+        toast(message, 'error');
+    }
+
+    // ------------------------------------------------------------------
+    // Reading the values of a device
+    // ------------------------------------------------------------------
+
+    // The server sorts the features of a device into groups by their name.
+    // For this page they are one list.
+    function featureIndex(features) {
+        const index = {};
+        if (!features) return index;
+        [features.temperatures, features.dhw, features.circuits, features.operatingModes, features.other].forEach((group) => {
+            Object.keys(group || {}).forEach((name) => {
+                if (group[name] && !index[name]) index[name] = group[name];
+            });
         });
-
-        // Set first installation if none selected
-        if (!currentInstallationId && devicesByInstall.length > 0) {
-            currentInstallationId = devicesByInstall[0].installationId;
-            installSelect.value = currentInstallationId;
-        }
-
-        // Update current installation display
-        const selectedInstall = devicesByInstall.find(i => i.installationId === currentInstallationId);
-        if (selectedInstall) {
-            document.getElementById('currentInstallation').textContent =
-                selectedInstall.description || selectedInstall.installationId;
-        }
-
-    } catch (error) {
-        showError('Fehler beim Laden der Installationen: ' + error.message);
+        return index;
     }
-}
 
-async function loadVitochargeData(forceRefresh = false) {
-    const contentDiv = document.getElementById('vitochargeContent');
-    contentDiv.className = 'loading';
-    contentDiv.innerHTML = '<div class="spinner"></div><p>Lade Vitocharge-Daten...</p>';
+    // One property of a feature as { value, unit }, or null if it is missing. A feature with
+    // several properties arrives as an object of { type, value, unit } entries, one with a
+    // single property mostly as that value itself: it then answers for every key, unless
+    // strict is set. Without a key the property "value" is meant, or the only one there is.
+    function read(index, name, key, strict) {
+        const feature = index[name];
+        if (!feature || feature.value === undefined || feature.value === null) return null;
 
-    try {
-        // Debug mode: Load mock data from local JSON
+        const value = feature.value;
+        if (typeof value !== 'object' || Array.isArray(value)) {
+            return strict ? null : { value, unit: feature.unit || '' };
+        }
+
+        let entry = value[key || 'value'];
+        if (entry === undefined && !key && Object.keys(value).length === 1) entry = Object.values(value)[0];
+        if (entry === undefined || entry === null) return null;
+        if (typeof entry !== 'object' || Array.isArray(entry)) return { value: entry, unit: '' };
+        return entry.value === undefined || entry.value === null ? null : { value: entry.value, unit: entry.unit || '' };
+    }
+
+    function num(index, name, key, strict) {
+        const entry = read(index, name, key, strict);
+        return entry && isNum(entry.value) ? entry.value : null;
+    }
+
+    function str(index, name, key) {
+        const entry = read(index, name, key);
+        return entry && typeof entry.value === 'string' && entry.value !== '' ? entry.value : null;
+    }
+
+    // A number in its base unit (W, Wh, s)
+    function scaled(index, name, key, units, fallback, strict) {
+        const entry = read(index, name, key, strict);
+        return entry && isNum(entry.value) ? entry.value * (units[entry.unit] || fallback) : null;
+    }
+
+    // Everything the page shows of the storage system. Power in W, energy in Wh; null: missing
+    function storageModel(features) {
+        const index = featureIndex(features);
+        const watts = (name, key, strict) => scaled(index, name, key, POWER_UNITS, 1, strict);
+        const wattHours = (name, key, strict) => scaled(index, name, key, ENERGY_UNITS, 1, strict);
+
+        const serials = read(index, 'device.serial.internalComponents', 'vinList');
+        const serialList = serials && Array.isArray(serials.value) ? serials.value : [];
+
+        const model = {
+            pvStatus: str(index, 'photovoltaic.status', 'status'),
+            // The photovoltaic production is the only power that is delivered in kW
+            pvPower: scaled(index, 'photovoltaic.production.current', null, POWER_UNITS, 1000),
+            pvToday: wattHours('photovoltaic.production.cumulated', 'currentDay'),
+            pvTotal: wattHours('photovoltaic.production.cumulated', 'lifeCycle'),
+            pvPeak: num(index, 'photovoltaic.installedPeakPower'),
+            strings: COUNT_NAMES.slice(0, 3).map((name, i) => ({
+                id: i + 1,
+                voltage: num(index, 'photovoltaic.string.voltage', 'string' + name, true),
+                current: num(index, 'photovoltaic.string.current', 'string' + name, true),
+            })),
+
+            // Negative: energy goes into the battery; positive: it comes out of it
+            batteryPower: watts('ess.power'),
+            soc: num(index, 'ess.stateOfCharge'),
+            capacity: wattHours('ess.battery.usedAverage', 'averageUsableSystemEnergy'),
+            reserve: num(index, 'ess.configuration.backupBox'),
+            charged: wattHours('ess.transfer.charge.cumulated', 'lifeCycle'),
+            discharged: wattHours('ess.transfer.discharge.cumulated', 'lifeCycle'),
+            // Only modules with a capacity are installed
+            modules: COUNT_NAMES.map((name, i) => ({
+                id: i + 1,
+                serial: typeof serialList[i] === 'string' ? serialList[i] : '',
+                capacity: wattHours('ess.battery.usedAverage', 'usableEnergyModule' + name, true),
+            })).filter((module) => isNum(module.capacity) && module.capacity > 0),
+
+            // Positive: drawn from the grid; negative: fed into it
+            gridPower: watts('pcc.transfer.power.exchange'),
+            gridImport: wattHours('pcc.transfer.consumption.total'),
+            gridFeedIn: wattHours('pcc.transfer.feedIn.total'),
+            phases: COUNT_NAMES.slice(0, 3).map((name, i) => ({
+                label: 'L' + (i + 1),
+                current: num(index, 'pcc.ac.active.current', 'phase' + name, true),
+                active: watts('pcc.ac.active.power', 'phase' + name, true),
+                reactive: watts('pcc.ac.reactive.power', 'phase' + name, true),
+            })),
+
+            inverterPower: watts('ess.inverter.ac.power', 'activePower'),
+            systemType: str(index, 'ess.configuration.systemType'),
+            ambient: num(index, 'ess.sensors.temperature.ambient'),
+        };
+
+        // What the house consumes is not measured: it is what photovoltaics, battery and
+        // grid deliver together (charging and feed-in count negative)
+        model.housePower = isNum(model.pvPower) && isNum(model.batteryPower) && isNum(model.gridPower)
+            ? Math.max(0, model.pvPower + model.batteryPower + model.gridPower)
+            : null;
+        return model;
+    }
+
+    function wallboxModel(features) {
+        const index = featureIndex(features);
+        const status = str(index, 'vcs.session', 'status');
+        // Energy in Wh and duration in s of the current charging session
+        const energy = scaled(index, 'vcs.session.charging', 'energy', ENERGY_UNITS, 1000, true);
+        const time = scaled(index, 'vcs.session.charging', 'time', TIME_UNITS, 1, true);
+        return {
+            status,
+            energy,
+            time,
+            // The wallbox reports no power: it is the mean of the session, and only while the car charges
+            power: status === 'charging' && time > 0 && energy > 0 ? energy / (time / 3600) : 0,
+            name: [str(index, 'device.thirdparty.manufacturer'), str(index, 'device.thirdparty.model')].filter(Boolean).join(' '),
+        };
+    }
+
+    // charge, discharge or standby; null without a reading
+    function batteryState(power) {
+        if (!isNum(power)) return null;
+        if (power < -BATTERY_IDLE_W) return 'charge';
+        if (power > BATTERY_IDLE_W) return 'discharge';
+        return 'standby';
+    }
+
+    // import, feedin or idle; null without a reading
+    function gridState(power) {
+        if (!isNum(power)) return null;
+        if (power >= FLOW_MIN_W) return 'import';
+        if (power <= -FLOW_MIN_W) return 'feedin';
+        return 'idle';
+    }
+
+    function pvProduces(storage) {
+        return storage.pvStatus ? storage.pvStatus === 'production' : isNum(storage.pvPower) && storage.pvPower >= FLOW_MIN_W;
+    }
+
+    function pvStateWord(storage) {
+        if (storage.pvStatus) return PV_STATES[storage.pvStatus] || storage.pvStatus;
+        return isNum(storage.pvPower) ? (pvProduces(storage) ? PV_STATES.production : 'Keine Produktion') : PV_STATES.unknown;
+    }
+
+    function wallboxStateWord(wallbox) {
+        return WALLBOX_STATES[wallbox.status] || 'Nicht verbunden';
+    }
+
+    // ------------------------------------------------------------------
+    // Cards
+    // ------------------------------------------------------------------
+
+    // A corner of the energy flow: what it is, its power and a line about its state
+    function node(key, iconName, label, watts, sub, extra) {
+        return h('div', { class: 'en-node', 'data-node': key },
+            h('span', { class: 'en-node__label' }, icon(iconName), h('span', { class: 'vc-label', text: label })),
+            nodeValue(watts),
+            sub ? h('span', { class: 'en-node__sub' }, sub) : null,
+            extra);
+    }
+
+    function nodeValue(watts) {
+        return h('span', { class: 'en-node__value' + (isNum(watts) ? '' : ' is-missing') },
+            isNum(watts) ? [kilowatts(watts), h('span', { class: 'en-node__unit', text: 'kW' })] : '–');
+    }
+
+    // flow: fwd runs from left to right (on narrow cards from top to bottom), rev the other way
+    function link(key, flow, kind, running) {
+        return h('div', { class: 'vc-flowlink en-link', 'data-link': key, 'data-flow': flow, 'data-kind': kind, 'data-running': running, 'aria-hidden': 'true' },
+            h('span', { class: 'vc-flowlink__head' }));
+    }
+
+    function flowCard(storage, wallbox) {
+        const battery = batteryState(storage.batteryPower);
+        const grid = gridState(storage.gridPower);
+        const magnitude = (watts) => (isNum(watts) ? Math.abs(watts) : null);
+
+        const batterySub = [battery ? BATTERY_STATES[battery] : null, isNum(storage.soc) ? h('strong', { text: number(storage.soc, 0) + ' %' }) : null]
+            .filter(Boolean)
+            .flatMap((part, i) => (i ? [' · ', part] : [part]));
+
+        const charging = wallbox && wallbox.status === 'charging';
+        const wallboxPart = wallbox ? h('span', { class: 'en-node__part', 'data-active': charging, title: 'Mittel des Ladevorgangs' },
+            icon('en-wallbox'),
+            h('span', { text: 'Wallbox · ' + wallboxStateWord(wallbox).toLowerCase() }),
+            h('strong', { text: kilowatts(wallbox.power) + ' kW' })) : null;
+
+        const core = h('div', { class: 'en-core' },
+            icon('en-inverter'),
+            h('span', { class: 'vc-label', text: 'Wechselrichter' }),
+            nodeValue(storage.inverterPower),
+            h('span', { class: 'en-node__sub', text: 'Wirkleistung' }));
+
+        return card('flow', 'Energiefluss', 'energy', h('div', { class: 'en-flowbox' },
+            h('div', { class: 'en-flow' },
+                h('div', { class: 'vc-label en-flow__side', 'data-side': 'a', text: 'Erzeugung und Speicher' }),
+                h('div', { class: 'vc-label en-flow__side', 'data-side': 'b', text: 'Verbrauch und Netz' }),
+                node('pv', 'en-solar', 'Photovoltaik', storage.pvPower,
+                    isNum(storage.pvToday) ? ['Heute ', h('strong', { text: number(storage.pvToday / 1000, 1) + ' kWh' })] : pvStateWord(storage)),
+                link('pv', 'fwd', 'pv', isNum(storage.pvPower) && storage.pvPower >= FLOW_MIN_W),
+                core,
+                link('house', 'fwd', 'house', isNum(storage.housePower) && storage.housePower >= FLOW_MIN_W),
+                node('house', 'rooms', 'Haus', storage.housePower, isNum(storage.housePower) ? 'Verbrauch, berechnet' : 'Verbrauch nicht bestimmbar', wallboxPart),
+                node('battery', 'battery', 'Batterie', magnitude(storage.batteryPower), batterySub.length ? batterySub : null),
+                // Two streams can turn around: charging runs from the inverter to the battery,
+                // grid import from the grid to the inverter
+                link('battery', battery === 'charge' ? 'rev' : 'fwd', battery === 'charge' ? 'charging' : 'discharging', battery === 'charge' || battery === 'discharge'),
+                link('grid', grid === 'import' ? 'rev' : 'fwd', 'grid', grid === 'import' || grid === 'feedin'),
+                node('grid', 'en-grid', 'Netz', magnitude(storage.gridPower), grid ? GRID_STATES[grid] : null))));
+    }
+
+    function pvCard(storage) {
+        const produces = pvProduces(storage);
+        const share = isNum(storage.pvPower) && isNum(storage.pvPeak) && storage.pvPeak > 0 ? storage.pvPower / 1000 / storage.pvPeak * 100 : null;
+
+        const lead = readout('Leistung', isNum(storage.pvPower) ? kilowatts(storage.pvPower) : null, 'kW', '',
+            share === null ? '' : number(share, 0) + ' % der installierten Leistung');
+        lead.classList.add('en-lead');
+        if (share !== null) lead.lastChild.before(meter(share, 'en-meter--pv'));
+
+        const body = [lead, h('div', { class: 'vc-readouts en-figures' },
+            readout('Heute', isNum(storage.pvToday) ? number(storage.pvToday / 1000, 1) : null, 'kWh', 'sm'),
+            energyReadout('Gesamt', storage.pvTotal, 'sm'),
+            readout('Installiert', isNum(storage.pvPeak) ? number(storage.pvPeak, 1) : null, 'kWp', 'sm'))];
+
+        // The strings appear as soon as one of them carries current
+        if (storage.strings.some((string) => string.current > 0)) {
+            const value = (reading) => (isNum(reading) ? number(reading, 1) : null);
+            body.push(block('Strings', matrix('Spannung und Strom der Strings',
+                storage.strings.map((string) => h('span', { class: 'vc-state', title: string.current > STRING_MIN_A ? 'liefert Strom' : 'liefert keinen Strom' },
+                    h('span', { class: 'vc-lamp', 'data-state': string.current > STRING_MIN_A ? 'on' : null }),
+                    h('span', {}, h('span', { class: 'en-matrix__long', text: 'String ' }), String(string.id)))),
+                [
+                    ['Spannung', 'V', storage.strings.map((string) => value(string.voltage))],
+                    ['Strom', 'A', storage.strings.map((string) => value(string.current))],
+                ])));
+        }
+
+        return card('pv', 'Photovoltaik', 'en-solar', body, {
+            chip: stateChip(pvStateWord(storage), produces ? 'pv' : '', storage.pvStatus ? 'Status: ' + storage.pvStatus : ''),
+        });
+    }
+
+    function batteryCard(storage) {
+        const state = batteryState(storage.batteryPower);
+        const reserve = isNum(storage.reserve) && storage.reserve > 0 ? storage.reserve : null;
+
+        const lead = readout('Ladezustand', isNum(storage.soc) ? number(storage.soc, 0) : null, '%', 'xl');
+        lead.classList.add('en-lead', 'en-soc');
+        if (isNum(storage.soc)) {
+            const clamp = (percent) => Math.max(0, Math.min(100, percent)).toFixed(0) + '%';
+            lead.append(
+                h('div', { class: 'vc-tape', style: '--actual: ' + clamp(storage.soc) + (reserve === null ? '' : '; --target: ' + clamp(reserve)) },
+                    h('span', { class: 'vc-tape__fill' }),
+                    reserve === null ? null : h('span', { class: 'vc-tape__target', title: 'Notstromreserve ' + number(reserve, 0) + ' %' })),
+                h('div', { class: 'vc-tape__scale' }, h('span', { text: '0 %' }), h('span', { text: '100 %' })));
+        }
+
+        const powerLabel = state === 'charge' ? 'Ladeleistung' : state === 'discharge' ? 'Entladeleistung' : 'Leistung';
+        const rows = [isNum(storage.batteryPower)
+            ? kvRow(powerLabel, kilowatts(Math.abs(storage.batteryPower)), 'kW', 'Messwert: ' + number(storage.batteryPower, 0) + ' W (negativ: laden)')
+            : kvRow(powerLabel, '–')];
+        rows.push(isNum(storage.capacity)
+            ? kvRow('Kapazität', number(storage.capacity / 1000, 2), 'kWh · ' + number(storage.capacity, 0) + '\u00a0Wh', 'Nutzbare Kapazität aller Module')
+            : kvRow('Kapazität', '–', '', 'Nutzbare Kapazität aller Module'));
+        // The reserve is a setting: it carries the colour of its mark on the scale
+        const reserveRow = isNum(storage.reserve) ? kvRow('Notstromreserve', number(storage.reserve, 0), '%') : kvRow('Notstromreserve', '–');
+        if (reserve !== null) reserveRow.lastChild.classList.add('is-setpoint');
+        rows.push(reserveRow);
+        rows.push(energyRow('Geladen gesamt', storage.charged), energyRow('Entladen gesamt', storage.discharged));
+
+        return card('battery', 'Batterie', 'battery', [lead, h('dl', { class: 'vc-kv' }, rows)], {
+            chip: state ? stateChip(BATTERY_STATES[state], state === 'charge' ? 'charging' : state === 'discharge' ? 'discharging' : '') : null,
+        });
+    }
+
+    function gridCard(storage) {
+        const state = gridState(storage.gridPower);
+        const lead = readout(state === 'feedin' ? 'Einspeisung' : state === 'import' ? 'Netzbezug' : 'Austausch mit dem Netz',
+            isNum(storage.gridPower) ? kilowatts(Math.abs(storage.gridPower)) : null, 'kW');
+        lead.classList.add('en-lead');
+
+        const body = [lead, h('div', { class: 'vc-readouts en-figures' },
+            energyReadout('Bezug gesamt', storage.gridImport, 'sm'),
+            energyReadout('Einspeisung gesamt', storage.gridFeedIn, 'sm'))];
+
+        // The phases appear as soon as one of them carries current or power
+        if (storage.phases.some((phase) => (isNum(phase.current) && phase.current !== 0) || (isNum(phase.active) && phase.active !== 0))) {
+            const value = (reading, digits) => (isNum(reading) ? number(reading, digits) : null);
+            // The API delivers the active current only: the current shown is the apparent power by the nominal voltage
+            const current = (phase) => (isNum(phase.active) || isNum(phase.reactive)
+                ? Math.hypot(phase.active || 0, phase.reactive || 0) / GRID_VOLTAGE
+                : null);
+            body.push(block('Phasen am Netzanschluss', matrix('Strom und Leistung der Phasen',
+                storage.phases.map((phase) => phase.label),
+                [
+                    ['Strom', 'A', storage.phases.map((phase) => value(current(phase), 2)), 'Berechnet aus Wirk- und Blindleistung bei ' + GRID_VOLTAGE + ' V'],
+                    ['Wirkleistung', 'W', storage.phases.map((phase) => value(phase.active, 0)), 'Negativ: Einspeisung'],
+                    ['Blindleistung', 'W', storage.phases.map((phase) => value(phase.reactive, 0))],
+                ])));
+        }
+
+        return card('grid', 'Netz', 'en-grid', body, {
+            chip: state ? stateChip(GRID_STATES[state], state === 'idle' ? '' : 'grid') : null,
+        });
+    }
+
+    function wallboxCard(wallbox) {
+        const charging = wallbox.status === 'charging';
+        const lead = readout('Ladeleistung', kilowatts(wallbox.power), 'kW', '', charging ? 'Mittel des laufenden Ladevorgangs' : 'Es wird nicht geladen');
+        lead.classList.add('en-lead');
+
+        return card('wallbox', 'Wallbox', 'en-wallbox', [lead, h('dl', { class: 'vc-kv' },
+            isNum(wallbox.energy) ? kvRow('Energie des Ladevorgangs', number(wallbox.energy / 1000, 2), 'kWh') : kvRow('Energie des Ladevorgangs', '–'),
+            kvRow('Dauer des Ladevorgangs', isNum(wallbox.time) ? duration(wallbox.time) : '–'),
+            kvRow('Modell', wallbox.name || '–'))], {
+            chip: stateChip(wallboxStateWord(wallbox), charging ? 'charging' : '', wallbox.status ? 'Status: ' + wallbox.status : ''),
+        });
+    }
+
+    function modulesCard(storage) {
+        if (!storage.modules.length) return null;
+        return card('modules', 'Batteriemodule', 'battery', h('div', { class: 'vc-rows' }, storage.modules.map((module) =>
+            h('div', { class: 'vc-row en-module' },
+                h('span', { class: 'vc-row__main' },
+                    h('span', { class: 'vc-row__title', text: 'Modul ' + module.id }),
+                    h('span', { class: 'vc-row__sub', title: 'Seriennummer', text: module.serial || 'Seriennummer unbekannt' })),
+                h('span', { class: 'vc-row__value', title: 'Nutzbare Kapazität' },
+                    number(module.capacity / 1000, 2), ' ', h('small', { text: 'kWh · ' + number(module.capacity, 0) + '\u00a0Wh' }))))),
+        { chip: h('span', { class: 'vc-chip', text: String(storage.modules.length), title: 'Anzahl' }) });
+    }
+
+    function deviceCard(storage, device, wallboxDevice) {
+        const mono = (text) => h('span', { class: 'vc-mono', text });
+        const rows = [];
+        if (device) {
+            rows.push(kvRow('Produkt', ['Wechselrichter ', mono(device.modelId || '–')]));
+            rows.push(kvRow('Systemtyp', storage.systemType ? (SYSTEM_TYPES[storage.systemType] || storage.systemType) : '–'));
+            rows.push(kvRow('Gateway', device.gatewaySerial ? mono(device.gatewaySerial) : '–'));
+            rows.push(kvRow('Geräte-ID', mono(device.deviceId || '–')));
+            if (isNum(storage.ambient)) rows.push(kvRow('Umgebungstemperatur', number(storage.ambient, 1), '°C'));
+        }
+        if (wallboxDevice) {
+            if (device) rows.push(h('div', { class: 'vc-kv__group vc-label', text: 'Wallbox' }));
+            rows.push(kvRow('Modell', mono(wallboxDevice.modelId || '–')));
+            if (wallboxDevice.gatewaySerial && !(device && device.gatewaySerial === wallboxDevice.gatewaySerial)) {
+                rows.push(kvRow('Gateway', mono(wallboxDevice.gatewaySerial)));
+            }
+            rows.push(kvRow('Geräte-ID', mono(wallboxDevice.deviceId || '–')));
+        }
+        return card('device', device ? 'Gerät' : 'Wallbox-Gerät', 'gateway', h('dl', { class: 'vc-kv' }, rows));
+    }
+
+    // ------------------------------------------------------------------
+    // Page parts
+    // ------------------------------------------------------------------
+
+    function renderLamps(storage, wallbox) {
+        const lamps = [];
+        const join = (...parts) => parts.filter(Boolean).join(' · ');
+
+        if (storage) {
+            // While the sun delivers, the power says more than the word for it
+            const produces = pvProduces(storage);
+            if (storage.pvStatus || isNum(storage.pvPower)) {
+                lamps.push({ label: 'Photovoltaik', state: produces ? 'on' : 'off',
+                    value: produces && isNum(storage.pvPower) ? kilowatts(storage.pvPower) + ' kW' : pvStateWord(storage) });
+            }
+
+            const battery = batteryState(storage.batteryPower);
+            if (battery || isNum(storage.soc)) {
+                lamps.push({ label: 'Batterie', state: battery === 'charge' || battery === 'discharge' ? 'on' : 'off',
+                    value: join(battery ? BATTERY_STATES[battery] : '', isNum(storage.soc) ? number(storage.soc, 0) + ' %' : '') });
+            }
+
+            // The label names the direction, so that the value stays short
+            const grid = gridState(storage.gridPower);
+            if (grid) {
+                lamps.push({ label: grid === 'idle' ? 'Netz' : GRID_STATES[grid], state: grid === 'idle' ? 'off' : 'on',
+                    value: grid === 'idle' ? GRID_STATES.idle : kilowatts(Math.abs(storage.gridPower)) + ' kW' });
+            }
+
+            if (isNum(storage.housePower)) {
+                lamps.push({ label: 'Verbrauch Haus', state: storage.housePower >= FLOW_MIN_W ? 'on' : 'off', value: kilowatts(storage.housePower) + ' kW' });
+            }
+        }
+
+        if (wallbox) {
+            const charging = wallbox.status === 'charging';
+            lamps.push({ label: 'Wallbox', state: charging ? 'on' : 'off',
+                value: join(wallboxStateWord(wallbox), charging ? kilowatts(wallbox.power) + ' kW' : '') });
+        }
+
+        const box = $('enLamps');
+        box.textContent = '';
+        box.hidden = !lamps.length;
+        lamps.forEach((lamp) => box.append(lampbox(lamp)));
+    }
+
+    function notice(text, tone) {
+        return h('div', { class: 'vc-alert en-full', 'data-tone': tone || null }, icon(tone ? 'alert' : 'info'), h('span', { text }));
+    }
+
+    // features, deviceInfo: the storage system, or null if the house only has a wallbox.
+    // notices: lines above the cards
+    function renderVitocharge(features, deviceInfo, wallboxFeatures, wallboxDevice, notices) {
+        const storage = features ? storageModel(features) : null;
+        const wallbox = wallboxFeatures ? wallboxModel(wallboxFeatures) : null;
+
+        // Large cards left, small ones right; on narrow windows the order of data-card applies
+        const left = storage ? [flowCard(storage, wallbox), pvCard(storage), gridCard(storage)] : [wallboxCard(wallbox)];
+        const right = storage
+            ? [batteryCard(storage), wallbox ? wallboxCard(wallbox) : null, modulesCard(storage), deviceCard(storage, deviceInfo, wallboxDevice)]
+            : [deviceCard(null, null, wallboxDevice)];
+
+        const contentDiv = $('vitochargeContent');
+        contentDiv.textContent = '';
+        contentDiv.append(...(notices || []), h('div', { class: 'en-col' }, left), h('div', { class: 'en-col' }, right));
+        renderLamps(storage, wallbox);
+    }
+
+    function retryButton(text, force) {
+        const button = h('button', { type: 'button', class: 'vc-btn' }, icon('refresh'), h('span', { text }));
+        button.addEventListener('click', () => loadVitochargeData(force));
+        return button;
+    }
+
+    // A card that takes the place of the content: nothing found, failed, nothing connected.
+    // preview: what the page shows once there is something, as [icon, title, text] entries
+    function renderState(iconName, title, text, actions, preview) {
+        $('enLamps').hidden = true;
+        const contentDiv = $('vitochargeContent');
+        contentDiv.textContent = '';
+        contentDiv.append(h('section', { class: 'vc-card en-full vc-statecard' + (preview ? ' vc-statecard--preview' : '') },
+            h('div', { class: 'vc-statecard__lead' },
+                icon(iconName),
+                h('h2', { class: 'vc-statecard__title', text: title }),
+                [].concat(text).map((paragraph) => h('p', { class: 'vc-statecard__text', text: paragraph })),
+                actions ? h('div', { class: 'vc-statecard__actions' }, actions) : null),
+            preview ? h('div', { class: 'vc-statecard__preview' },
+                h('div', { class: 'vc-label', text: 'Das erscheint hier' }),
+                h('ul', { class: 'vc-statecard__list' }, preview.map(([itemIcon, strong, line]) => h('li', { class: 'vc-statecard__item' },
+                    icon(itemIcon),
+                    h('span', {}, h('strong', { text: strong }), h('span', { text: line })))))) : null));
+    }
+
+    function renderLoading() {
+        $('enLamps').hidden = true;
+        const contentDiv = $('vitochargeContent');
+        contentDiv.textContent = '';
+        contentDiv.append(h('section', { class: 'vc-card en-full en-loading', role: 'status' },
+            h('span', { class: 'vc-spinner' }),
+            h('p', { text: debugMode ? 'Beispieldaten werden geladen …' : 'Energiedaten werden geladen …' })));
+    }
+
+    function renderNoDevice() {
+        renderState('energy', 'Kein Energiesystem in diesem Haus gefunden', [
+            'Für dieses Haus meldet die Viessmann-API weder einen Stromspeicher mit Wechselrichter (Vitocharge, Gerätetyp „electricityStorage“) noch eine Wallbox (Gerätetyp „vehicleChargingStation“).',
+            'Photovoltaik, Batterie und Netz liest ViCockpit aus dem Vitocharge. Sobald er in der ViCare-App mit der Anlage verbunden ist, erscheint er hier von selbst.',
+        ], retryButton('Erneut prüfen', false), [
+            ['energy', 'Energiefluss', 'Was Photovoltaik, Batterie, Netz und Haus gerade leisten und wohin der Strom fließt'],
+            ['en-solar', 'Photovoltaik', 'Leistung, Ertrag von heute und gesamt, Spannung und Strom der Strings'],
+            ['battery', 'Batterie', 'Ladezustand, Lade- oder Entladeleistung, Kapazität und Module'],
+            ['en-grid', 'Netz und Wallbox', 'Bezug und Einspeisung mit Zählerständen und Phasen, Ladevorgang des Autos'],
+        ]);
+    }
+
+    function updateLastUpdate() {
+        const now = new Date();
+        const stamp = $('lastUpdate');
+        stamp.textContent = now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+        stamp.parentElement.title = 'Letzte Aktualisierung: ' + now.toLocaleTimeString('de-DE');
+    }
+
+    function setBusy(busy) {
+        const refresh = $('refreshBtn');
+        refresh.disabled = busy;
+        refresh.classList.toggle('is-busy', busy);
+    }
+
+    // devices: what the house has, for the line below its name
+    function setHead(house, devices) {
         if (debugMode) {
-            console.log('🔧 Loading mock data from /api/vitocharge/debug');
-            const response = await fetch('/api/vitocharge/debug');
-            if (!response.ok) {
-                throw new Error('Mock data API error: ' + response.status);
-            }
-            const features = await response.json();
-            const mockDevice = {
-                modelId: 'E3_VitoCharge_03',
-                deviceId: 'mock',
-                gatewaySerial: 'mock'
-            };
-
-            // Try to load wallbox debug data
-            let wallboxFeatures = null;
-            try {
-                const wallboxResponse = await fetch('/api/wallbox/debug');
-                if (wallboxResponse.ok) {
-                    wallboxFeatures = await wallboxResponse.json();
-                }
-            } catch (err) {
-                console.warn('No wallbox debug data available');
-            }
-
-            const mockWallboxDevice = wallboxFeatures ? {
-                modelId: 'E3_HEMS_VCS',
-                deviceId: 'eebus-1',
-                deviceType: 'vehicleChargingStation'
-            } : null;
-
-            renderVitocharge(features, mockDevice, wallboxFeatures, mockWallboxDevice);
-            updateLastUpdate();
+            $('currentInstallation').textContent = 'Beispieldaten';
+            $('installationLocation').textContent = 'Debug-Ansicht · Vitocharge VX3';
             return;
         }
+        $('currentInstallation').textContent = house
+            ? (house.name || house.location || 'Installation ' + house.installationId)
+            : (currentInstallationId ? 'Installation ' + currentInstallationId : 'Energie');
+        const parts = [];
+        if (house && house.name && house.location) parts.push(house.location);
+        if (devices) parts.push(devices);
+        $('installationLocation').textContent = parts.join(' · ');
+    }
 
-        // Normal mode: Use real API
-        const currentInstall = installations.find(i => i.installationId === currentInstallationId);
-        if (!currentInstall || !currentInstall.devices) {
-            throw new Error('Installation nicht gefunden');
-        }
+    // ------------------------------------------------------------------
+    // Loading
+    // ------------------------------------------------------------------
 
-        // Find Vitocharge device (electricityStorage)
-        const vitochargeDevice = currentInstall.devices.find(d => d.modelId && d.modelId.includes('VitoCharge'));
-        const wallboxDevice = currentInstall.devices.find(d => d.deviceType === 'vehicleChargingStation');
+    function featuresUrl(device, gatewaySerial, forceRefresh) {
+        return '/api/features?installationId=' + encodeURIComponent(currentInstallationId) +
+            '&gatewaySerial=' + encodeURIComponent(gatewaySerial) +
+            '&deviceId=' + encodeURIComponent(device.deviceId) +
+            (forceRefresh ? '&refresh=true' : '');
+    }
 
-        console.log('Devices in installation:', currentInstall.devices);
-        console.log('Vitocharge device found:', vitochargeDevice);
-        console.log('Wallbox device found:', wallboxDevice);
-
-        if (!vitochargeDevice) {
-            contentDiv.innerHTML = '<div class="no-devices">Kein Vitocharge-Gerät gefunden in dieser Installation.</div>';
-            return;
-        }
-
-        const gatewaySerial = vitochargeDevice.gatewaySerial || '';
-        const deviceId = vitochargeDevice.deviceId;
-
-        console.log('Loading Vitocharge:', {
-            installationId: currentInstallationId,
-            gatewaySerial: gatewaySerial,
-            deviceId: deviceId
-        });
-
-        const refreshParam = forceRefresh ? '&refresh=true' : '';
-        const response = await fetch(`/api/features?installationId=${currentInstallationId}&gatewaySerial=${gatewaySerial}&deviceId=${deviceId}${refreshParam}`);
-
+    // The sample data of the debug view: the storage system is required, the wallbox optional
+    async function loadDebugData() {
+        console.log('Debug mode: loading sample data from /api/vitocharge/debug');
+        const response = await fetch('/api/vitocharge/debug');
         if (!response.ok) {
-            throw new Error('API Fehler: ' + response.status);
+            throw new Error('Mock data API error: ' + response.status);
         }
-
         const features = await response.json();
 
-        // Load wallbox data if available
         let wallboxFeatures = null;
-        if (wallboxDevice) {
-            try {
-                const wallboxResponse = await fetch(`/api/features?installationId=${currentInstallationId}&gatewaySerial=${wallboxDevice.gatewaySerial || gatewaySerial}&deviceId=${wallboxDevice.deviceId}${refreshParam}`);
-                if (wallboxResponse.ok) {
-                    wallboxFeatures = await wallboxResponse.json();
-                }
-            } catch (err) {
-                console.warn('Could not load wallbox data:', err);
+        try {
+            const wallboxResponse = await fetch('/api/wallbox/debug');
+            if (wallboxResponse.ok) {
+                wallboxFeatures = await wallboxResponse.json();
             }
+        } catch (err) {
+            console.warn('No wallbox debug data available');
         }
-
-        renderVitocharge(features, vitochargeDevice, wallboxFeatures, wallboxDevice);
-        updateLastUpdate();
-
-    } catch (error) {
-        showError('Fehler beim Laden der Vitocharge-Daten: ' + error.message);
-        contentDiv.innerHTML = '<div class="error">Fehler beim Laden der Daten: ' + error.message + '</div>';
+        return { features, wallboxFeatures };
     }
-}
 
-function renderVitocharge(features, deviceInfo, wallboxFeatures = null, wallboxDevice = null) {
-    const contentDiv = document.getElementById('vitochargeContent');
-    contentDiv.className = 'vitocharge-container';
+    // forceRefresh: the server reads the values anew from the device instead of its cache.
+    // keepContent: the page stays as it is until the new values have arrived.
+    async function loadVitochargeData(forceRefresh, keepContent) {
+        const current = ++run;
+        setBusy(true);
 
-    // Helper function to extract feature value from Vitocharge
-    const getValue = (featureName) => {
-        for (const category of [features.temperatures, features.dhw, features.circuits,
-                               features.operatingModes, features.other]) {
-            if (category && category[featureName]) {
-                return category[featureName];
-            }
-        }
-        return null;
-    };
+        const contentDiv = $('vitochargeContent');
+        const showLoading = () => {
+            if (!keepContent || !contentDiv.querySelector('[data-card]')) renderLoading();
+        };
 
-    // Helper function to extract feature value from Wallbox
-    const getWallboxValue = (featureName) => {
-        if (!wallboxFeatures) return null;
-        for (const category of [wallboxFeatures.temperatures, wallboxFeatures.dhw, wallboxFeatures.circuits,
-                               wallboxFeatures.operatingModes, wallboxFeatures.other]) {
-            if (category && category[featureName]) {
-                return category[featureName];
-            }
-        }
-        return null;
-    };
+        try {
+            if (debugMode) {
+                setHead(null, null);
+                showLoading();
+                const data = await loadDebugData();
+                if (current !== run) return;
 
-    const getNestedValue = (featureName, propertyName) => {
-        const feature = getValue(featureName);
-        if (!feature) return null;
-
-        // If value is an object with nested properties
-        if (feature.value && typeof feature.value === 'object') {
-            const prop = feature.value[propertyName];
-
-            // Check if prop has a .value field (standard nested structure)
-            if (prop && typeof prop === 'object' && prop.value !== undefined) {
-                return prop.value;
+                renderVitocharge(data.features, DEBUG_STORAGE, data.wallboxFeatures, data.wallboxFeatures ? DEBUG_WALLBOX : null, [
+                    notice('Debug-Ansicht: Die Werte sind Beispieldaten aus /api/vitocharge/debug' +
+                        (data.wallboxFeatures ? ' und /api/wallbox/debug' : '') + ', nicht die Werte einer Anlage.'),
+                ]);
+                updateLastUpdate();
+                return;
             }
 
-            // Otherwise return prop directly if it exists
-            if (prop !== undefined) {
-                return prop;
-            }
-        }
+            const structure = await window.ViCockpit.ready;
+            if (current !== run) return;
 
-        // Fallback: Try direct access if value is not nested
-        if (feature.value !== undefined && feature.value !== null && typeof feature.value !== 'object') {
-            return feature.value;
-        }
+            // The shell knows the house; ?installationId= has priority there. Without a
+            // list of houses the parameter of the URL is still tried.
+            const house = window.ViCockpit.house();
+            currentInstallationId = house ? house.installationId : urlInstallationId;
+            setHead(house, null);
 
-        return null;
-    };
-
-    // Extract key data
-    const pvStatus = getNestedValue('photovoltaic.status', 'status') || 'unknown';
-    const pvProductionCurrent = getValue('photovoltaic.production.current')?.value || 0;
-    const pvProductionLifeCycle = getNestedValue('photovoltaic.production.cumulated', 'lifeCycle') || 0;
-    const pvProductionCurrentDay = getNestedValue('photovoltaic.production.cumulated', 'currentDay') || 0;
-    const pvInstalledPeakPower = getValue('photovoltaic.installedPeakPower')?.value || 0;
-
-    const batteryPower = getValue('ess.power')?.value || 0;
-    const batterySOC = getValue('ess.stateOfCharge')?.value || 0;
-    const batteryCapacity = getNestedValue('ess.battery.usedAverage', 'averageUsableSystemEnergy') || 0;
-    const batteryChargeLifeCycle = getNestedValue('ess.transfer.charge.cumulated', 'lifeCycle') || 0;
-    const batteryDischargeLifeCycle = getNestedValue('ess.transfer.discharge.cumulated', 'lifeCycle') || 0;
-
-    // Helper function to format energy values (Wh -> kWh -> MWh)
-    const formatEnergy = (wh) => {
-        if (wh >= 10000000) { // >= 10000 kWh
-            return `${(wh / 1000000).toFixed(1)} MWh`;
-        } else {
-            return `${(wh / 1000).toFixed(1)} kWh`;
-        }
-    };
-
-    // Extract wallbox data if available
-    let wallboxPower = 0;
-    let wallboxStatus = 'unknown';
-    let wallboxSessionEnergy = 0;
-    let wallboxSessionTime = 0;
-    let wallboxManufacturer = '';
-    let wallboxModel = '';
-
-    if (wallboxFeatures) {
-        // Session status (connected, charging, etc.)
-        const sessionStatus = getWallboxValue('vcs.session');
-        if (sessionStatus && sessionStatus.value) {
-            if (typeof sessionStatus.value === 'object' && sessionStatus.value.status) {
-                // Extract the status value - it's a nested FeatureValue object
-                const statusObj = sessionStatus.value.status;
-                wallboxStatus = typeof statusObj === 'object' ? (statusObj.value || statusObj) : statusObj;
-            } else if (typeof sessionStatus.value === 'string') {
-                wallboxStatus = sessionStatus.value;
-            }
-        }
-
-        // Current charging session data
-        const sessionCharging = getWallboxValue('vcs.session.charging');
-        if (sessionCharging && sessionCharging.value) {
-            // Extract energy value (can be nested in different ways)
-            if (sessionCharging.value.energy !== undefined) {
-                const energyValue = sessionCharging.value.energy;
-                wallboxSessionEnergy = typeof energyValue === 'object' ? (energyValue.value || 0) : (energyValue || 0);
+            if (!currentInstallationId) {
+                const failed = structure && structure.error;
+                renderState('energy',
+                    failed ? 'Die Anlagen konnten nicht geladen werden' : 'Noch keine Anlage verbunden',
+                    failed ? 'Meldung: ' + structure.error : 'Verbinde ein ViCare-Konto, dann erscheinen hier Photovoltaik, Batterie, Netz und Wallbox des Hauses.',
+                    h('a', { class: 'vc-btn vc-btn--primary', href: '/accounts', text: 'Konto einrichten' }));
+                return;
             }
 
-            // Extract time value (can be nested in different ways)
-            if (sessionCharging.value.time !== undefined) {
-                const timeValue = sessionCharging.value.time;
-                wallboxSessionTime = typeof timeValue === 'object' ? (timeValue.value || 0) : (timeValue || 0);
+            showLoading();
+
+            // The storage systems and wallboxes of all houses
+            const listResponse = await fetch('/api/vitocharge/devices');
+            if (!listResponse.ok) {
+                throw new Error('API Fehler: ' + listResponse.status);
             }
-        }
+            const installations = await listResponse.json();
+            if (current !== run) return;
 
-        // Calculate power from energy and time only if actively charging
-        // If connected but not charging, power should be 0
-        if (wallboxStatus === 'charging' && wallboxSessionTime > 0 && wallboxSessionEnergy > 0) {
-            wallboxPower = (wallboxSessionEnergy / (wallboxSessionTime / 3600)) * 1000; // Convert to W
-        } else {
-            wallboxPower = 0; // Not charging = 0 power
-        }
+            const installation = (Array.isArray(installations) ? installations : [])
+                .find((entry) => String(entry.installationId) === String(currentInstallationId));
+            const devices = (installation && installation.devices) || [];
+            const vitochargeDevice = devices.find((device) => device.modelId && device.modelId.includes('VitoCharge')) ||
+                devices.find((device) => device.deviceType === 'electricityStorage');
+            const wallboxDevice = devices.find((device) => device.deviceType === 'vehicleChargingStation');
+            console.log('Energy devices of installation ' + currentInstallationId + ':',
+                devices.map((device) => [device.deviceType, device.modelId, device.gatewaySerial, device.deviceId].join(' / ')));
 
-        // Device info
-        const manufacturer = getWallboxValue('device.thirdparty.manufacturer');
-        const model = getWallboxValue('device.thirdparty.model');
-        wallboxManufacturer = manufacturer?.value?.value || manufacturer?.value || '';
-        wallboxModel = model?.value?.value || model?.value || '';
-    }
+            if (!vitochargeDevice && !wallboxDevice) {
+                renderNoDevice();
+                updateLastUpdate();
+                return;
+            }
 
-    // Determine battery status from power value (more reliable than operationState)
-    // Negative = charging (Energie geht in die Batterie), Positive = discharging (Energie kommt aus der Batterie)
-    let batteryStatus = 'standby';
-    if (batteryPower < -100) { // Threshold to avoid noise
-        batteryStatus = 'charge';
-    } else if (batteryPower > 100) {
-        batteryStatus = 'discharge';
-    }
+            const gatewaySerial = (vitochargeDevice || wallboxDevice).gatewaySerial || '';
+            const [response, wallboxResponse] = await Promise.all([
+                vitochargeDevice ? fetch(featuresUrl(vitochargeDevice, gatewaySerial, forceRefresh)) : null,
+                // The wallbox is an addition to the storage system: without its values the rest is still shown
+                wallboxDevice
+                    ? fetch(featuresUrl(wallboxDevice, wallboxDevice.gatewaySerial || gatewaySerial, forceRefresh)).catch((err) => {
+                        if (!vitochargeDevice) throw err;
+                        console.warn('Could not load wallbox data:', err);
+                        return null;
+                    })
+                    : null,
+            ]);
+            if ((vitochargeDevice && !response.ok) || (!vitochargeDevice && !wallboxResponse.ok)) {
+                throw new Error('API Fehler: ' + (vitochargeDevice ? response : wallboxResponse).status);
+            }
 
-    const gridPower = getValue('pcc.transfer.power.exchange')?.value || 0;
-    const gridConsumptionTotal = getValue('pcc.transfer.consumption.total')?.value || 0;
-    const gridFeedInTotal = getValue('pcc.transfer.feedIn.total')?.value || 0;
+            const features = vitochargeDevice ? await response.json() : null;
+            const wallboxFeatures = wallboxResponse && wallboxResponse.ok ? await wallboxResponse.json() : null;
+            if (current !== run) return;
 
-    const inverterPowerActive = getNestedValue('ess.inverter.ac.power', 'activePower') || 0;
-    const systemType = getValue('ess.configuration.systemType')?.value || 'unknown';
-    const backupReserve = getValue('ess.configuration.backupBox')?.value || 0;
-    const ambientTemp = getNestedValue('ess.sensors.temperature.ambient', 'value') || null;
+            const notices = [];
+            if (!vitochargeDevice) {
+                notices.push(notice('Dieses Haus hat eine Wallbox, aber keinen Stromspeicher mit Wechselrichter (Vitocharge). Photovoltaik, Batterie und Netz erscheinen, sobald ein Vitocharge verbunden ist.'));
+            } else if (wallboxDevice && !wallboxFeatures) {
+                notices.push(notice('Die Wallbox konnte nicht geladen werden' + (wallboxResponse ? ' (HTTP ' + wallboxResponse.status + ')' : '') +
+                    '. Die übrigen Werte werden trotzdem angezeigt.', 'warn'));
+            }
 
-    // PV String details
-    const pvStringVoltages = {
-        one: getNestedValue('photovoltaic.string.voltage', 'stringOne') || 0,
-        two: getNestedValue('photovoltaic.string.voltage', 'stringTwo') || 0,
-        three: getNestedValue('photovoltaic.string.voltage', 'stringThree') || 0
-    };
-    const pvStringCurrents = {
-        one: getNestedValue('photovoltaic.string.current', 'stringOne') || 0,
-        two: getNestedValue('photovoltaic.string.current', 'stringTwo') || 0,
-        three: getNestedValue('photovoltaic.string.current', 'stringThree') || 0
-    };
-
-    // Grid phase details
-    const gridCurrents = {
-        phaseOne: getNestedValue('pcc.ac.active.current', 'phaseOne') || 0,
-        phaseTwo: getNestedValue('pcc.ac.active.current', 'phaseTwo') || 0,
-        phaseThree: getNestedValue('pcc.ac.active.current', 'phaseThree') || 0
-    };
-    const gridActivePower = {
-        phaseOne: getNestedValue('pcc.ac.active.power', 'phaseOne') || 0,
-        phaseTwo: getNestedValue('pcc.ac.active.power', 'phaseTwo') || 0,
-        phaseThree: getNestedValue('pcc.ac.active.power', 'phaseThree') || 0
-    };
-    const gridReactivePower = {
-        phaseOne: getNestedValue('pcc.ac.reactive.power', 'phaseOne') || 0,
-        phaseTwo: getNestedValue('pcc.ac.reactive.power', 'phaseTwo') || 0,
-        phaseThree: getNestedValue('pcc.ac.reactive.power', 'phaseThree') || 0
-    };
-
-    // Battery modules
-    const modules = [];
-    const moduleSerials = getNestedValue('device.serial.internalComponents', 'vinList') || [];
-    for (let i = 1; i <= 6; i++) {
-        const moduleName = ['One', 'Two', 'Three', 'Four', 'Five', 'Six'][i-1];
-        const capacityWh = getNestedValue('ess.battery.usedAverage', `usableEnergyModule${moduleName}`);
-        // Nur Module mit Kapazität > 0 Wh anzeigen
-        if (capacityWh && capacityWh > 0) {
-            modules.push({
-                id: i,
-                serial: moduleSerials[i-1] || 'Unknown',
-                capacityWh: capacityWh,
-                capacityKWh: (capacityWh / 1000).toFixed(2)
-            });
+            setHead(house, [vitochargeDevice ? 'Vitocharge VX3' : '', wallboxDevice ? 'Wallbox' : ''].filter(Boolean).join(' und '));
+            renderVitocharge(features, vitochargeDevice || null, wallboxFeatures, wallboxDevice || null, notices);
+            updateLastUpdate();
+        } catch (error) {
+            if (current !== run) return;
+            showError('Fehler beim Laden der Energiedaten: ' + error.message);
+            if (debugMode) {
+                renderState('alert', 'Die Beispieldaten konnten nicht geladen werden', [
+                    'Fehler beim Laden der Daten: ' + error.message,
+                    'Die Debug-Ansicht liest die Datei events/vitocharge.json aus dem Arbeitsverzeichnis des Servers, für die Wallbox zusätzlich events/wallbox.json. Fehlt die erste, antwortet der Server mit 404.',
+                ], retryButton('Erneut versuchen', false));
+            } else {
+                renderState('alert', 'Die Energiedaten konnten nicht geladen werden', 'Fehler beim Laden der Daten: ' + error.message,
+                    retryButton('Erneut versuchen', false));
+            }
+        } finally {
+            if (current === run) setBusy(false);
         }
     }
 
-    // Determine battery status class
-    let batteryStatusClass = '';
-    if (batteryStatus === 'charge') {
-        batteryStatusClass = 'charging';
-    } else if (batteryStatus === 'discharge') {
-        batteryStatusClass = 'discharging';
-    }
+    // ------------------------------------------------------------------
+    // Start
+    // ------------------------------------------------------------------
 
-    // Determine PV status emoji
-    let pvStatusEmoji = '⚫';
-    let pvStatusText = pvStatus;
-    if (pvStatus === 'production') {
-        pvStatusEmoji = '🟢';
-        pvStatusText = 'Produktion';
-    }
+    // The button reads past the cache of the server
+    $('refreshBtn').addEventListener('click', () => loadVitochargeData(true, true));
 
-    // Determine battery status emoji and text
-    let batteryStatusEmoji = '⚫';
-    let batteryStatusText = batteryStatus;
-    if (batteryStatus === 'charge') {
-        batteryStatusEmoji = '🔵';
-        batteryStatusText = 'Laden';
-    } else if (batteryStatus === 'discharge') {
-        batteryStatusEmoji = '🔴';
-        batteryStatusText = 'Entladen';
-    } else if (batteryStatus === 'standby') {
-        batteryStatusEmoji = '⚪';
-        batteryStatusText = 'Standby';
-    }
-
-    let html = '';
-
-    // Power Flow Diagram
-    html += `
-        <div class="power-flow">
-            <div class="section-header">🔋 Energiefluss</div>
-            <div class="flow-diagram">
-                <div class="flow-node">
-                    <div class="flow-node-icon">☀️</div>
-                    <div class="flow-node-label">PV-Produktion</div>
-                    <div class="flow-node-value">${formatNum(pvProductionCurrent)} kW</div>
-                </div>
-                <div class="flow-arrow">→</div>
-                <div class="flow-node">
-                    <div class="flow-node-icon">🔌</div>
-                    <div class="flow-node-label">Wechselrichter</div>
-                    <div class="flow-node-value">${formatNum(inverterPowerActive / 1000)} kW</div>
-                </div>
-                <div class="flow-arrow ${batteryPower > 0 ? 'reverse' : ''}">→</div>
-                <div class="flow-node">
-                    <div class="flow-node-icon">🔋</div>
-                    <div class="flow-node-label">Batterie</div>
-                    <div class="flow-node-value">${formatNum(Math.abs(batteryPower) / 1000)} kW</div>
-                </div>
-                <div class="flow-arrow ${gridPower < 0 ? 'reverse' : ''}">→</div>
-                <div class="flow-node">
-                    <div class="flow-node-icon">🏠</div>
-                    <div class="flow-node-label">Netzbezug</div>
-                    <div class="flow-node-value">${formatNum(Math.abs(gridPower) / 1000)} kW</div>
-                </div>
-                ${wallboxFeatures ? `
-                <div class="flow-arrow">→</div>
-                <div class="flow-node ${wallboxStatus === 'charging' ? 'active' : ''}">
-                    <div class="flow-node-icon">🚗</div>
-                    <div class="flow-node-label">Wallbox</div>
-                    <div class="flow-node-value">${formatNum(Math.abs(wallboxPower) / 1000)} kW</div>
-                </div>
-                ` : ''}
-            </div>
-        </div>
-    `;
-
-    // Overview Grid (Photovoltaik + Batterie)
-    html += '<div class="overview-grid">';
-
-    // Photovoltaik Card
-    html += `
-        <div class="section-card">
-            <div class="section-header">☀️ Photovoltaik</div>
-            <div class="status-box pv-status">
-                <div class="status-label">PV Status</div>
-                <div class="status-value">${pvStatusEmoji} ${pvStatusText}</div>
-            </div>
-            <div class="metrics-grid">
-                <div class="metric-item">
-                    <div class="metric-label">PV Produktion</div>
-                    <div class="metric-value">${formatNum(pvProductionCurrent)} <span class="metric-unit">kW</span></div>
-                </div>
-                <div class="metric-item">
-                    <div class="metric-label">Peak Power</div>
-                    <div class="metric-value">${formatNum(pvInstalledPeakPower)} <span class="metric-unit">kWp</span></div>
-                </div>
-                <div class="metric-item">
-                    <div class="metric-label">Heute</div>
-                    <div class="metric-value">${formatNum(pvProductionCurrentDay / 1000)} <span class="metric-unit">kWh</span></div>
-                </div>
-                <div class="metric-item">
-                    <div class="metric-label">Gesamt</div>
-                    <div class="metric-value">${formatNum(pvProductionLifeCycle / 1000000)} <span class="metric-unit">MWh</span></div>
-                </div>
-            </div>
-    `;
-
-    // PV String Details (only if at least one string is active)
-    const hasActiveStrings = pvStringCurrents.one > 0 || pvStringCurrents.two > 0 || pvStringCurrents.three > 0;
-    if (hasActiveStrings) {
-        html += `
-            <div style="margin-top: 15px; padding-top: 15px; border-top: 1px solid rgba(255,255,255,0.1);">
-                <div style="font-size: 14px; color: #a0a0b0; margin-bottom: 10px; font-weight: 600;">🔌 PV-Strings</div>
-                <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;">
-        `;
-
-        const strings = [
-            { name: 'String 1', voltage: pvStringVoltages.one, current: pvStringCurrents.one },
-            { name: 'String 2', voltage: pvStringVoltages.two, current: pvStringCurrents.two },
-            { name: 'String 3', voltage: pvStringVoltages.three, current: pvStringCurrents.three }
-        ];
-
-        strings.forEach(str => {
-            const isActive = str.current > 0.1;
-            const statusColor = isActive ? '#10b981' : '#6b7280';
-            const statusIcon = isActive ? '🟢' : '⚫';
-
-            html += `
-                <div style="background: rgba(255,255,255,0.03); padding: 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1);">
-                    <div style="font-size: 11px; color: #a0a0b0; margin-bottom: 4px;">${statusIcon} ${str.name}</div>
-                    <div style="font-size: 13px; color: ${statusColor}; font-weight: 600;">${formatNum(str.voltage)} V</div>
-                    <div style="font-size: 12px; color: #a0a0b0;">${formatNum(str.current)} A</div>
-                </div>
-            `;
-        });
-
-        html += `
-                </div>
-            </div>
-        `;
-    }
-
-    html += `</div>`;
-
-    // Batterie Card
-    html += `
-        <div class="section-card">
-            <div class="section-header">🔋 Batterie</div>
-            <div class="status-box battery-status ${batteryStatusClass}">
-                <div class="status-label">Batteriestatus</div>
-                <div class="status-value ${batteryStatusClass}">${batteryStatusEmoji} ${batteryStatusText}</div>
-            </div>
-            <div class="metrics-grid">
-                <div class="metric-item">
-                    <div class="metric-label">Batterieleistung</div>
-                    <div class="metric-value">${formatNum(batteryPower / 1000)} <span class="metric-unit">kW</span></div>
-                </div>
-                <div class="metric-item">
-                    <div class="metric-label">Batterieladezustand</div>
-                    <div class="metric-value">${batterySOC} <span class="metric-unit">%</span></div>
-                </div>
-                <div class="metric-item">
-                    <div class="metric-label">Gesamtkapazität</div>
-                    <div class="metric-value">${Math.round(batteryCapacity)} <span class="metric-unit">Wh</span> <span style="font-size: 0.8em; color: #a0a0b0;">(${(batteryCapacity / 1000).toFixed(2)} kWh)</span></div>
-                </div>
-                <div class="metric-item">
-                    <div class="metric-label">Notstromreserve</div>
-                    <div class="metric-value">${backupReserve} <span class="metric-unit">%</span></div>
-                </div>
-            </div>
-        </div>
-    `;
-
-    // Wallbox Card (if available)
-    if (wallboxFeatures) {
-        const statusEmoji = wallboxStatus === 'charging' ? '🔌' : wallboxStatus === 'connected' ? '🔗' : '⚫';
-        const statusText = wallboxStatus === 'charging' ? 'Lädt' : wallboxStatus === 'connected' ? 'Verbunden' : 'Nicht verbunden';
-        const statusClass = wallboxStatus === 'charging' ? 'charging' : '';
-
-        // Format session time
-        const hours = Math.floor(wallboxSessionTime / 3600);
-        const minutes = Math.floor((wallboxSessionTime % 3600) / 60);
-        const sessionTimeFormatted = `${hours}h ${minutes}min`;
-
-        html += `
-            <div class="section-card">
-                <div class="section-header">🚗 Wallbox</div>
-                <div class="status-box ${statusClass}">
-                    <div class="status-label">Status</div>
-                    <div class="status-value ${statusClass}">${statusEmoji} ${statusText}</div>
-                </div>
-                <div class="metrics-grid">
-                    <div class="metric-item">
-                        <div class="metric-label">Ladeleistung</div>
-                        <div class="metric-value">${formatNum(wallboxPower / 1000)} <span class="metric-unit">kW</span></div>
-                    </div>
-                    <div class="metric-item">
-                        <div class="metric-label">Session-Energie</div>
-                        <div class="metric-value">${(wallboxSessionEnergy || 0).toFixed(2)} <span class="metric-unit">kWh</span></div>
-                    </div>
-                    <div class="metric-item">
-                        <div class="metric-label">Ladezeit (Session)</div>
-                        <div class="metric-value">${sessionTimeFormatted}</div>
-                    </div>
-                    <div class="metric-item">
-                        <div class="metric-label">Modell</div>
-                        <div class="metric-value" style="font-size: 0.85em;">${wallboxManufacturer} ${wallboxModel}</div>
-                    </div>
-                </div>
-            </div>
-        `;
-    }
-
-    html += '</div>'; // Close overview-grid
-
-    // Battery Modules
-    if (modules.length > 0) {
-        html += `
-            <div class="battery-modules">
-                <div class="section-header">🔋 Batteriemodule</div>
-                <div class="modules-grid">
-        `;
-        modules.forEach(module => {
-            html += `
-                <div class="module-card">
-                    <div class="module-header">Batteriemodul ${module.id}</div>
-                    <div class="module-info">
-                        <span class="module-info-label">Seriennummer:</span>
-                        <span class="module-info-value">${module.serial}</span>
-                    </div>
-                    <div class="module-info">
-                        <span class="module-info-label">Kapazität:</span>
-                        <span class="module-info-value">${Math.round(module.capacityWh)} Wh (${module.capacityKWh} kWh)</span>
-                    </div>
-                </div>
-            `;
-        });
-        html += `
-                </div>
-            </div>
-        `;
-    }
-
-    // Statistics Section
-    html += `
-        <div class="statistics-section">
-            <div class="section-header">📊 Statistiken</div>
-            <div class="stats-grid">
-                <div class="stat-card">
-                    <div class="stat-card-label">Laden Gesamt</div>
-                    <div class="stat-card-value">${formatEnergy(batteryChargeLifeCycle)}</div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-card-label">Entladen Gesamt</div>
-                    <div class="stat-card-value">${formatEnergy(batteryDischargeLifeCycle)}</div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-card-label">Netzbezug Gesamt</div>
-                    <div class="stat-card-value">${formatEnergy(gridConsumptionTotal)}</div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-card-label">Netzeinspeisung Gesamt</div>
-                    <div class="stat-card-value">${formatEnergy(gridFeedInTotal)}</div>
-                </div>
-            </div>
-    `;
-
-    // Grid Phase Details
-    const hasPhaseCurrent = gridCurrents.phaseOne > 0 || gridCurrents.phaseTwo > 0 || gridCurrents.phaseThree > 0;
-    if (hasPhaseCurrent) {
-        html += `
-            <div style="margin-top: 20px; padding-top: 20px; border-top: 1px solid rgba(255,255,255,0.1);">
-                <div style="font-size: 16px; color: #fff; margin-bottom: 15px; font-weight: 600;">⚡ Netzphasen</div>
-                <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px;">
-        `;
-
-        const phases = [
-            { name: 'L1', current: gridCurrents.phaseOne, active: gridActivePower.phaseOne, reactive: gridReactivePower.phaseOne },
-            { name: 'L2', current: gridCurrents.phaseTwo, active: gridActivePower.phaseTwo, reactive: gridReactivePower.phaseTwo },
-            { name: 'L3', current: gridCurrents.phaseThree, active: gridActivePower.phaseThree, reactive: gridReactivePower.phaseThree }
-        ];
-
-        phases.forEach(phase => {
-            // Calculate apparent power S = √(P² + Q²)
-            const apparentPower = Math.sqrt(Math.pow(phase.active, 2) + Math.pow(phase.reactive, 2));
-            const totalPower = apparentPower.toFixed(0);
-
-            // Calculate power factor cos(φ) = P / S
-            const cosPhi = phase.active / apparentPower;
-
-            // Calculate current using I = P / (U × cos(φ)) where U = 230V nominal
-            const calculatedCurrent = (phase.active / (230 * cosPhi)).toFixed(2);
-
-            html += `
-                <div style="background: rgba(255,255,255,0.03); padding: 15px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1);">
-                    <div style="font-size: 14px; color: #667eea; font-weight: 600; margin-bottom: 8px;">Phase ${phase.name}</div>
-                    <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-                        <span style="font-size: 12px; color: #a0a0b0;">Strom:</span>
-                        <span style="font-size: 13px; color: #e0e0e0; font-weight: 600;">${calculatedCurrent} A</span>
-                    </div>
-                    <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-                        <span style="font-size: 12px; color: #a0a0b0;">Wirkleistung:</span>
-                        <span style="font-size: 13px; color: #e0e0e0;">${phase.active} W</span>
-                    </div>
-                    <div style="display: flex; justify-content: space-between;">
-                        <span style="font-size: 12px; color: #a0a0b0;">Blindleistung:</span>
-                        <span style="font-size: 13px; color: ${phase.reactive < 0 ? '#ef4444' : '#10b981'};">${Math.round(phase.reactive)} W</span>
-                    </div>
-                </div>
-            `;
-        });
-
-        html += `
-                </div>
-            </div>
-        `;
-    }
-
-    html += `</div>`;
-
-    // Device Info
-    html += `
-        <div class="device-info-section">
-            <div class="section-header">ℹ️ Geräteinformationen</div>
-            <div class="info-grid">
-                <div class="info-item">
-                    <span class="info-item-label">Produktname:</span>
-                    <span class="info-item-value">Wechselrichter ${deviceInfo.modelId}</span>
-                </div>
-                <div class="info-item">
-                    <span class="info-item-label">Systemtyp:</span>
-                    <span class="info-item-value">${systemType === 'hybrid' ? 'Hybrid' : systemType}</span>
-                </div>
-                <div class="info-item">
-                    <span class="info-item-label">Gateway:</span>
-                    <span class="info-item-value">${deviceInfo.gatewaySerial || 'N/A'}</span>
-                </div>
-                <div class="info-item">
-                    <span class="info-item-label">Device ID:</span>
-                    <span class="info-item-value">${deviceInfo.deviceId}</span>
-                </div>
-                ${ambientTemp !== null ? `
-                <div class="info-item">
-                    <span class="info-item-label">Umgebungstemperatur:</span>
-                    <span class="info-item-value">${formatNum(ambientTemp)} °C</span>
-                </div>
-                ` : ''}
-            </div>
-        </div>
-    `;
-
-    contentDiv.innerHTML = html;
-}
-
-function formatNum(value) {
-    if (value === null || value === undefined) return '--';
-    return Number(value).toFixed(1);
-}
-
-function updateLastUpdate() {
-    const now = new Date();
-    document.getElementById('lastUpdate').textContent = now.toLocaleTimeString('de-DE');
-}
-
-function showError(message) {
-    const errorDiv = document.getElementById('errorContainer');
-    errorDiv.innerHTML = `<div class="error-message">${message}</div>`;
-    setTimeout(() => {
-        errorDiv.innerHTML = '';
-    }, 5000);
-}
-
-function startAutoRefresh() {
-    // Refresh every 30 seconds
-    if (autoRefreshInterval) {
-        clearInterval(autoRefreshInterval);
-    }
-    autoRefreshInterval = setInterval(() => {
-        loadVitochargeData(false);
-    }, 30000);
-}
-
-// Event listeners
-document.getElementById('installationSelect').addEventListener('change', (e) => {
-    currentInstallationId = e.target.value;
-    // Update URL
-    const url = new URL(window.location);
-    url.searchParams.set('installationId', currentInstallationId);
-    window.history.pushState({}, '', url);
+    // The house is switched in the navigation, without loading the page again
+    window.ViCockpit.onHouseChange((house) => {
+        history.replaceState(null, '', window.location.pathname + '?installationId=' + encodeURIComponent(house.installationId) + (debugMode ? '&debug' : ''));
+        loadVitochargeData();
+    });
 
     loadVitochargeData();
-});
-
-document.getElementById('refreshBtn').addEventListener('click', () => {
-    loadVitochargeData(true);
-});
-
-// Initialize
-init();
+})();

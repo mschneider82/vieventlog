@@ -1,0 +1,5 @@
+# Real secrets: never commit credentials
+secret.yaml
+
+# Own kustomization (namespace, registry, host, storage class of a cluster), see README.md
+kustomization.yaml

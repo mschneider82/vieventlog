@@ -1,0 +1,513 @@
+/* ViCockpit shell: the navigation that frames every page.
+ *
+ * Everything here is a vc- class, links and buttons are reset with "all: unset" and
+ * their rules use two classes, so that no page style can reach into the navigation.
+ * templates/partials/head.html loads this file after the page's own styles.
+ *
+ * Narrow ("rail") and wide navigation differ only in the custom properties below,
+ * so the rail can be chosen by the user and by the window width alike.
+ */
+
+:root {
+    --vc-nav-w: 236px;
+    --vc-top-h: 0px;
+    --vc-wide: block;          /* display of parts that only the wide navigation shows */
+    --vc-wide-flex: flex;
+    --vc-wide-inline: inline;
+    --vc-rail: none;           /* display of parts that only the rail shows */
+    --vc-justify: flex-start;
+    --vc-item-pad: 12px;
+    --vc-theme-dir: row;
+}
+
+:root[data-vc-nav="rail"] {
+    --vc-nav-w: 68px;
+    --vc-wide: none;
+    --vc-wide-flex: none;
+    --vc-wide-inline: none;
+    --vc-rail: block;
+    --vc-justify: center;
+    --vc-item-pad: 0px;
+    --vc-theme-dir: column;
+}
+
+@media (max-width: 1100px) {
+    :root {
+        --vc-nav-w: 68px;
+        --vc-wide: none;
+        --vc-wide-flex: none;
+        --vc-wide-inline: none;
+        --vc-rail: block;
+        --vc-justify: center;
+        --vc-item-pad: 0px;
+        --vc-theme-dir: column;
+    }
+}
+
+/* Phones: a bar on top, the navigation slides in as a drawer */
+@media (max-width: 768px) {
+    :root,
+    :root[data-vc-nav="rail"] {
+        --vc-nav-w: 0px;
+        --vc-top-h: 52px;
+        --vc-wide: block;
+        --vc-wide-flex: flex;
+        --vc-wide-inline: inline;
+        --vc-rail: none;
+        --vc-justify: flex-start;
+        --vc-item-pad: 12px;
+        --vc-theme-dir: row;
+    }
+}
+
+body.vc-body {
+    margin-left: var(--vc-nav-w);
+    margin-top: var(--vc-top-h);
+}
+
+.vc-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+.vc-icon {
+    width: 20px;
+    height: 20px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* --- Reset inside the shell ------------------------------------------------ */
+
+.vc-nav,
+.vc-topbar {
+    color: var(--color-text);
+    font: 500 14px/1.3 var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: normal;
+    text-align: left;
+}
+
+.vc-nav *,
+.vc-topbar * { box-sizing: border-box; }
+
+.vc-nav a,
+.vc-nav button,
+.vc-topbar a,
+.vc-topbar button {
+    all: unset;
+    box-sizing: border-box;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* "all: unset" also removes the display of the hidden attribute */
+.vc-nav [hidden],
+.vc-topbar [hidden] { display: none !important; }
+
+.vc-nav a:focus-visible,
+.vc-nav button:focus-visible,
+.vc-topbar a:focus-visible,
+.vc-topbar button:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+}
+
+/* --- Navigation ------------------------------------------------------------ */
+
+.vc-nav {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: var(--vc-nav-w);
+    display: flex;
+    flex-direction: column;
+    padding: 14px 10px 10px;
+    background: var(--color-surface);
+    border-right: 1px solid var(--color-border);
+    overflow: hidden;
+}
+
+.vc-nav .vc-brand,
+.vc-topbar .vc-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--color-text-strong);
+}
+
+.vc-nav .vc-brand {
+    flex: none;
+    height: 36px;
+    margin-bottom: 14px;
+    padding: 0 calc(var(--vc-item-pad) * 0.66);
+    justify-content: var(--vc-justify);
+}
+
+.vc-brand__mark {
+    width: 28px;
+    height: 28px;
+    flex: none;
+    fill: none;
+    stroke-width: 2.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.vc-brand__dial { stroke: currentColor; }
+.vc-brand__v { stroke: var(--color-accent); }
+
+.vc-brand__name {
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+}
+
+.vc-nav .vc-brand__name { display: var(--vc-wide); }
+
+/* House */
+
+.vc-house {
+    position: relative;
+    display: var(--vc-wide);
+    flex: none;
+    margin-bottom: 14px;
+}
+
+.vc-nav .vc-house__btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 8px 12px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface-sunken);
+}
+
+.vc-nav .vc-house__btn:disabled { cursor: default; }
+
+.vc-nav .vc-house__btn:not(:disabled):hover {
+    border-color: var(--color-border-strong);
+    background: var(--color-surface-hover);
+    transform: none;
+    box-shadow: none;
+}
+
+.vc-house__text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+}
+
+.vc-house__label,
+.vc-nav__section {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: var(--tracking-caps);
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+}
+
+.vc-house__name {
+    overflow: hidden;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--color-text-strong);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-house__chevron { color: var(--color-text-muted); }
+.vc-house__btn:disabled .vc-house__chevron { display: none; }
+
+.vc-house__menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    left: 0;
+    z-index: 2;
+    max-height: 50vh;
+    padding: 4px;
+    overflow-y: auto;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface-alt);
+    box-shadow: var(--shadow-raised);
+}
+
+.vc-nav .vc-house__option {
+    display: block;
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: var(--radius-md);
+    color: var(--color-text);
+}
+
+.vc-nav .vc-house__option:hover {
+    background: var(--color-surface-hover);
+    transform: none;
+    box-shadow: none;
+}
+
+.vc-nav .vc-house__option[aria-current="true"] {
+    background: var(--color-accent-soft);
+    color: var(--color-text-strong);
+}
+
+.vc-house__option small {
+    display: block;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--color-text-muted);
+}
+
+/* Entries */
+
+.vc-nav__list {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 0;
+    margin: 0 -10px;
+    padding: 0 10px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+}
+
+.vc-nav .vc-nav__item {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: var(--vc-justify);
+    gap: 12px;
+    width: 100%;
+    min-height: 38px;
+    padding: 0 var(--vc-item-pad);
+    border-radius: var(--radius-md);
+    color: var(--color-text-muted);
+    transition: background var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
+}
+
+.vc-nav .vc-nav__item:hover {
+    background: var(--color-surface-hover);
+    color: var(--color-text-strong);
+    transform: none;
+    box-shadow: none;
+}
+
+.vc-nav .vc-nav__item[aria-current="page"] {
+    background: var(--color-accent-soft);
+    color: var(--color-text-strong);
+}
+
+.vc-nav .vc-nav__item[aria-current="page"] .vc-icon { color: var(--color-accent-text); }
+
+.vc-nav .vc-nav__item[aria-current="page"]::before {
+    content: "";
+    position: absolute;
+    top: 8px;
+    bottom: 8px;
+    left: -10px;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: var(--color-accent);
+}
+
+.vc-nav__label {
+    display: var(--vc-wide);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-nav__section {
+    flex: none;
+    padding: 18px var(--vc-item-pad) 6px;
+}
+
+.vc-nav__section span { display: var(--vc-wide-inline); }
+
+.vc-nav__section::after {
+    content: "";
+    display: var(--vc-rail);
+    height: 1px;
+    margin: 0 12px;
+    background: var(--color-border);
+}
+
+/* Foot: notices, theme, version */
+
+.vc-nav__foot {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 10px;
+    border-top: 1px solid var(--color-border-subtle);
+}
+
+.vc-nav .vc-nav__notice {
+    background: var(--color-warn-soft);
+    color: var(--color-warn-text);
+}
+
+.vc-nav .vc-nav__notice:hover {
+    background: var(--color-warn-soft);
+    color: var(--color-warn-text);
+    box-shadow: inset 0 0 0 1px var(--color-warn-border);
+}
+
+.vc-nav .vc-nav__notice[data-level="error"],
+.vc-nav .vc-nav__notice[data-level="error"]:hover {
+    background: var(--color-error-soft);
+    color: var(--color-error-text);
+}
+
+.vc-nav .vc-nav__notice[data-level="error"]:hover { box-shadow: inset 0 0 0 1px var(--color-error-border); }
+
+.vc-theme {
+    display: flex;
+    flex-direction: var(--vc-theme-dir);
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface-sunken);
+}
+
+.vc-nav .vc-theme__btn {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 30px;
+    border-radius: var(--radius-md);
+    font-size: 13px;
+    color: var(--color-text-muted);
+}
+
+.vc-nav .vc-theme__btn .vc-icon { width: 16px; height: 16px; }
+.vc-nav .vc-theme__btn span { display: var(--vc-wide-inline); }
+
+.vc-nav .vc-theme__btn:hover {
+    background: none;
+    color: var(--color-text-strong);
+    transform: none;
+    box-shadow: none;
+}
+
+.vc-nav .vc-theme__btn[aria-pressed="true"],
+.vc-nav .vc-theme__btn[aria-pressed="true"]:hover {
+    background: var(--color-surface-alt);
+    color: var(--color-text-strong);
+    box-shadow: var(--shadow-card);
+}
+
+.vc-nav__meta {
+    display: var(--vc-wide);
+    padding: 0 4px;
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.35;
+    color: var(--color-text-muted);
+}
+
+.vc-nav__meta { font-size: 11px; }
+
+.vc-nav__version {
+    display: block;
+    font-family: var(--font-mono);
+    color: var(--color-text);
+}
+
+/* --- Top bar and drawer on phones --------------------------------------------- */
+
+.vc-topbar,
+.vc-scrim { display: none; }
+
+@media (max-width: 1100px) {
+    .vc-nav .vc-nav__toggle { display: none; }
+}
+
+@media (max-width: 768px) {
+    .vc-topbar {
+        position: fixed;
+        top: 0;
+        right: 0;
+        left: 0;
+        z-index: var(--z-topbar);
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        height: var(--vc-top-h);
+        padding: 0 12px;
+        background: var(--color-surface);
+        border-bottom: 1px solid var(--color-border);
+    }
+
+    .vc-topbar .vc-topbar__menu {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 40px;
+        height: 40px;
+        border-radius: var(--radius-md);
+        color: var(--color-text-strong);
+    }
+
+    .vc-topbar .vc-brand__mark { width: 24px; height: 24px; }
+    .vc-topbar .vc-brand__name { font-size: 17px; }
+
+    .vc-topbar__house {
+        flex: 1;
+        overflow: hidden;
+        font-size: 13px;
+        color: var(--color-text-muted);
+        text-align: right;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .vc-nav {
+        z-index: var(--z-drawer);
+        width: min(86vw, 300px);
+        transform: translateX(-100%);
+        transition: transform var(--duration-normal) var(--ease-standard);
+    }
+
+    :root.vc-nav-open .vc-nav {
+        transform: none;
+        box-shadow: var(--shadow-drawer);
+    }
+
+    .vc-scrim {
+        position: fixed;
+        inset: 0;
+        z-index: calc(var(--z-drawer) - 1);
+        display: block;
+        background: var(--color-backdrop);
+    }
+
+    .vc-scrim[hidden] { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .vc-nav,
+    .vc-nav .vc-nav__item { transition: none; }
+}
+
+@media print {
+    .vc-nav,
+    .vc-topbar,
+    .vc-scrim { display: none; }
+
+    body.vc-body { margin: 0; }
+}

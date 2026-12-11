@@ -1,0 +1,108 @@
+# ViCockpit as a single replica with its data (accounts, database) on a volume under /config.
+# The image is built by the GitHub pipeline (.github/workflows/docker.yml). Credentials come from
+# the secret vicockpit-secrets, see secret.yaml.example. Deploy, see README.md.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vicockpit
+  labels:
+    app: vicockpit
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: vicockpit
+  template:
+    metadata:
+      labels:
+        app: vicockpit
+    spec:
+      securityContext:
+        fsGroup: 1000
+        runAsNonRoot: true
+        runAsUser: 1000
+      containers:
+        - name: vicockpit
+          image: ghcr.io/mschneider82/vicockpit:latest
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 5000
+              protocol: TCP
+          env:
+            - name: BIND_ADDRESS
+              value: "0.0.0.0:5000"
+            - name: VICARE_CONFIG_DIR
+              value: /config
+            - name: VICARE_EMAIL
+              valueFrom:
+                secretKeyRef:
+                  name: vicockpit-secrets
+                  key: vicare-email
+            - name: VICARE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: vicockpit-secrets
+                  key: vicare-password
+            - name: VICARE_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: vicockpit-secrets
+                  key: vicare-client-id
+            - name: VICARE_ACCOUNT_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: vicockpit-secrets
+                  key: vicare-account-name
+                  optional: true
+            - name: BASIC_AUTH_USER
+              valueFrom:
+                secretKeyRef:
+                  name: vicockpit-secrets
+                  key: basic-auth-user
+                  optional: true
+            - name: BASIC_AUTH_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: vicockpit-secrets
+                  key: basic-auth-password
+                  optional: true
+          volumeMounts:
+            - name: config
+              mountPath: /config
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            readOnlyRootFilesystem: false
+            runAsNonRoot: true
+            runAsUser: 1000
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 15
+            timeoutSeconds: 10
+            failureThreshold: 3
+      volumes:
+        - name: config
+          persistentVolumeClaim:
+            claimName: vicockpit-pvc

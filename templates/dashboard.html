@@ -3,65 +3,68 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Device Dashboard - ViEventLog</title>
-    <link rel="stylesheet" href="/static/css/dashboard.css">
-    <link rel="stylesheet" href="/static/css/script-warnings.css">
+    <title>Heizung - ViCockpit</title>
     <script src="/static/js/d3.v7.min.js"></script>
+    {{template "vc-head" .}}
+    <link rel="stylesheet" href="/static/css/vc-ui.css">
+    <link rel="stylesheet" href="/static/css/vc-heating.css">
 </head>
-<body>
-    <div class="container">
-        <header>
-            <div class="header-top">
-                <div>
-                    <h1>Device Dashboard</h1>
-                    <div class="breadcrumb">
-                        <a href="/">← Events</a>
-                        <span>/</span>
-                        <span id="currentInstallation">Loading...</span>
-                    </div>
-                </div>
-                <div class="header-right">
-                    <a href="/smartclimate" class="smartclimate-link">🏠 SmartClimate</a>
-                    <a href="/vitovent" class="smartclimate-link">🌬️ Vitovent</a>
-                    <a href="/vitocharge" class="smartclimate-link">⚡ Vitocharge</a>
-                    <a href="/assistant" class="smartclimate-link">🤖 KI-Assistent</a>
-                    <a href="/scripts" class="smartclimate-link">⚙️ Skripte</a>
-                    <div class="last-update">
-                        Letzte Aktualisierung: <span id="lastUpdate">-</span>
-                    </div>
-                </div>
+<body class="vc-body vc-page" data-vc-page="{{.Page}}">
+    {{template "vc-shell" .}}
+
+    <main class="vc-main">
+        <div class="vc-pagehead">
+            <div>
+                <div class="vc-eyebrow">Heizung</div>
+                <h1 class="vc-title" id="currentInstallation">Heizung</h1>
+                <p class="vc-subtitle" id="installationLocation"></p>
             </div>
-        </header>
+            <div class="vc-pagehead__actions">
+                <span class="vc-stamp">Stand <span id="lastUpdate">–</span></span>
+                <button type="button" class="vc-btn vc-btn--ghost" id="debugBtn" title="Alle Geräte der Anlage mit ihren Rohdaten">
+                    <svg class="vc-icon"><use href="#vc-i-pulse"/></svg><span>Diagnose</span>
+                </button>
+                <button type="button" class="vc-btn" id="refreshBtn" title="Werte neu von der Anlage laden">
+                    <svg class="vc-icon"><use href="#vc-i-refresh"/></svg><span>Aktualisieren</span>
+                </button>
+            </div>
+        </div>
+
+        <div class="vc-tabs hz-devices" id="deviceTabs" role="tablist" aria-label="Geräte"></div>
+
+        <nav class="vc-anchors" id="sectionAnchors" aria-label="Abschnitte" hidden></nav>
 
         <div id="scriptWarnings" class="script-warnings" hidden></div>
-
-        <div class="controls">
-            <div class="install-select">
-                <label>Installation:</label>
-                <select id="installationSelect">
-                    <option>Lade...</option>
-                </select>
-                <label>Gerät:</label>
-                <select id="deviceSelect">
-                    <option value="0">Device 0 (Standard)</option>
-                </select>
-            </div>
-            <div class="button-group">
-                <button id="debugBtn" class="btn-debug">🐛 Debug Geräte</button>
-                <button id="refreshBtn">🔄 Aktualisieren</button>
-            </div>
-        </div>
-
         <div id="errorContainer"></div>
-        <div id="dashboardContent" class="loading">
-            <div class="spinner"></div>
-            <p>Lade Dashboard-Daten...</p>
-        </div>
-    </div>
 
-    <!-- Dashboard scripts in load order: core -> render (engine, heating, zigbee, consumption, schedule) -> temperature-chart -> controls -->
+        <!-- Overview, heat generator, heating circuits and hot water of the selected device -->
+        <div id="dashboardContent"></div>
+
+        <!-- The chart keeps its zoom and filters when the values above are reloaded -->
+        <section class="vc-section" id="verlauf" hidden>
+            <div class="vc-section__head">
+                <h2 class="vc-section__title">Verlauf</h2>
+                <span class="vc-section__hint">aus der Datenaufzeichnung</span>
+            </div>
+            <div id="chartMount"></div>
+        </section>
+
+        <section class="vc-section" id="verbrauch" hidden>
+            <div class="vc-section__head">
+                <h2 class="vc-section__title">Verbrauch</h2>
+            </div>
+            <div id="consumptionMount"></div>
+            <div id="consumptionMeters"></div>
+        </section>
+
+        <!-- Device information and settings -->
+        <div id="dashboardDetails"></div>
+    </main>
+
+    <!-- Dashboard scripts in load order: core -> ui -> render (engine, heating, zigbee, consumption, schedule) -> temperature-chart -> controls -->
     <script src="/static/js/echarts.min.js"></script>
     <script src="/static/js/dashboard-core.js"></script>
+    <script src="/static/js/dashboard-ui.js"></script>
     <script src="/static/js/dashboard-refrigerant-visual.js"></script>
     <script src="/static/js/dashboard-render-engine.js"></script>
     <script src="/static/js/dashboard-render-heating.js"></script>

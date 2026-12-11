@@ -1,0 +1,291 @@
+/* ViCockpit design tokens.
+ *
+ * Single source for colours, type, spacing and elevation of both themes.
+ * The theme is switched with data-theme on <html> (set in templates/partials/head.html);
+ * without JavaScript the dark theme applies.
+ *
+ * Colour follows a cockpit convention: neutral surfaces, and colour only where it
+ * carries meaning. Measured values are shown in the strong text colour, setpoints
+ * and everything that can be operated in the accent colour, running parts in green,
+ * caution in amber, faults in red.
+ *
+ * Token names are roles: they say what a colour is for, not how it looks.
+ */
+
+@font-face {
+    font-family: "Sofia Sans";
+    src: url("/static/fonts/sofia-sans-latin.woff2") format("woff2");
+    font-weight: 1 1000;
+    font-style: normal;
+    font-display: swap;
+}
+
+:root {
+    color-scheme: dark;
+
+    /* Surfaces */
+    --color-bg: #0b1014;
+    --color-bg-alt: #0f151a;
+    --color-surface: #131a20;
+    --color-surface-alt: #18212a;
+    --color-surface-sunken: rgba(0, 0, 0, 0.22);
+    --color-surface-sunken-strong: rgba(0, 0, 0, 0.34);
+    --color-surface-raised: rgba(190, 215, 235, 0.03);
+    --color-surface-hover: rgba(190, 215, 235, 0.06);
+    --color-surface-active: rgba(190, 215, 235, 0.1);
+    --color-surface-opaque: #131a20;
+    --color-code-bg: #0a0e12;
+    --color-backdrop: rgba(3, 6, 9, 0.72);
+
+    /* Borders */
+    --color-border-subtle: rgba(190, 215, 235, 0.07);
+    --color-border: rgba(190, 215, 235, 0.12);
+    --color-border-strong: rgba(190, 215, 235, 0.22);
+    --color-border-input: rgba(190, 215, 235, 0.32);
+    --color-focus-ring: #4cc9e0;
+
+    /* Text */
+    --color-text-strong: #f1f5f8;
+    --color-text: #c9d3db;
+    --color-text-muted: #8a99a6;
+    --color-text-faint: #6d7c89;
+    --color-text-disabled: #56636e;
+    --color-text-on-accent: #04181e;
+
+    /* Accent: setpoints and everything that can be operated */
+    --color-accent: #4cc9e0;
+    --color-accent-hover: #74d9eb;
+    --color-accent-2: #3aa7d6;
+    --color-accent-2-hover: #5cbbe4;
+    --color-accent-text: #5fd2e6;
+    --color-accent-soft: rgba(76, 201, 224, 0.1);
+    --color-accent-soft-strong: rgba(76, 201, 224, 0.18);
+    --color-accent-border: rgba(76, 201, 224, 0.4);
+    --color-link: var(--color-accent-text);
+    --color-setpoint: var(--color-accent-text);
+    --color-actual: var(--color-text-strong);
+
+    /* Status: solid (fill, lamp, edge), text (on a card), soft (tinted area), border */
+    --color-ok: #4fce6b;
+    --color-ok-hover: #6fdc86;
+    --color-ok-text: #6fdc86;
+    --color-ok-soft: rgba(79, 206, 107, 0.12);
+    --color-ok-border: rgba(79, 206, 107, 0.35);
+    --color-warn: #f5b02e;
+    --color-warn-hover: #ffc75a;
+    --color-warn-text: #ffc75a;
+    --color-warn-soft: rgba(245, 176, 46, 0.14);
+    --color-warn-border: rgba(245, 176, 46, 0.38);
+    --color-error: #f2594b;
+    --color-error-hover: #ff7b6e;
+    --color-error-text: #ff8f84;
+    --color-error-soft: rgba(242, 89, 75, 0.13);
+    --color-error-border: rgba(242, 89, 75, 0.38);
+    --color-info: #7f9cf5;
+    --color-info-text: #a3b8ff;
+    --color-info-soft: rgba(127, 156, 245, 0.14);
+    --color-info-border: rgba(127, 156, 245, 0.36);
+    --color-neutral: #5d6b77;
+    --color-neutral-text: #9aa7b2;
+    --color-neutral-soft: rgba(150, 165, 180, 0.16);
+
+    /* Domain colours. Same meaning, same colour: heat = heating (orange), electric power = cooling (blue),
+       COP = grid (violet). Checked per theme with the palette validator of the dataviz guide, all pairs of each
+       group that appears together: energy flow (PV, battery, grid, house, charging, discharging), consumption
+       (power, heat, COP), event timeline (heating, cooling, PV, grid). Normal vision ΔE >= 15, red-green
+       deficiency ΔE >= 8, contrast >= 3:1 against the card surface. Change only with a new check.
+       They sit close to series colours, so they never share a chart with --color-series-*: the history chart
+       draws power, heat and COP in series colours 1, 8 and 7 with long dashes. */
+    --color-heating: #db5440;
+    --color-cooling: #0877da;
+    --color-pv: #cb9305;
+    --color-battery: #258900;
+    --color-charging: #00a696;
+    --color-discharging: #e56269;
+    --color-grid: #9b88f0;
+    --color-energy-power: #0877da;
+    --color-energy-heat: #db5440;
+    --color-cop: #9b88f0;
+
+    /* Series of a chart without a meaning of their own, in this fixed order.
+       Checked for both themes against the card surface (lightness, colour vision deficiency, contrast). */
+    --color-series-1: #338ced;
+    --color-series-2: #e76624;
+    --color-series-3: #00a888;
+    --color-series-4: #d28e05;
+    --color-series-5: #e24d8b;
+    --color-series-6: #0aac23;
+    --color-series-7: #9887ef;
+    --color-series-8: #eb6263;
+
+    /* Shadows */
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35);
+    --shadow-raised: 0 6px 20px rgba(0, 0, 0, 0.35);
+    --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.6);
+    --shadow-drawer: 0 0 40px rgba(0, 0, 0, 0.6);
+    --shadow-accent: 0 0 0 1px rgba(76, 201, 224, 0.35);
+    --shadow-accent-hover: 0 0 0 1px rgba(76, 201, 224, 0.55);
+
+    /* Gradients (built from the colours above, so they follow the theme) */
+    --gradient-page: linear-gradient(180deg, var(--color-bg) 0%, var(--color-bg-alt) 100%);
+    --gradient-surface: linear-gradient(180deg, var(--color-surface) 0%, var(--color-surface) 100%);
+    --gradient-accent: linear-gradient(135deg, var(--color-accent) 0%, var(--color-accent-2) 100%);
+    --gradient-accent-hover: linear-gradient(135deg, var(--color-accent-hover) 0%, var(--color-accent-2-hover) 100%);
+
+    /* Type */
+    --font-sans: "Sofia Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --text-2xs: 11px;
+    --text-xs: 12px;
+    --text-sm: 13px;
+    --text-md: 14px;
+    --text-base: 15px;
+    --text-lg: 17px;
+    --text-xl: 20px;
+    --text-2xl: 24px;
+    --text-3xl: 30px;
+    --text-4xl: 40px;
+    --weight-normal: 400;
+    --weight-medium: 500;
+    --weight-semibold: 600;
+    --weight-bold: 700;
+    --leading-tight: 1.15;
+    --leading-normal: 1.4;
+    --leading-relaxed: 1.55;
+    --tracking-caps: 0.08em;
+
+    /* Spacing */
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 20px;
+    --space-6: 24px;
+    --space-8: 32px;
+    --space-10: 40px;
+
+    /* Radii */
+    --radius-xs: 3px;
+    --radius-sm: 4px;
+    --radius-md: 6px;
+    --radius-lg: 8px;
+    --radius-xl: 10px;
+    --radius-2xl: 12px;
+    --radius-pill: 999px;
+
+    /* Motion */
+    --duration-fast: 0.15s;
+    --duration-normal: 0.25s;
+    --ease-standard: ease;
+
+    /* Layers. The navigation drawer sits below the dialogs of the pages. */
+    --z-sticky: 10;
+    --z-topbar: 30;
+    --z-drawer: 60;
+    --z-modal: 100;
+    --z-popover: 200;
+    --z-toast: 300;
+
+    /* Layout */
+    --container-max: 1400px;
+    --content-max: 940px;
+    --page-padding: 28px;
+    --card-padding: 20px;
+    --control-height: 36px;
+}
+
+:root[data-theme="light"] {
+    color-scheme: light;
+
+    --color-bg: #eceff2;
+    --color-bg-alt: #f3f5f7;
+    --color-surface: #ffffff;
+    --color-surface-alt: #f7f9fa;
+    --color-surface-sunken: rgba(16, 32, 44, 0.04);
+    --color-surface-sunken-strong: rgba(16, 32, 44, 0.07);
+    --color-surface-raised: rgba(16, 32, 44, 0.025);
+    --color-surface-hover: rgba(16, 32, 44, 0.05);
+    --color-surface-active: rgba(16, 32, 44, 0.09);
+    --color-surface-opaque: #ffffff;
+    --color-code-bg: #f1f4f6;
+    --color-backdrop: rgba(16, 32, 44, 0.45);
+
+    --color-border-subtle: rgba(16, 32, 44, 0.08);
+    --color-border: rgba(16, 32, 44, 0.14);
+    --color-border-strong: rgba(16, 32, 44, 0.26);
+    --color-border-input: rgba(16, 32, 44, 0.4);
+    --color-focus-ring: #0b7a8f;
+
+    --color-text-strong: #0d171d;
+    --color-text: #26343d;
+    --color-text-muted: #566772;
+    --color-text-faint: #6c7c87;
+    --color-text-disabled: #9aa6af;
+    --color-text-on-accent: #ffffff;
+
+    --color-accent: #0b7a8f;
+    --color-accent-hover: #086577;
+    --color-accent-2: #0a6aa6;
+    --color-accent-2-hover: #08588b;
+    --color-accent-text: #0a6e81;
+    --color-accent-soft: rgba(11, 122, 143, 0.09);
+    --color-accent-soft-strong: rgba(11, 122, 143, 0.16);
+    --color-accent-border: rgba(11, 122, 143, 0.42);
+
+    --color-ok: #1e8c40;
+    --color-ok-hover: #17783a;
+    --color-ok-text: #17783a;
+    --color-ok-soft: rgba(30, 140, 64, 0.1);
+    --color-ok-border: rgba(30, 140, 64, 0.36);
+    --color-warn: #b76e00;
+    --color-warn-hover: #935600;
+    --color-warn-text: #8a5200;
+    --color-warn-soft: rgba(183, 110, 0, 0.12);
+    --color-warn-border: rgba(183, 110, 0, 0.4);
+    --color-error: #cc3a2b;
+    --color-error-hover: #b32d20;
+    --color-error-text: #b32d20;
+    --color-error-soft: rgba(204, 58, 43, 0.09);
+    --color-error-border: rgba(204, 58, 43, 0.38);
+    --color-info: #4263d8;
+    --color-info-text: #3451be;
+    --color-info-soft: rgba(66, 99, 216, 0.1);
+    --color-info-border: rgba(66, 99, 216, 0.36);
+    --color-neutral: #6b7a86;
+    --color-neutral-text: #566772;
+    --color-neutral-soft: rgba(86, 103, 114, 0.14);
+
+    --color-heating: #cd4b29;
+    --color-cooling: #2984de;
+    --color-pv: #bc8d01;
+    --color-battery: #1d7e00;
+    --color-charging: #0da18b;
+    --color-discharging: #da3a3f;
+    --color-grid: #6941e1;
+    --color-energy-power: #2984de;
+    --color-energy-heat: #cd4b29;
+    --color-cop: #6941e1;
+
+    --color-series-1: #257de0;
+    --color-series-2: #d95f1a;
+    --color-series-3: #009e7f;
+    --color-series-4: #b98300;
+    --color-series-5: #dc5a94;
+    --color-series-6: #008a17;
+    --color-series-7: #6a4ce2;
+    --color-series-8: #dc3c3d;
+
+    --shadow-card: 0 1px 2px rgba(16, 32, 44, 0.06), 0 2px 8px rgba(16, 32, 44, 0.05);
+    --shadow-raised: 0 6px 18px rgba(16, 32, 44, 0.12);
+    --shadow-modal: 0 24px 64px rgba(16, 32, 44, 0.25);
+    --shadow-drawer: 0 0 40px rgba(16, 32, 44, 0.25);
+    --shadow-accent: 0 0 0 1px rgba(11, 122, 143, 0.35);
+    --shadow-accent-hover: 0 0 0 1px rgba(11, 122, 143, 0.55);
+}
+
+@media (max-width: 768px) {
+    :root {
+        --page-padding: 14px;
+        --card-padding: 16px;
+    }
+}

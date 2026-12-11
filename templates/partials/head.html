@@ -1,0 +1,22 @@
+{{/* Shared <head> part of every page with navigation. Include it last in <head>,
+     so that the navigation styles win over the page's own element styles. */}}
+{{define "vc-head"}}
+    <link rel="icon" type="image/svg+xml" href="/static/img/vicockpit.svg">
+    <script>
+        // Theme and navigation width are set before the first paint
+        (function () {
+            var root = document.documentElement, page = {{.Page}};
+            var read = function (key) { try { return localStorage.getItem(key); } catch (e) { return null; } };
+            var theme = read('vicockpit_theme') || 'dark';
+            if (theme === 'auto') {
+                theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+            }
+            root.setAttribute('data-theme', theme === 'light' ? 'light' : 'dark');
+            // Pages with a sidebar of their own start with the narrow navigation
+            var ownSidebar = page === 'assistant' || page === 'scripts';
+            root.setAttribute('data-vc-nav', read('vicockpit_nav') || (ownSidebar ? 'rail' : 'full'));
+        })();
+    </script>
+    <link rel="stylesheet" href="/static/css/vc-tokens.css">
+    <link rel="stylesheet" href="/static/css/vc-shell.css">
+{{end}}

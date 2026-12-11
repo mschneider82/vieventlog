@@ -65,7 +65,7 @@ func aiStreamChat(ctx context.Context, provider *AIProvider, model string, messa
 	}
 	// Attribution headers for OpenRouter, ignored by other providers
 	req.Header.Set("HTTP-Referer", "https://github.com/mschneider82/vieventlog")
-	req.Header.Set("X-Title", "ViEventLog")
+	req.Header.Set("X-Title", "ViCockpit")
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {

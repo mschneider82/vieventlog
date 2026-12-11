@@ -429,6 +429,14 @@ func getDeviceNameFromFeatures(installationID, gatewayID, deviceID, accessToken 
 	if err != nil {
 		return ""
 	}
+	return deviceNameFromFeatures(features)
+}
+
+// deviceNameFromFeatures returns the user-defined device name, if the features contain one
+func deviceNameFromFeatures(features *DeviceFeatures) string {
+	if features == nil {
+		return ""
+	}
 
 	// Look for device.name in the "other" category
 	if deviceName, exists := features.Other["device.name"]; exists {

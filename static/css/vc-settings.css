@@ -1,0 +1,193 @@
+/* ViCockpit: Konten & Daten (templates/accounts.html), prefix st-.
+ *
+ * Only what the settings page needs beyond the components of vc-ui.css:
+ * the two-column layout of a section, the master switch of a card, the estimate
+ * strip, the account rows and the quota meters.
+ */
+
+/* --- Section layout: settings on the left, state and actions on the right ----------- */
+
+.st-split {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    align-items: start;
+    gap: var(--space-4);
+}
+
+.st-side {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-width: 0;
+}
+
+.st-footnote {
+    margin-top: var(--space-2);
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+}
+
+/* --- Account list: a card that consists of rows only ---------------------------------- */
+
+.st-list {
+    gap: 0;
+    padding: 0;
+}
+
+.st-list .vc-rows {
+    margin: 0;
+    border-top: 0;
+}
+
+.st-list .vc-row { min-height: 64px; }
+
+.st-list .vc-row:first-child { border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+.st-list .vc-row:only-child { border-radius: var(--radius-lg); }
+
+.st-loading { justify-content: center; }
+
+.st-account__actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-4);
+}
+
+/* Word next to the switch: says what the switch position means */
+.st-account__state {
+    min-width: 48px;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    color: var(--color-text-muted);
+}
+
+.st-account.is-active .st-account__state { color: var(--color-text-strong); }
+.st-account:not(.is-active) .vc-row__title { color: var(--color-text-muted); }
+
+.st-empty { padding: var(--space-8) var(--space-4); }
+
+/* --- Master switch: switch, title and explanation at the top of a card ------------------ */
+
+/* The switch that turns a whole section on: a larger title than .vc-switch--text */
+.st-master { gap: var(--space-4); }
+.st-master .vc-switch__text { gap: 3px; }
+
+.st-master .vc-switch__text strong {
+    font-size: var(--text-lg);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+}
+
+/* Fields that only apply while the switch is on */
+.st-reveal {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--color-border-subtle);
+}
+
+.st-fields { --vc-field-min: 220px; }
+.st-field--wide { grid-column: 1 / -1; }
+
+.st-formfoot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+/* --- Estimate: what the chosen interval costs ------------------------------------------- */
+
+.st-estimate {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-sunken);
+}
+
+.st-estimate__values { grid-template-columns: repeat(auto-fit, minmax(120px, max-content)); gap: var(--space-3) var(--space-8); }
+
+.st-estimate__note {
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+}
+
+/* --- State cards ------------------------------------------------------------------------- */
+
+.st-state {
+    margin-left: auto;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    color: var(--color-text-strong);
+}
+
+.st-state[data-state="off"] { color: var(--color-text-muted); }
+
+/* A path is long: label above, value below, breaking anywhere */
+.st-kv--stack {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+    padding: 0;
+}
+
+.st-kv--stack dt { font-size: var(--text-sm); }
+.st-kv--stack dt small { color: var(--color-text-faint); }
+
+.vc-kv dd.st-path {
+    font: var(--weight-normal) var(--text-sm) / var(--leading-normal) var(--font-mono);
+    color: var(--color-text);
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
+.st-alert { font-size: var(--text-sm); }
+.st-alert > .vc-icon { width: 18px; height: 18px; }
+
+/* --- API quota ----------------------------------------------------------------------------- */
+
+.st-quota {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+    gap: var(--space-5) var(--space-8);
+}
+
+.st-quota__item {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-width: 0;
+}
+
+.st-quota .vc-readout__unit { font-size: var(--text-md); }
+
+/* --- Dialogs ---------------------------------------------------------------------------------- */
+
+.st-confirm { --vc-dialog-w: 460px; }
+
+.st-confirm .vc-dialog__body {
+    gap: var(--space-3);
+    color: var(--color-text);
+}
+
+.st-confirm .vc-dialog__body p { margin: 0; }
+.st-confirm .vc-dialog__body strong { color: var(--color-text-strong); }
+
+
+/* --- Narrow windows ------------------------------------------------------------------------- */
+
+@media (max-width: 960px) {
+    .st-split { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 700px) {
+    .st-account__actions { gap: var(--space-2); }
+    .st-account__state,
+    .st-account__delete span { display: none; }
+    .st-account__delete { width: 28px; padding: 0; }
+    .vc-pagehead__actions { width: 100%; justify-content: space-between; }
+}

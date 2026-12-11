@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Übersicht - ViCockpit</title>
+    {{template "vc-head" .}}
+    <link rel="stylesheet" href="/static/css/vc-ui.css">
+</head>
+<body class="vc-body vc-page" data-vc-page="{{.Page}}">
+    {{template "vc-shell" .}}
+
+    <main class="vc-main">
+        <div class="vc-pagehead">
+            <div>
+                <div class="vc-eyebrow">Übersicht</div>
+                <h1 class="vc-title" id="ovTitle">ViCockpit</h1>
+                <p class="vc-subtitle" id="ovLocation"></p>
+            </div>
+            <div class="vc-pagehead__actions">
+                <span class="vc-stamp" id="ovStamp"></span>
+                <button type="button" class="vc-btn" id="ovRefresh" title="Werte neu laden">
+                    <svg class="vc-icon"><use href="#vc-i-refresh"/></svg><span>Aktualisieren</span>
+                </button>
+            </div>
+        </div>
+
+        <div class="vc-lamps" id="ovLamps" role="status" aria-label="Betriebszustand"></div>
+
+        <div id="scriptWarnings" class="script-warnings" hidden></div>
+
+        <div class="ov-grid" id="ovGrid"></div>
+
+        <p class="vc-footnote">
+            ViCockpit ist ein inoffizielles Community-Projekt und steht in keiner Verbindung zu Viessmann.
+            ViCare und ViGuide sind Marken von Viessmann.
+        </p>
+    </main>
+
+    <script src="/static/js/script-warnings.js"></script>
+    <script src="/static/js/vc-overview.js"></script>
+</body>
+</html>

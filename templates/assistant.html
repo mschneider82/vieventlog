@@ -3,103 +3,194 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>KI-Assistent - ViEventLog</title>
-    <link rel="stylesheet" href="/static/css/assistant.css">
-    <script src="/static/js/echarts.min.js"></script>
+    <title>Assistent - ViCockpit</title>
+    {{template "vc-head" .}}
+    <link rel="stylesheet" href="/static/css/vc-ui.css">
+    <link rel="stylesheet" href="/static/css/vc-assistant.css">
 </head>
-<body>
-    <div class="app">
-        <aside class="sidebar" id="sidebar">
-            <div class="sidebar-top">
-                <div class="row" style="justify-content: space-between">
-                    <a href="/" class="back-link">← Events</a>
-                    <a href="/scripts" class="back-link">⚙️ Skripte</a>
+<body class="vc-body vc-page" data-vc-page="{{.Page}}">
+    {{template "vc-shell" .}}
+
+    <main class="vc-main as-main">
+        <div class="vc-pagehead">
+            <div>
+                <div class="vc-eyebrow">Werkzeuge</div>
+                <h1 class="vc-title">Assistent</h1>
+                <p class="vc-subtitle">Fragen zu deiner Anlage, beantwortet aus Live-Werten, Verlauf und Ereignissen.</p>
+            </div>
+            <div class="vc-pagehead__actions as-actions">
+                <button type="button" class="vc-btn" id="settingsBtn" title="KI-Anbieter, Verhalten und MCP-Server einrichten">
+                    <svg class="vc-icon"><use href="#vc-i-settings"/></svg><span>Einstellungen</span>
+                </button>
+                <button type="button" class="vc-btn vc-btn--primary" id="newChatBtn" title="Laufende Antwort abbrechen und neu beginnen">
+                    <svg class="vc-icon"><use href="#vc-i-plus"/></svg><span>Neuer Chat</span>
+                </button>
+            </div>
+        </div>
+
+        <div class="as-work" id="asWork">
+            <!-- Saved conversations -->
+            <div class="vc-card as-list" id="sidebar">
+                <div class="vc-card__head">
+                    <svg class="vc-icon"><use href="#vc-i-assistant"/></svg>
+                    <h2 class="vc-card__title">Unterhaltungen</h2>
+                    <span class="vc-chip" id="convCount" hidden></span>
+                    <button type="button" class="vc-btn vc-btn--sm vc-btn--ghost vc-btn--icon as-list__close" id="listClose" title="Zurück zum Chat" aria-label="Zurück zum Chat">
+                        <svg class="vc-icon"><use href="#vc-i-close"/></svg>
+                    </button>
                 </div>
-                <button class="btn btn-primary btn-block" id="newChatBtn">+ Neuer Chat</button>
+                <div class="vc-rows as-items" id="convList"></div>
             </div>
-            <div class="conv-section-title">Unterhaltungen</div>
-            <div class="conv-list" id="convList"></div>
-            <div class="sidebar-bottom">
-                <button class="btn btn-ghost btn-block" id="settingsBtn">⚙️ Einstellungen</button>
-                <div class="version">ViEventLog {{.Version}}</div>
+
+            <!-- The conversation that is open -->
+            <div class="vc-card as-chat">
+                <div class="vc-card__head as-head">
+                    <button type="button" class="vc-btn vc-btn--sm as-head__list" id="sidebarToggle" title="Unterhaltungen" aria-label="Unterhaltungen" aria-controls="sidebar" aria-expanded="false">
+                        <svg class="vc-icon"><use href="#vc-i-menu"/></svg><span>Unterhaltungen</span>
+                    </button>
+                    <h2 class="vc-card__title as-head__title" id="chatTitle">Neue Unterhaltung</h2>
+                    <div class="vc-card__actions as-head__actions">
+                        <span class="vc-chip" id="writeBadge" title="Schreibzugriff" hidden></span>
+                        <select class="vc-select vc-select--sm" id="modelSelect" title="Modell für die nächste Anfrage" aria-label="Modell" hidden></select>
+                    </div>
+                </div>
+
+                <div class="as-messages" id="messages" aria-label="Verlauf der Unterhaltung"></div>
+
+                <form class="as-composer" id="composer" autocomplete="off">
+                    <div class="as-composer__row">
+                        <textarea class="vc-textarea as-input" id="input" rows="1" placeholder="Frag etwas zu deiner Anlage …" aria-label="Nachricht an den Assistenten"></textarea>
+                        <button type="submit" class="vc-btn vc-btn--primary" id="sendBtn" aria-label="Senden">
+                            <svg class="vc-icon"><use href="#vc-i-send"/></svg><span>Senden</span>
+                        </button>
+                        <button type="button" class="vc-btn vc-btn--danger" id="stopBtn" title="Antwort abbrechen" aria-label="Stopp" hidden>
+                            <svg class="vc-icon"><use href="#vc-i-stop"/></svg><span>Stopp</span>
+                        </button>
+                    </div>
+                    <p class="as-composer__hint">Enter sendet, Umschalt+Enter beginnt eine neue Zeile.</p>
+                </form>
             </div>
-        </aside>
+        </div>
 
-        <main class="chat">
-            <header class="chat-header">
-                <button class="btn btn-ghost sidebar-toggle" id="sidebarToggle" title="Unterhaltungen">☰</button>
-                <h1>🤖 KI-Assistent</h1>
-                <select id="modelSelect" class="model-select" title="Modell"></select>
-                <span class="badge" id="writeBadge" title="Schreibzugriff"></span>
-            </header>
+        <p class="vc-footnote as-footnote">ViCockpit {{.Version}}</p>
+    </main>
 
-            <div class="messages" id="messages"></div>
-
-            <form class="composer" id="composer">
-                <textarea id="input" rows="1" placeholder="Frag etwas zu deiner Anlage … (Enter senden, Shift+Enter neue Zeile)"></textarea>
-                <button type="submit" class="btn btn-primary" id="sendBtn">Senden</button>
-                <button type="button" class="btn btn-danger" id="stopBtn" hidden>Stopp</button>
-            </form>
-        </main>
-    </div>
-
-    <!-- Settings dialog -->
-    <div class="modal" id="settingsModal" hidden>
-        <div class="modal-content">
-            <div class="modal-header">
-                <h2>Assistent-Einstellungen</h2>
-                <button class="btn btn-ghost" data-close>✕</button>
+    <div class="vc-dialog as-settings" id="settingsModal" hidden>
+        <div class="vc-dialog__panel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" tabindex="-1">
+            <div class="vc-dialog__head">
+                <div>
+                    <h2 class="vc-dialog__title" id="settingsTitle">Assistent-Einstellungen</h2>
+                    <p class="vc-dialog__sub">KI-Anbieter, Verhalten und MCP-Server</p>
+                </div>
+                <button type="button" class="vc-btn vc-btn--ghost vc-btn--icon vc-dialog__close" data-close title="Schließen" aria-label="Schließen">
+                    <svg class="vc-icon"><use href="#vc-i-close"/></svg>
+                </button>
             </div>
-            <div class="modal-body">
-                <section>
-                    <h3>KI-Anbieter (OpenAI-kompatible API)</h3>
-                    <p class="hint">z.B. OpenRouter <code>https://openrouter.ai/api/v1</code>, OpenAI <code>https://api.openai.com/v1</code>,
-                        Ollama <code>http://localhost:11434/v1</code>. Das Modell muss Tool-Calling unterstützen.</p>
-                    <div id="providerList"></div>
-                    <button class="btn btn-ghost" id="addProviderBtn">+ Anbieter hinzufügen</button>
+            <div class="vc-dialog__body">
+                <section class="as-part">
+                    <h3 class="as-part__title">KI-Anbieter</h3>
+                    <p class="vc-hint">Jede OpenAI-kompatible API, z.B. OpenRouter <code class="vc-inline-code">https://openrouter.ai/api/v1</code>,
+                        OpenAI <code class="vc-inline-code">https://api.openai.com/v1</code> oder
+                        Ollama <code class="vc-inline-code">http://localhost:11434/v1</code>. Das Modell muss Tool-Calling unterstützen.</p>
+                    <div class="as-providers" id="providerList"></div>
+                    <div>
+                        <button type="button" class="vc-btn" id="addProviderBtn">
+                            <svg class="vc-icon"><use href="#vc-i-plus"/></svg><span>Anbieter hinzufügen</span>
+                        </button>
+                    </div>
                 </section>
 
-                <section>
-                    <h3>Standardmodell</h3>
-                    <select id="defaultModelSelect" class="input"></select>
-                </section>
-
-                <section>
-                    <h3>Verhalten</h3>
-                    <label class="check"><input type="checkbox" id="persistChats"> Unterhaltungen in der SQLite-Datenbank speichern</label>
-                    <label class="check"><input type="checkbox" id="allowWrite"> Einstellungen ändern erlauben (jede Änderung muss im Chat bestätigt werden)</label>
-                    <label class="check sub"><input type="checkbox" id="autoApproveWrite"> Ohne Bestätigung ausführen („YOLO-Modus“) – der Assistent ändert Einstellungen sofort</label>
-                    <label class="field">Zusätzliche Hinweise für den Assistenten (optional)
-                        <textarea id="customPrompt" class="input" rows="3" placeholder="z.B. Strompreis 0,28 €/kWh, Haus Baujahr 1995, 140 m², Fußbodenheizung"></textarea>
+                <section class="as-part">
+                    <h3 class="as-part__title">Standardmodell</h3>
+                    <label class="vc-field">
+                        <span class="vc-field__label">Modell für neue Unterhaltungen und die KI-Hilfe der Automatisierung</span>
+                        <select class="vc-select" id="defaultModelSelect"></select>
                     </label>
                 </section>
 
-                <section>
-                    <h3>MCP-Server (z.B. für Claude Desktop / Claude Code)</h3>
-                    <label class="check"><input type="checkbox" id="mcpEnabled"> MCP-Endpunkt <code>/mcp</code> aktivieren</label>
-                    <label class="check"><input type="checkbox" id="mcpAllowWrite"> Schreibende Tools auch per MCP anbieten (Bestätigung erfolgt im MCP-Client)</label>
-                    <div id="mcpDetails" hidden>
-                        <label class="field">Token
-                            <div class="row">
-                                <input type="text" id="mcpToken" class="input mono" readonly>
-                                <button class="btn btn-ghost" id="mcpRegenBtn" title="Neues Token erzeugen">↻</button>
+                <section class="as-part">
+                    <h3 class="as-part__title">Verhalten</h3>
+                    <label class="vc-switch vc-switch--text as-option">
+                        <input type="checkbox" id="persistChats">
+                        <span class="vc-switch__track"></span>
+                        <span class="vc-switch__text">
+                            <strong>Unterhaltungen speichern</strong>
+                            <small>In der SQLite-Datenbank. Ohne Speichern gibt es keine Liste; bereits gespeicherte Unterhaltungen bleiben in der Datenbank.</small>
+                        </span>
+                    </label>
+                    <label class="vc-switch vc-switch--text as-option">
+                        <input type="checkbox" id="allowWrite">
+                        <span class="vc-switch__track"></span>
+                        <span class="vc-switch__text">
+                            <strong>Einstellungen ändern erlauben</strong>
+                            <small>Jede Änderung muss im Chat bestätigt werden.</small>
+                        </span>
+                    </label>
+                    <label class="vc-switch vc-switch--text as-option as-option--sub">
+                        <input type="checkbox" id="autoApproveWrite">
+                        <span class="vc-switch__track"></span>
+                        <span class="vc-switch__text">
+                            <strong>Ohne Bestätigung ausführen („YOLO-Modus“)</strong>
+                            <small>Der Assistent ändert Einstellungen sofort.</small>
+                        </span>
+                    </label>
+                    <label class="vc-field">
+                        <span class="vc-field__label">Zusätzliche Hinweise für den Assistenten (optional)</span>
+                        <textarea class="vc-textarea" id="customPrompt" rows="3" placeholder="z.B. Strompreis 0,28 €/kWh, Haus Baujahr 1995, 140 m², Fußbodenheizung"></textarea>
+                    </label>
+                </section>
+
+                <section class="as-part">
+                    <h3 class="as-part__title">MCP-Server</h3>
+                    <p class="vc-hint">Stellt die Werkzeuge des Assistenten anderen Programmen bereit, z.B. Claude Desktop oder Claude Code.</p>
+                    <label class="vc-switch vc-switch--text as-option">
+                        <input type="checkbox" id="mcpEnabled">
+                        <span class="vc-switch__track"></span>
+                        <span class="vc-switch__text">
+                            <strong>MCP-Endpunkt <code class="vc-inline-code">/mcp</code> aktivieren</strong>
+                        </span>
+                    </label>
+                    <label class="vc-switch vc-switch--text as-option">
+                        <input type="checkbox" id="mcpAllowWrite">
+                        <span class="vc-switch__track"></span>
+                        <span class="vc-switch__text">
+                            <strong>Schreibende Tools auch per MCP anbieten</strong>
+                            <small>Die Bestätigung erfolgt im MCP-Client.</small>
+                        </span>
+                    </label>
+                    <p class="vc-hint" id="mcpPending" hidden>Token und Einrichtungsbefehle erscheinen nach dem Speichern.</p>
+                    <div class="as-mcp" id="mcpDetails" hidden>
+                        <div class="vc-field">
+                            <label class="vc-field__label" for="mcpToken">Token</label>
+                            <div class="as-token">
+                                <input type="text" class="vc-input vc-mono" id="mcpToken" readonly>
+                                <button type="button" class="vc-btn" id="mcpRegenBtn" title="Neues Token erzeugen">
+                                    <svg class="vc-icon"><use href="#vc-i-refresh"/></svg><span>Neues Token</span>
+                                </button>
                             </div>
-                        </label>
-                        <p class="hint">Claude Code:</p>
-                        <pre class="snippet" id="mcpSnippetCode"></pre>
-                        <p class="hint">Claude Desktop (<code>claude_desktop_config.json</code>, benötigt Node.js):</p>
-                        <pre class="snippet" id="mcpSnippetDesktop"></pre>
+                        </div>
+                        <div class="vc-field">
+                            <span class="vc-field__label">Claude Code</span>
+                            <pre class="vc-code" id="mcpSnippetCode"></pre>
+                        </div>
+                        <div class="vc-field">
+                            <span class="vc-field__label">Claude Desktop</span>
+                            <pre class="vc-code" id="mcpSnippetDesktop"></pre>
+                            <span class="vc-field__hint">Gehört in <code class="vc-inline-code">claude_desktop_config.json</code>, benötigt Node.js.</span>
+                        </div>
                     </div>
                 </section>
             </div>
-            <div class="modal-footer">
-                <span class="status" id="settingsStatus"></span>
-                <button class="btn btn-ghost" data-close>Abbrechen</button>
-                <button class="btn btn-primary" id="saveSettingsBtn">Speichern</button>
+            <div class="vc-dialog__foot">
+                <span class="vc-status" id="settingsStatus" role="status"></span>
+                <button type="button" class="vc-btn is-push" data-close>Schließen</button>
+                <button type="button" class="vc-btn vc-btn--primary" id="saveSettingsBtn">Speichern</button>
             </div>
         </div>
     </div>
 
+
+    <script src="/static/js/echarts.min.js"></script>
     <script src="/static/js/markdown.js"></script>
     <script src="/static/js/assistant.js"></script>
 </body>

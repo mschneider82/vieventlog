@@ -1,727 +1,649 @@
-let currentInstallationId = null;
-let installations = [];
-let currentDevice = null;
-let currentAccount = null;
+// ViCockpit ventilation page (Vitovent, VitoAir): operation, quick modes, air routing
+// with heat recovery, fans, filter and bypass of the ventilation device of one house.
+// The house comes from the shell (window.ViCockpit); the values are read from
+// /api/vitovent/devices, which the backend caches for five minutes.
+(function () {
+    'use strict';
+    const { h, icon, toast, lampbox } = window.ViCockpit;
 
-// Parse URL parameters
-const urlParams = new URLSearchParams(window.location.search);
-if (urlParams.has('installationId')) {
-    currentInstallationId = urlParams.get('installationId');
-}
+    // The shell redirects to the remembered house before it defines its API
+    if (!window.ViCockpit) return;
 
-async function init() {
-    await loadDevices();
-    if (currentInstallationId) {
-        await loadVitoventData();
+    const RELOAD_AFTER_WRITE_MS = 1000;
+    // Filter pollution in percent from which the filter needs attention
+    const FILTER_WARN = 60;
+    const FILTER_ALARM = 85;
+
+    const OPERATING_MODES = {
+        // VitoAir
+        permanent: 'Konstantbetrieb',
+        ventilation: 'Zeitprogramm',
+        sensorOverride: 'Zeitprogramm + Sensor',
+        sensorDriven: 'Sensor-Automatikmodus',
+        // Vitovent 300-F
+        standby: 'Standby',
+        standard: 'Standard',
+    };
+
+    // Modes that can be selected, per kind of device; short labels for the buttons
+    const MODE_BUTTONS = {
+        vitoair: [['permanent', 'Konstant'], ['ventilation', 'Programm'], ['sensorOverride', 'Sensor + Programm'], ['sensorDriven', 'Auto-Sensor']],
+        vitovent300f: [['standby', 'Standby'], ['standard', 'Standard'], ['ventilation', 'Lüftung']],
+    };
+
+    // Quick modes per kind of device: feature of the answer, mode of the command, label, default runtime in minutes
+    const QUICK_MODES = {
+        vitoair: [
+            { feature: 'quickmode_intensive', mode: 'forcedLevelFour', label: 'Intensivlüftung', runtime: 30 },
+            { feature: 'quickmode_silent', mode: 'silent', label: 'Geräusch\u00adreduziert', runtime: 30 },
+            { feature: 'quickmode_shutdown', mode: 'temporaryShutdown', label: 'Vorübergehend aus', runtime: 360 },
+        ],
+        vitovent300f: [
+            { feature: 'quickmode_comfort', mode: 'comfort', label: 'Komfort' },
+            { feature: 'quickmode_eco', mode: 'eco', label: 'Eco' },
+            { feature: 'quickmode_holiday', mode: 'holiday', label: 'Urlaub', dates: true },
+        ],
+    };
+
+    const LEVELS = { levelOne: 1, levelTwo: 2, levelThree: 3, levelFour: 4 };
+
+    // Why the device runs at its level, and what asks for it. Unknown values are shown as delivered.
+    const REASONS = {
+        schedule: 'Zeitprogramm',
+        permanent: 'Konstantbetrieb',
+        sensorDriven: 'Sensorgeführt',
+        sensorOverride: 'Sensor mit Vorrang',
+        silent: 'Geräusch\u00adreduziert',
+        forcedLevelFour: 'Intensivlüftung',
+        temporaryShutdown: 'Vorübergehend aus',
+        standby: 'Standby',
+        manual: 'Manuell',
+        frostProtection: 'Frostschutz',
+        filterChange: 'Filterwechsel',
+        holiday: 'Urlaub',
+        comfort: 'Komfort',
+        eco: 'Eco',
+        ventilation: 'Lüften',
+        unknown: 'Unbekannt',
+    };
+
+    const BYPASS_LEVELS = { dynamicRegulationMode: 'Dynamisch', smoothRegulation: 'Geräusch\u00adreduziert' };
+    const BYPASS_STATES = { open: 'Offen', closed: 'Geschlossen', auto: 'Automatik', automatic: 'Automatik', on: 'An', off: 'Aus' };
+    const FAN_STATES = { connected: 'Verbunden', notConnected: 'Nicht verbunden', error: 'Störung' };
+
+    const $ = (id) => document.getElementById(id);
+    const urlInstallationId = new URLSearchParams(window.location.search).get('installationId');
+
+    let currentInstallationId = null;
+    let currentDevice = null;
+    let run = 0;
+    let reloadTimer = null;
+
+    // ------------------------------------------------------------------
+    // Small helpers
+    // ------------------------------------------------------------------
+
+    const isNum = (value) => typeof value === 'number' && isFinite(value);
+
+    function number(value, digits) {
+        return value.toLocaleString('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
     }
-}
 
-async function loadDevices() {
-    try {
-        const response = await fetch('/api/devices');
-        const devicesByInstall = await response.json();
-        installations = devicesByInstall;
+    function formatOperatingMode(mode) {
+        return OPERATING_MODES[mode] || mode || '–';
+    }
 
-        const installSelect = document.getElementById('installationSelect');
-        installSelect.innerHTML = '';
+    function formatLevel(level) {
+        return LEVELS[level] ? 'Stufe ' + LEVELS[level] : (level || '–');
+    }
 
-        devicesByInstall.forEach(install => {
-            const option = document.createElement('option');
-            option.value = install.installationId;
-            option.textContent = `${install.description || install.installationId} - ${install.location}`;
-            if (install.installationId === currentInstallationId) {
-                option.selected = true;
+    // Label, value and unit. text: the formatted value, or null if it is missing
+    function readout(label, text, unit, size, isText) {
+        const value = h('div', { class: 'vc-readout__value' + (text === null ? ' is-missing' : '') + (isText ? ' is-text' : '') },
+            text === null ? '–' : text);
+        if (text !== null && unit) value.append(h('span', { class: 'vc-readout__unit', text: unit }));
+        return h('div', { class: 'vc-readout' + (size ? ' vc-readout--' + size : '') },
+            h('div', { class: 'vc-label', text: label }),
+            value);
+    }
+
+    function kvRow(label, value, unit, title) {
+        return h('div', { class: 'vc-kv__row', title: title || null },
+            h('dt', { text: label }),
+            h('dd', {}, value, unit ? [' ', h('small', { text: unit })] : null));
+    }
+
+    function meter(percent, tone) {
+        const value = Math.max(0, Math.min(100, percent));
+        return h('div', { class: 'vc-meter', 'data-tone': tone || null }, h('span', { style: '--value: ' + value.toFixed(0) + '%' }));
+    }
+
+    // opts: { chip: node, wide: bool, className }
+    function card(key, title, iconName, body, opts) {
+        const options = opts || {};
+        return h('section', { class: 'vc-card' + (options.className ? ' ' + options.className : ''), 'data-card': key },
+            h('div', { class: 'vc-card__head' },
+                icon(iconName),
+                h('h2', { class: 'vc-card__title', text: title }),
+                options.chip ? h('div', { class: 'vc-card__actions' }, options.chip) : null),
+            body);
+    }
+
+    // ------------------------------------------------------------------
+    // Messages
+    // ------------------------------------------------------------------
+
+    function showSuccess(message) {
+        toast(message, 'ok');
+    }
+
+    function showError(message) {
+        toast(message, 'error');
+    }
+
+    // ------------------------------------------------------------------
+    // Commands
+    // ------------------------------------------------------------------
+
+    async function postCommand(url, extra) {
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(Object.assign({
+                accountId: currentDevice.accountId,
+                installationId: currentDevice.installationId || currentInstallationId,
+                gatewaySerial: currentDevice.gatewaySerial,
+                deviceId: currentDevice.deviceId,
+            }, extra)),
+        });
+        const result = await response.json();
+        if (!result.success) throw new Error(result.error || 'Unbekannter Fehler');
+        return result;
+    }
+
+    function setOperatingMode(mode) {
+        return postCommand('/api/vitovent/operating-mode/set', { mode });
+    }
+
+    function toggleQuickMode(mode, active) {
+        return postCommand('/api/vitovent/quickmode/toggle', { mode, active });
+    }
+
+    // After a command the values are read anew from the device, past the cache of the server
+    function scheduleReload() {
+        clearTimeout(reloadTimer);
+        reloadTimer = setTimeout(() => loadVitoventData(true, true), RELOAD_AFTER_WRITE_MS);
+    }
+
+    // ------------------------------------------------------------------
+    // Cards
+    // ------------------------------------------------------------------
+
+    function levelOf(features) {
+        const state = features.operating_state || {};
+        return LEVELS[state.level] || LEVELS[features.current_level] || 0;
+    }
+
+    function operationCard(features) {
+        const state = features.operating_state || null;
+        const level = levelOf(features);
+
+        const steps = h('div', { class: 'vt-steps', 'aria-hidden': 'true' },
+            [1, 2, 3, 4].map((step) => h('span', { 'data-on': step <= level })));
+        const levelReadout = readout('Stufe', level ? String(level) : null, level ? 'von 4' : '');
+        levelReadout.append(steps);
+
+        const body = [h('div', { class: 'vc-readouts vt-operation' },
+            readout('Betriebsart', formatOperatingMode(features.operating_mode), '', '', true),
+            levelReadout)];
+
+        // The mode is switched at once, without asking
+        const buttons = MODE_BUTTONS[features.device_type];
+        if (buttons) {
+            const seg = h('div', { class: 'vc-seg vt-modes', role: 'group', 'aria-label': 'Betriebsart wählen' });
+            const all = buttons.map(([mode, label]) => {
+                const button = h('button', {
+                    type: 'button',
+                    class: 'vc-seg__btn',
+                    'aria-pressed': String(features.operating_mode === mode),
+                    title: formatOperatingMode(mode),
+                    text: label,
+                });
+                button.addEventListener('click', async () => {
+                    if (button.getAttribute('aria-pressed') === 'true') return;
+                    const before = all.find((other) => other.getAttribute('aria-pressed') === 'true');
+                    all.forEach((other) => {
+                        other.setAttribute('aria-pressed', String(other === button));
+                        other.disabled = true;
+                    });
+                    try {
+                        await setOperatingMode(mode);
+                        showSuccess('Betriebsmodus zu „' + formatOperatingMode(mode) + '“ geändert');
+                        scheduleReload();
+                    } catch (error) {
+                        all.forEach((other) => other.setAttribute('aria-pressed', String(other === before)));
+                        showError('Fehler beim Ändern des Modus: ' + error.message);
+                    } finally {
+                        all.forEach((other) => { other.disabled = false; });
+                    }
+                });
+                return button;
+            });
+            seg.append(...all);
+            body.push(h('div', { class: 'vc-field' },
+                h('span', { class: 'vc-field__label', text: 'Betriebsart ändern' }),
+                seg));
+        }
+
+        const rows = [];
+        if (state) {
+            rows.push(kvRow('Grund', REASONS[state.reason] || state.reason || '–', '', state.reason || ''));
+            if (state.demand) rows.push(kvRow('Anforderung', REASONS[state.demand] || state.demand, '', state.demand));
+        }
+        if (features.current_level !== undefined && features.current_level !== null) {
+            rows.push(kvRow('Aktives Programm', formatLevel(features.current_level)));
+        }
+        if (rows.length) body.push(h('dl', { class: 'vc-kv' }, rows));
+
+        return card('operation', 'Betrieb', 'ventilation', body);
+    }
+
+    function quickCard(features) {
+        const modes = (QUICK_MODES[features.device_type] || []).filter((entry) => features[entry.feature]);
+        if (!modes.length) return null;
+
+        const rows = modes.map((entry) => {
+            const feature = features[entry.feature];
+            let sub = '';
+            if (entry.dates) {
+                sub = feature.start || feature.end ? (feature.start || '–') + ' bis ' + (feature.end || '–') : 'nicht aktiv';
+            } else if (entry.runtime) {
+                sub = (feature.runtime || entry.runtime) + ' Minuten';
             }
-            installSelect.appendChild(option);
+
+            const input = h('input', { type: 'checkbox', checked: feature.active === true, 'aria-label': entry.label });
+            const state = h('span', { class: 'vc-row__sub', text: sub });
+            const describe = () => {
+                state.textContent = [input.checked ? 'aktiv' : '', sub].filter(Boolean).join(' · ') || (input.checked ? 'aktiv' : 'aus');
+            };
+            input.addEventListener('change', async () => {
+                const active = input.checked;
+                input.disabled = true;
+                try {
+                    await toggleQuickMode(entry.mode, active);
+                    showSuccess('Modus ' + (active ? 'aktiviert' : 'deaktiviert'));
+                    scheduleReload();
+                } catch (error) {
+                    input.checked = !active;
+                    showError('Fehler: ' + error.message);
+                } finally {
+                    input.disabled = false;
+                    describe();
+                }
+            });
+            describe();
+
+            return h('div', { class: 'vc-row' },
+                h('span', { class: 'vc-row__main' }, h('span', { class: 'vc-row__title', text: entry.label }), state),
+                h('label', { class: 'vc-switch', title: entry.label + ' ein- oder ausschalten' }, input, h('span', { class: 'vc-switch__track' })));
         });
 
-        // Set first installation if none selected
-        if (!currentInstallationId && devicesByInstall.length > 0) {
-            currentInstallationId = devicesByInstall[0].installationId;
-            installSelect.value = currentInstallationId;
-        }
-
-        // Update current installation display
-        const selectedInstall = devicesByInstall.find(i => i.installationId === currentInstallationId);
-        if (selectedInstall) {
-            document.getElementById('currentInstallation').textContent =
-                selectedInstall.description || selectedInstall.installationId;
-        }
-
-        // Add change handler
-        installSelect.addEventListener('change', (e) => {
-            currentInstallationId = e.target.value;
-            const selected = devicesByInstall.find(i => i.installationId === currentInstallationId);
-            if (selected) {
-                document.getElementById('currentInstallation').textContent =
-                    selected.description || selected.installationId;
-            }
-            loadVitoventData();
-        });
-
-    } catch (error) {
-        showError('Fehler beim Laden der Geräte: ' + error.message);
+        return card('quick', 'Schnellwahl', 'clock', h('div', { class: 'vc-rows' }, rows), { className: 'vt-quick' });
     }
-}
 
-async function loadVitoventData(forceRefresh = false) {
-    const contentDiv = document.getElementById('vitoventContent');
-    contentDiv.className = 'loading';
-    contentDiv.innerHTML = '<div class="spinner"></div><p>Lade Vitovent-Daten...</p>';
+    // One of the four air connections: temperature on top, humidity and volume flow below
+    function port(key, label, temperature, humidity, flow) {
+        const value = h('span', { class: 'vt-port__value' + (isNum(temperature) ? '' : ' is-missing') }, isNum(temperature) ? number(temperature, 1) : '–');
+        if (isNum(temperature)) value.append(h('span', { class: 'vt-port__unit', text: '°C' }));
 
-    try {
-        const refreshParam = forceRefresh ? '&refresh=true' : '';
-        const response = await fetch(`/api/vitovent/devices?installationId=${currentInstallationId}${refreshParam}`);
+        const sub = [];
+        if (isNum(humidity)) sub.push(h('span', { class: 'vt-port__sub' }, 'Feuchte ', h('strong', { text: number(humidity, 0) + ' %' })));
+        if (isNum(flow)) sub.push(h('span', { class: 'vt-port__sub' }, h('strong', { text: number(flow, 0) }), ' m³/h'));
 
-        if (!response.ok) {
-            throw new Error('API Fehler: ' + response.status);
+        return h('div', { class: 'vt-port', 'data-port': key }, h('span', { class: 'vc-label', text: label }), value, sub);
+    }
+
+    function link(key, flow, running) {
+        return h('div', { class: 'vc-flowlink vt-link', 'data-link': key, 'data-flow': flow, 'data-running': running, 'aria-hidden': 'true' },
+            h('span', { class: 'vc-flowlink__head' }));
+    }
+
+    function fanRuns(fan, flow) {
+        if (fan && isNum(fan.current_rpm)) return fan.current_rpm > 0;
+        return isNum(flow) && flow > 0;
+    }
+
+    function airCard(features) {
+        const keys = ['temp_supply', 'temp_extract', 'temp_exhaust', 'temp_outside', 'heat_recovery',
+            'humidity_supply', 'humidity_extract', 'humidity_exhaust', 'humidity_outdoor', 'volumeflow_input', 'volumeflow_output'];
+        if (!keys.some((key) => isNum(features[key]))) return null;
+
+        const supplyRuns = fanRuns(features.fan_supply, features.volumeflow_input);
+        const exhaustRuns = fanRuns(features.fan_exhaust, features.volumeflow_output);
+        const recovery = features.heat_recovery;
+
+        const core = h('div', { class: 'vt-core' },
+            icon('vt-exchanger'),
+            h('span', { class: 'vc-label', text: 'Wärmerückgewinnung' }),
+            h('span', { class: 'vt-port__value' + (isNum(recovery) ? '' : ' is-missing') },
+                isNum(recovery) ? [number(recovery, 0), h('span', { class: 'vt-port__unit', text: '%' })] : '–'),
+            isNum(recovery) ? meter(recovery, 'ok') : null);
+
+        return card('air', 'Luftführung', 'vt-exchanger', h('div', { class: 'vt-airbox' },
+            h('div', { class: 'vt-air' },
+                h('div', { class: 'vc-label vt-air__side', 'data-side': 'out', text: 'Außen' }),
+                h('div', { class: 'vc-label vt-air__side', 'data-side': 'in', text: 'Räume' }),
+                port('outside', 'Außenluft', features.temp_outside, features.humidity_outdoor, null),
+                link('in-a', 'fwd', supplyRuns),
+                core,
+                link('in-b', 'fwd', supplyRuns),
+                port('supply', 'Zuluft', features.temp_supply, features.humidity_supply, features.volumeflow_input),
+                port('exhaust', 'Fortluft', features.temp_exhaust, features.humidity_exhaust, null),
+                link('out-b', 'rev', exhaustRuns),
+                link('out-a', 'rev', exhaustRuns),
+                port('extract', 'Abluft (Raum)', features.temp_extract, features.humidity_extract, features.volumeflow_output))));
+    }
+
+    // Vitovent 300-F: the volume flow that is configured for each level
+    function levelsCard(features) {
+        const levels = ['level_one_volumeflow', 'level_two_volumeflow', 'level_three_volumeflow', 'level_four_volumeflow']
+            .map((key, index) => ({ step: index + 1, flow: features[key] }))
+            .filter((entry) => entry.flow !== undefined && entry.flow !== null);
+        if (features.device_type !== 'vitovent300f' || !levels.length) return null;
+
+        const max = Math.max(...levels.map((entry) => (isNum(entry.flow) ? entry.flow : 0)), 1);
+        const current = levelOf(features);
+        return card('levels', 'Lüftungsstufen', 'chart', h('div', { class: 'vc-rows' }, levels.map((entry) =>
+            h('div', { class: 'vc-row vt-level', 'aria-current': entry.step === current ? 'true' : null },
+                h('span', { class: 'vc-row__title', text: 'Stufe ' + entry.step }),
+                meter(isNum(entry.flow) ? entry.flow / max * 100 : 0, entry.step === current ? 'ok' : ''),
+                h('span', { class: 'vc-row__value' }, isNum(entry.flow) ? number(entry.flow, 0) : String(entry.flow), ' ', h('small', { text: 'm³/h' }))))),
+        { chip: current ? h('span', { class: 'vc-chip', 'data-tone': 'ok', text: 'Stufe ' + current + ' aktiv' }) : null });
+    }
+
+    function fan(label, data, runtime) {
+        const status = data.status || '';
+        const el = readout(label, isNum(data.current_rpm) ? number(data.current_rpm, 0) : null, 'U/min');
+        el.append(h('div', { class: 'vt-fan__state', title: status || null },
+            h('span', { class: 'vc-state' },
+                h('span', { class: 'vc-lamp', 'data-state': status === 'connected' ? 'on' : status ? 'warn' : null }),
+                FAN_STATES[status] || status || 'unbekannt')));
+        if (isNum(data.target_rpm)) el.append(h('div', { class: 'vc-readout__sub', text: 'Soll ' + number(data.target_rpm, 0) + ' U/min' }));
+        if (isNum(runtime)) el.append(h('div', { class: 'vc-readout__sub', text: 'Laufzeit ' + number(runtime, 0) + ' h' }));
+        return el;
+    }
+
+    function fansCard(features) {
+        if (!features.fan_supply && !features.fan_exhaust) return null;
+        return card('fans', 'Ventilatoren', 'fan', h('div', { class: 'vc-readouts vt-fans' },
+            features.fan_supply ? fan('Zuluft-Ventilator', features.fan_supply, features.fan_supply_runtime) : null,
+            features.fan_exhaust ? fan('Fortluft-Ventilator', features.fan_exhaust, features.fan_exhaust_runtime) : null));
+    }
+
+    function filterTone(pollution) {
+        return pollution >= FILTER_ALARM ? 'error' : pollution >= FILTER_WARN ? 'warn' : 'ok';
+    }
+
+    function filterCard(features) {
+        const pollutionData = features.filter_pollution;
+        const runtime = features.filter_runtime;
+        if (!pollutionData && !runtime) return null;
+
+        const body = [];
+        let chip = null;
+        if (pollutionData) {
+            const pollution = isNum(pollutionData.pollution) ? pollutionData.pollution : 0;
+            const tone = filterTone(pollution);
+            const el = readout('Verschmutzung', number(pollution, 0), '%');
+            el.append(meter(pollution, tone));
+            body.push(el);
+            if (tone !== 'ok') chip = h('span', { class: 'vc-chip', 'data-tone': tone, text: tone === 'error' ? 'Filter wechseln' : 'Bald wechseln' });
+        }
+        if (runtime) {
+            const hours = (value) => (isNum(value) ? number(value, 0) : '–');
+            const rows = [kvRow('Verbleibend', hours(runtime.remaining_hours), 'h'), kvRow('Betrieb', hours(runtime.operating_hours), 'h')];
+            if (isNum(runtime.overdue_hours) && runtime.overdue_hours > 0) rows.push(kvRow('Überfällig', number(runtime.overdue_hours, 0), 'h'));
+            body.push(h('dl', { class: 'vc-kv' }, rows));
+        }
+        return card('filter', 'Filter', 'filter', body, { className: 'vt-filter', chip });
+    }
+
+    function bypassCard(features) {
+        if (!features.bypass_available) return null;
+
+        const rows = [];
+        const mode = features.bypass_mode;
+        if (mode) {
+            rows.push(kvRow('Betriebsart', BYPASS_STATES[mode.state] || mode.state || '–', '', mode.state || ''));
+            rows.push(kvRow('Arbeitsweise', BYPASS_LEVELS[mode.level] || mode.level || '–', '', mode.level || ''));
+        }
+        if (isNum(features.bypass_position)) rows.push(kvRow('Position', number(features.bypass_position, 0), '%'));
+        if (isNum(features.bypass_temp_dynamic)) rows.push(kvRow('Min. Temperatur (dynamisch)', number(features.bypass_temp_dynamic, 1), '°C'));
+        if (isNum(features.bypass_temp_smooth)) rows.push(kvRow('Min. Temperatur (sanft)', number(features.bypass_temp_smooth, 1), '°C'));
+        if (isNum(features.bypass_target_temp)) rows.push(kvRow('Zieltemperatur', number(features.bypass_target_temp, 1), '°C'));
+
+        return card('bypass', 'Bypass', 'vt-bypass',
+            rows.length ? h('dl', { class: 'vc-kv' }, rows) : h('p', { class: 'vc-card__note', text: 'Das Gerät meldet keine Einzelheiten zum Bypass.' }),
+            { chip: h('span', { class: 'vc-chip', text: 'Vorhanden' }) });
+    }
+
+    function deviceCard(device) {
+        const mono = (text) => h('span', { class: 'vc-mono', text });
+        const kinds = { vitoair: 'VitoAir', vitovent300f: 'Vitovent 300-F' };
+        const rows = [kvRow('Name', device.name || 'Vitovent System')];
+        if (kinds[device.features.device_type]) rows.push(kvRow('Bauart', kinds[device.features.device_type]));
+        rows.push(kvRow('Modell', mono(device.modelId || '–')));
+        if (device.deviceId) rows.push(kvRow('Geräte-ID', mono(device.deviceId)));
+        if (device.gatewaySerial) rows.push(kvRow('Gateway', mono(device.gatewaySerial)));
+        return card('device', 'Gerät', 'gateway', h('dl', { class: 'vc-kv' }, rows));
+    }
+
+    // ------------------------------------------------------------------
+    // Page parts
+    // ------------------------------------------------------------------
+
+    function renderLamps(features) {
+        const lamps = [];
+        const mode = features.operating_mode;
+        const shutdown = features.quickmode_shutdown && features.quickmode_shutdown.active === true;
+        const level = levelOf(features);
+
+        if (mode) {
+            const idle = mode === 'standby' || shutdown;
+            lamps.push({ label: 'Lüftung', state: idle ? 'off' : 'on', value: shutdown ? 'Vorübergehend aus' : formatOperatingMode(mode) });
+        }
+        if (level) lamps.push({ label: 'Stufe', state: 'on', value: level + ' von 4' });
+
+        const quick = [].concat(QUICK_MODES.vitoair, QUICK_MODES.vitovent300f)
+            .filter((entry) => features[entry.feature] && features[entry.feature].active === true);
+        if ((QUICK_MODES[features.device_type] || []).some((entry) => features[entry.feature])) {
+            lamps.push({ label: 'Schnellwahl', state: quick.length ? 'on' : 'off', value: quick.length ? quick.map((entry) => entry.label).join(', ') : 'Keine aktiv' });
         }
 
-        const data = await response.json();
+        if (isNum(features.heat_recovery)) {
+            lamps.push({ label: 'Wärmerückgewinnung', state: features.heat_recovery > 0 ? 'on' : 'off', value: number(features.heat_recovery, 0) + ' %' });
+        }
 
-        console.log('Vitovent API Response:', data);
+        if (features.filter_pollution && isNum(features.filter_pollution.pollution)) {
+            const pollution = features.filter_pollution.pollution;
+            const tone = filterTone(pollution);
+            lamps.push({
+                label: 'Filter',
+                state: tone === 'error' ? 'alarm' : tone === 'warn' ? 'warn' : 'on',
+                value: tone === 'error' ? 'Wechseln, ' + number(pollution, 0) + ' %' : tone === 'warn' ? 'Bald wechseln, ' + number(pollution, 0) + ' %' : 'In Ordnung, ' + number(pollution, 0) + ' %',
+            });
+        }
 
-        if (!data.device) {
-            contentDiv.className = 'no-device';
-            contentDiv.innerHTML = '<div class="no-device">Kein Vitovent-System in dieser Installation gefunden</div>';
-            console.warn('No Vitovent device found in installation:', currentInstallationId);
+        const fans = [features.fan_supply, features.fan_exhaust].filter(Boolean);
+        if (fans.length) {
+            const faulty = fans.filter((entry) => entry.status && entry.status !== 'connected').length;
+            lamps.push({ label: 'Ventilatoren', state: faulty ? 'warn' : 'on', value: faulty ? faulty + ' ohne Verbindung' : 'In Ordnung' });
+        }
+
+        const box = $('vtLamps');
+        box.textContent = '';
+        box.hidden = !lamps.length;
+        lamps.forEach((lamp) => box.append(lampbox(lamp)));
+    }
+
+    function renderVitoventDevice(data) {
+        const device = data.device;
+        device.features = device.features || {};
+        const features = device.features;
+
+        // Large cards left, small ones right; on narrow windows the order of data-card applies
+        const left = [operationCard(features), airCard(features), levelsCard(features), fansCard(features)];
+        const right = [quickCard(features), filterCard(features), bypassCard(features), deviceCard(device)];
+
+        const contentDiv = $('vitoventContent');
+        contentDiv.textContent = '';
+        contentDiv.append(h('div', { class: 'vt-col' }, left), h('div', { class: 'vt-col' }, right));
+        renderLamps(features);
+    }
+
+    function retryButton(text, force) {
+        const button = h('button', { type: 'button', class: 'vc-btn' }, icon('refresh'), h('span', { text }));
+        button.addEventListener('click', () => loadVitoventData(force));
+        return button;
+    }
+
+    // A card that takes the place of the content: nothing found, failed, nothing connected
+    // preview: what the page shows once there is something, as [icon, title, text] entries
+    function renderState(iconName, title, text, actions, preview) {
+        $('vtLamps').hidden = true;
+        const contentDiv = $('vitoventContent');
+        contentDiv.textContent = '';
+        contentDiv.append(h('section', { class: 'vc-card vt-full vc-statecard' + (preview ? ' vc-statecard--preview' : '') },
+            h('div', { class: 'vc-statecard__lead' },
+                icon(iconName),
+                h('h2', { class: 'vc-statecard__title', text: title }),
+                [].concat(text).map((paragraph) => h('p', { class: 'vc-statecard__text', text: paragraph })),
+                actions ? h('div', { class: 'vc-statecard__actions' }, actions) : null),
+            preview ? h('div', { class: 'vc-statecard__preview' },
+                h('div', { class: 'vc-label', text: 'Das erscheint hier' }),
+                h('ul', { class: 'vc-statecard__list' }, preview.map(([itemIcon, strong, line]) => h('li', { class: 'vc-statecard__item' },
+                    icon(itemIcon),
+                    h('span', {}, h('strong', { text: strong }), h('span', { text: line })))))) : null));
+    }
+
+    function renderLoading() {
+        $('vtLamps').hidden = true;
+        const contentDiv = $('vitoventContent');
+        contentDiv.textContent = '';
+        contentDiv.append(h('section', { class: 'vc-card vt-full vt-loading', role: 'status' },
+            h('span', { class: 'vc-spinner' }),
+            h('p', { text: 'Lüftung wird geladen …' })));
+    }
+
+    function updateLastUpdate() {
+        const now = new Date();
+        const stamp = $('lastUpdate');
+        stamp.textContent = now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+        stamp.parentElement.title = 'Letzte Aktualisierung: ' + now.toLocaleTimeString('de-DE');
+    }
+
+    function setBusy(busy) {
+        const refresh = $('refreshBtn');
+        refresh.disabled = busy;
+        refresh.classList.toggle('is-busy', busy);
+    }
+
+    function setHead(house, device) {
+        $('currentInstallation').textContent = house
+            ? (house.name || house.location || 'Installation ' + house.installationId)
+            : (currentInstallationId ? 'Installation ' + currentInstallationId : 'Lüftung');
+        const parts = [];
+        if (house && house.name && house.location) parts.push(house.location);
+        if (device && device.name) parts.push(device.name);
+        $('installationLocation').textContent = parts.join(' · ');
+    }
+
+    // ------------------------------------------------------------------
+    // Loading
+    // ------------------------------------------------------------------
+
+    // forceRefresh: the server reads the values anew from the device instead of its cache.
+    // keepContent: the page stays as it is until the new values have arrived.
+    async function loadVitoventData(forceRefresh, keepContent) {
+        const current = ++run;
+        clearTimeout(reloadTimer);
+        setBusy(true);
+
+        const structure = await window.ViCockpit.ready;
+        if (current !== run) return;
+
+        // The shell knows the house; ?installationId= has priority there. Without a
+        // list of houses the parameter of the URL is still tried.
+        const house = window.ViCockpit.house();
+        currentInstallationId = house ? house.installationId : urlInstallationId;
+        setHead(house, null);
+
+        if (!currentInstallationId) {
+            currentDevice = null;
+            const failed = structure && structure.error;
+            renderState('ventilation',
+                failed ? 'Die Anlagen konnten nicht geladen werden' : 'Noch keine Anlage verbunden',
+                failed ? 'Meldung: ' + structure.error : 'Verbinde ein ViCare-Konto, dann erscheint hier die Lüftung des Hauses.',
+                h('a', { class: 'vc-btn vc-btn--primary', href: '/accounts', text: 'Konto einrichten' }));
+            setBusy(false);
             return;
         }
 
-        console.log('Found Vitovent device:', data.device.modelId, 'DeviceID:', data.device.deviceId);
-        currentDevice = data.device;
-        currentAccount = {
-            id: data.device.accountId,
-            installationId: data.installationId,
-            gatewaySerial: data.device.gatewaySerial
-        };
+        const contentDiv = $('vitoventContent');
+        if (!keepContent || !contentDiv.querySelector('[data-card]')) renderLoading();
 
-        renderVitoventDevice(data);
-        updateLastUpdate();
+        try {
+            const response = await fetch('/api/vitovent/devices?installationId=' + encodeURIComponent(currentInstallationId) +
+                (forceRefresh ? '&refresh=true' : ''));
+            if (!response.ok) {
+                throw new Error('API Fehler: ' + response.status);
+            }
 
-    } catch (error) {
-        showError('Fehler beim Laden der Daten: ' + error.message);
-        contentDiv.innerHTML = '<div class="error">Fehler beim Laden der Daten: ' + error.message + '</div>';
-    }
-}
+            const data = await response.json();
+            if (current !== run) return;
 
-function renderVitoventDevice(data) {
-    const contentDiv = document.getElementById('vitoventContent');
-    contentDiv.className = 'vitovent-container';
+            if (!data.device) {
+                currentDevice = null;
+                renderState('ventilation', 'Kein Lüftungsgerät in diesem Haus gefunden', [
+                    'Für dieses Haus meldet die Viessmann-API kein Lüftungsgerät (Vitovent, VitoAir) und auch keine Lüftung, die in ein anderes Gerät eingebaut ist.',
+                    'Ein Lüftungsgerät erscheint hier von selbst, sobald es in der ViCare-App mit der Anlage verbunden ist.',
+                ], retryButton('Erneut prüfen', true), [
+                    ['ventilation', 'Betrieb und Schnellwahl', 'Betriebsart, Lüftungsstufe und Schnellwahl wie Intensivlüftung, Eco oder Urlaub'],
+                    ['vt-exchanger', 'Luftführung', 'Temperatur und Feuchte der vier Luftwege, Volumenstrom und Wärmerückgewinnung'],
+                    ['fan', 'Ventilatoren', 'Drehzahlen von Zuluft und Abluft'],
+                    ['filter', 'Filter und Bypass', 'Restlaufzeit des Filters und Stellung des Bypasses'],
+                ]);
+                updateLastUpdate();
+                return;
+            }
 
-    const device = data.device;
-    const features = device.features;
-
-    let html = `
-        <div class="device-card">
-            <div class="device-header">
-                <h2>🌬️ ${device.name || 'Vitovent System'}</h2>
-                <div class="device-meta">Model: ${device.modelId}</div>
-            </div>
-            <div class="device-sections">
-    `;
-
-    // Operating Modes Section - adapt to device type
-    const isVitoair = features.device_type === 'vitoair';
-    const is300F = features.device_type === 'vitovent300f';
-
-    html += `
-        <div class="section operating-mode-section">
-            <div class="section-title">⚙️ Betriebsmodus</div>
-            <div class="status-badge ${getOperatingModeBadgeClass(features.operating_mode)}">
-                ${formatOperatingMode(features.operating_mode)}
-            </div>
-    `;
-
-    if (isVitoair) {
-        // VitoAir: Complex mode selection
-        html += `
-            <div class="control-group">
-                <label class="control-label">Modus ändern</label>
-                <div class="mode-selector">
-                    <button class="mode-btn ${features.operating_mode === 'permanent' ? 'active' : ''}"
-                            onclick="setOperatingMode('permanent')">Konstant</button>
-                    <button class="mode-btn ${features.operating_mode === 'ventilation' ? 'active' : ''}"
-                            onclick="setOperatingMode('ventilation')">Programm</button>
-                    <button class="mode-btn ${features.operating_mode === 'sensorOverride' ? 'active' : ''}"
-                            onclick="setOperatingMode('sensorOverride')">Sensor+Prog</button>
-                    <button class="mode-btn ${features.operating_mode === 'sensorDriven' ? 'active' : ''}"
-                            onclick="setOperatingMode('sensorDriven')">Auto-Sensor</button>
-                </div>
-            </div>
-        `;
-    } else if (is300F) {
-        // Vitovent 300F: Simple mode selection
-        html += `
-            <div class="control-group">
-                <label class="control-label">Modus ändern</label>
-                <div class="mode-selector">
-                    <button class="mode-btn ${features.operating_mode === 'standby' ? 'active' : ''}"
-                            onclick="setOperatingMode('standby')">Standby</button>
-                    <button class="mode-btn ${features.operating_mode === 'standard' ? 'active' : ''}"
-                            onclick="setOperatingMode('standard')">Standard</button>
-                    <button class="mode-btn ${features.operating_mode === 'ventilation' ? 'active' : ''}"
-                            onclick="setOperatingMode('ventilation')">Lüftung</button>
-                </div>
-            </div>
-        `;
-    }
-
-    if (features.operating_state) {
-        html += `
-            <div class="operating-state">
-                <div class="state-item">
-                    <span class="state-label">Level:</span>
-                    <span class="state-value">${formatLevel(features.operating_state.level)}</span>
-                </div>
-                <div class="state-item">
-                    <span class="state-label">Grund:</span>
-                    <span class="state-value">${features.operating_state.reason || '-'}</span>
-                </div>
-                ${features.operating_state.demand ? `
-                <div class="state-item">
-                    <span class="state-label">Nachfrage:</span>
-                    <span class="state-value">${features.operating_state.demand}</span>
-                </div>
-                ` : ''}
-            </div>
-        `;
-    }
-
-    html += '</div>';
-
-    // Quick Modes Section - device-specific
-    html += `
-        <div class="section quickmodes-section">
-            <div class="section-title">⚡ Schnellwahl-Modi</div>
-    `;
-
-    if (isVitoair) {
-        // VitoAir quick modes
-        if (features.quickmode_intensive) {
-            const active = features.quickmode_intensive.active;
-            html += `
-                <button class="quickmode-button ${active ? 'active' : ''}" onclick="toggleQuickMode('forcedLevelFour', ${!active})">
-                    <span>💨 Intensivlüftung ${active ? '(aktiv)' : ''}</span>
-                    <span class="quickmode-info">${features.quickmode_intensive.runtime || 30} Min</span>
-                </button>
-            `;
-        }
-
-        if (features.quickmode_silent) {
-            const active = features.quickmode_silent.active;
-            html += `
-                <button class="quickmode-button ${active ? 'active' : ''}" onclick="toggleQuickMode('silent', ${!active})">
-                    <span>🔇 Geräuschreduziert ${active ? '(aktiv)' : ''}</span>
-                    <span class="quickmode-info">${features.quickmode_silent.runtime || 30} Min</span>
-                </button>
-            `;
-        }
-
-        if (features.quickmode_shutdown) {
-            const active = features.quickmode_shutdown.active;
-            html += `
-                <button class="quickmode-button ${active ? 'active' : ''}" onclick="toggleQuickMode('temporaryShutdown', ${!active})">
-                    <span>⏸️ Temp. Abschaltung ${active ? '(aktiv)' : ''}</span>
-                    <span class="quickmode-info">${features.quickmode_shutdown.runtime || 360} Min</span>
-                </button>
-            `;
-        }
-    } else if (is300F) {
-        // Vitovent 300F quick modes
-        if (features.quickmode_comfort) {
-            const active = features.quickmode_comfort.active;
-            html += `
-                <button class="quickmode-button ${active ? 'active' : ''}" onclick="toggleQuickMode('comfort', ${!active})">
-                    <span>🛋️ Komfort ${active ? '(aktiv)' : ''}</span>
-                </button>
-            `;
-        }
-
-        if (features.quickmode_eco) {
-            const active = features.quickmode_eco.active;
-            html += `
-                <button class="quickmode-button ${active ? 'active' : ''}" onclick="toggleQuickMode('eco', ${!active})">
-                    <span>♻️ Eco ${active ? '(aktiv)' : ''}</span>
-                </button>
-            `;
-        }
-
-        if (features.quickmode_holiday) {
-            const active = features.quickmode_holiday.active;
-            const dateInfo = (features.quickmode_holiday.start || features.quickmode_holiday.end)
-                ? `${features.quickmode_holiday.start} bis ${features.quickmode_holiday.end}`
-                : 'nicht aktiv';
-            html += `
-                <button class="quickmode-button ${active ? 'active' : ''}" onclick="toggleQuickMode('holiday', ${!active})">
-                    <span>🏖️ Urlaubsmodus ${active ? '(aktiv)' : ''}</span>
-                    <span class="quickmode-info" style="font-size: 0.85em;">${dateInfo}</span>
-                </button>
-            `;
+            currentDevice = data.device;
+            if (!currentDevice.installationId) currentDevice.installationId = data.installationId;
+            setHead(house, currentDevice);
+            renderVitoventDevice(data);
+            updateLastUpdate();
+        } catch (error) {
+            if (current !== run) return;
+            showError('Fehler beim Laden der Daten: ' + error.message);
+            renderState('alert', 'Die Lüftung konnte nicht geladen werden', 'Fehler beim Laden der Daten: ' + error.message,
+                retryButton('Erneut versuchen', false));
+        } finally {
+            if (current === run) setBusy(false);
         }
     }
 
-    html += '</div>';
+    // ------------------------------------------------------------------
+    // Start
+    // ------------------------------------------------------------------
 
-    // Vitovent 300F: Volume Flow Levels Section
-    if (is300F && (features.level_one_volumeflow !== undefined || features.level_two_volumeflow !== undefined ||
-                   features.level_three_volumeflow !== undefined || features.level_four_volumeflow !== undefined)) {
-        html += `
-            <div class="section levels-section">
-                <div class="section-title">📊 Lüftungsstufen</div>
-                <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px;">
-        `;
+    // The button reads past the cache of the server
+    $('refreshBtn').addEventListener('click', () => loadVitoventData(true, true));
 
-        if (features.level_one_volumeflow !== undefined) {
-            html += `
-                <div class="sensor-row">
-                    <span class="sensor-label">Stufe 1:</span>
-                    <span class="sensor-value">${features.level_one_volumeflow} m³/h</span>
-                </div>
-            `;
-        }
-        if (features.level_two_volumeflow !== undefined) {
-            html += `
-                <div class="sensor-row">
-                    <span class="sensor-label">Stufe 2:</span>
-                    <span class="sensor-value">${features.level_two_volumeflow} m³/h</span>
-                </div>
-            `;
-        }
-        if (features.level_three_volumeflow !== undefined) {
-            html += `
-                <div class="sensor-row">
-                    <span class="sensor-label">Stufe 3:</span>
-                    <span class="sensor-value">${features.level_three_volumeflow} m³/h</span>
-                </div>
-            `;
-        }
-        if (features.level_four_volumeflow !== undefined) {
-            html += `
-                <div class="sensor-row">
-                    <span class="sensor-label">Stufe 4:</span>
-                    <span class="sensor-value">${features.level_four_volumeflow} m³/h</span>
-                </div>
-            `;
-        }
-
-        html += `
-                </div>
-            </div>
-        `;
-    }
-
-    // Sensors Section - Temperatures (VitoAir specific)
-    if (isVitoair) {
-        html += `
-            <div class="section temperature-section">
-                <div class="section-title">🌡️ Temperaturen</div>
-        `;
-    } else {
-        // For 300F, only show volume flow section (no temperature sensors)
-        html += `
-            <div class="section temperature-section" style="display: none;">
-                <div class="section-title">🌡️ Temperaturen</div>
-        `;
-    }
-
-    if (features.temp_supply !== undefined) {
-        html += `
-            <div class="sensor-row">
-                <span class="sensor-label">Zuluft:</span>
-                <span class="sensor-value">${features.temp_supply.toFixed(1)}°C</span>
-            </div>
-        `;
-    }
-    if (features.temp_extract !== undefined) {
-        html += `
-            <div class="sensor-row">
-                <span class="sensor-label">Abluft (Raum):</span>
-                <span class="sensor-value">${features.temp_extract.toFixed(1)}°C</span>
-            </div>
-        `;
-    }
-    if (features.temp_exhaust !== undefined) {
-        html += `
-            <div class="sensor-row">
-                <span class="sensor-label">Fortluft:</span>
-                <span class="sensor-value">${features.temp_exhaust.toFixed(1)}°C</span>
-            </div>
-        `;
-    }
-    if (features.temp_outside !== undefined) {
-        html += `
-            <div class="sensor-row">
-                <span class="sensor-label">Außentemperatur:</span>
-                <span class="sensor-value">${features.temp_outside.toFixed(1)}°C</span>
-            </div>
-        `;
-    }
-    if (features.heat_recovery !== undefined) {
-        html += `
-            <div class="sensor-row">
-                <span class="sensor-label">Wärmerückgewinnung:</span>
-                <span class="sensor-value">${features.heat_recovery.toFixed(0)}%</span>
-            </div>
-        `;
-    }
-
-    html += '</div>';
-
-    // Humidity Section
-    html += `
-        <div class="section humidity-section">
-            <div class="section-title">💧 Luftfeuchte</div>
-    `;
-
-    if (features.humidity_supply !== undefined) {
-        html += `
-            <div class="sensor-row">
-                <span class="sensor-label">Zuluft:</span>
-                <span class="sensor-value">${features.humidity_supply.toFixed(0)}%</span>
-            </div>
-        `;
-    }
-    if (features.humidity_extract !== undefined) {
-        html += `
-            <div class="sensor-row">
-                <span class="sensor-label">Abluft (Raum):</span>
-                <span class="sensor-value">${features.humidity_extract.toFixed(0)}%</span>
-            </div>
-        `;
-    }
-    if (features.humidity_exhaust !== undefined) {
-        html += `
-            <div class="sensor-row">
-                <span class="sensor-label">Fortluft:</span>
-                <span class="sensor-value">${features.humidity_exhaust.toFixed(0)}%</span>
-            </div>
-        `;
-    }
-    if (features.humidity_outdoor !== undefined) {
-        html += `
-            <div class="sensor-row">
-                <span class="sensor-label">Außenluft:</span>
-                <span class="sensor-value">${features.humidity_outdoor.toFixed(0)}%</span>
-            </div>
-        `;
-    }
-
-    html += '</div>';
-
-    // Volume Flow Section
-    html += `
-        <div class="section volumeflow-section">
-            <div class="section-title">💨 Luftmenge</div>
-    `;
-
-    if (features.volumeflow_input !== undefined) {
-        html += `
-            <div class="sensor-row">
-                <span class="sensor-label">Zu:</span>
-                <span class="sensor-value">${features.volumeflow_input.toFixed(0)} m³/h</span>
-            </div>
-        `;
-    }
-    if (features.volumeflow_output !== undefined) {
-        html += `
-            <div class="sensor-row">
-                <span class="sensor-label">Ab:</span>
-                <span class="sensor-value">${features.volumeflow_output.toFixed(0)} m³/h</span>
-            </div>
-        `;
-    }
-    if (features.current_level !== undefined) {
-        html += `
-            <div class="sensor-row">
-                <span class="sensor-label">Aktuell Level:</span>
-                <span class="sensor-value">${formatLevel(features.current_level)}</span>
-            </div>
-        `;
-    }
-
-    html += '</div>';
-
-    // Fan Status Section
-    html += `
-        <div class="section fan-section">
-            <div class="section-title">🔄 Ventilatoren</div>
-    `;
-
-    if (features.fan_supply) {
-        const statusClass = features.fan_supply.status === 'connected' ? 'active' : 'inactive';
-        html += `
-            <div>
-                <div class="sensor-label">Zuluft-Ventilator</div>
-                <div class="fan-status">
-                    <span class="status-badge ${statusClass}">${features.fan_supply.status || 'unbekannt'}</span>
-                    <span class="rpm-display">${features.fan_supply.current_rpm} U/min</span>
-                </div>
-                ${features.fan_supply_runtime !== undefined ? `<div class="sensor-label">Laufzeit: ${(features.fan_supply_runtime / 1).toFixed(0)} h</div>` : ''}
-            </div>
-        `;
-    }
-
-    if (features.fan_exhaust) {
-        const statusClass = features.fan_exhaust.status === 'connected' ? 'active' : 'inactive';
-        html += `
-            <div style="margin-top: 12px;">
-                <div class="sensor-label">Fortluft-Ventilator</div>
-                <div class="fan-status">
-                    <span class="status-badge ${statusClass}">${features.fan_exhaust.status || 'unbekannt'}</span>
-                    <span class="rpm-display">${features.fan_exhaust.current_rpm} U/min</span>
-                </div>
-                ${features.fan_exhaust_runtime !== undefined ? `<div class="sensor-label">Laufzeit: ${(features.fan_exhaust_runtime / 1).toFixed(0)} h</div>` : ''}
-            </div>
-        `;
-    }
-
-    html += '</div>';
-
-    // Filter Section
-    html += `
-        <div class="section filter-section">
-            <div class="section-title">🔧 Filter</div>
-    `;
-
-    if (features.filter_pollution) {
-        const pollution = features.filter_pollution.pollution || 0;
-        html += `
-            <div class="sensor-label">Verschmutzung: ${pollution.toFixed(0)}%</div>
-            <div class="filter-bar">
-                <div class="filter-fill" style="width: ${Math.min(pollution, 100)}%"></div>
-            </div>
-        `;
-    }
-
-    if (features.filter_runtime) {
-        html += `
-            <div class="sensor-row" style="margin-top: 8px;">
-                <span class="sensor-label">Verbleibend:</span>
-                <span class="sensor-value">${features.filter_runtime.remaining_hours || '-'} h</span>
-            </div>
-            <div class="sensor-row">
-                <span class="sensor-label">Betrieb:</span>
-                <span class="sensor-value">${features.filter_runtime.operating_hours || '-'} h</span>
-            </div>
-        `;
-    }
-
-    html += '</div>';
-
-    // Bypass Section (if available)
-    if (features.bypass_available) {
-        html += `
-            <div class="section bypass-config-section">
-                <div class="section-title">🌡️ Bypass</div>
-                <div class="bypass-section">
-                    <div class="status-badge ${features.bypass_available ? 'active' : 'inactive'}">
-                        ${features.bypass_available ? 'Vorhanden' : 'Nicht vorhanden'}
-                    </div>
-                    ${features.bypass_mode ? `
-                        <div class="bypass-info">
-                            <div class="state-item">
-                                <span class="state-label">Betriebsart:</span>
-                                <span class="state-value">${features.bypass_mode.state || '-'}</span>
-                            </div>
-                            <div class="state-item">
-                                <span class="state-label">Arbeitsweise:</span>
-                                <span class="state-value">${formatBypassLevel(features.bypass_mode.level)}</span>
-                            </div>
-                        </div>
-                    ` : ''}
-                    ${features.bypass_position !== undefined ? `
-                        <div class="bypass-info">
-                            <div class="state-item">
-                                <span class="state-label">Position:</span>
-                                <span class="state-value">${features.bypass_position.toFixed(0)}%</span>
-                            </div>
-                        </div>
-                    ` : ''}
-                    ${features.bypass_temp_dynamic !== undefined ? `
-                        <div class="bypass-info">
-                            <div class="state-item">
-                                <span class="state-label">Min. Temp (Dynamisch):</span>
-                                <span class="state-value">${features.bypass_temp_dynamic.toFixed(1)}°C</span>
-                            </div>
-                        </div>
-                    ` : ''}
-                    ${features.bypass_temp_smooth !== undefined ? `
-                        <div class="bypass-info">
-                            <div class="state-item">
-                                <span class="state-label">Min. Temp (Sanft):</span>
-                                <span class="state-value">${features.bypass_temp_smooth.toFixed(1)}°C</span>
-                            </div>
-                        </div>
-                    ` : ''}
-                    ${features.bypass_target_temp !== undefined ? `
-                        <div class="bypass-info">
-                            <div class="state-item">
-                                <span class="state-label">Zieltemperatur:</span>
-                                <span class="state-value">${features.bypass_target_temp.toFixed(1)}°C</span>
-                            </div>
-                        </div>
-                    ` : ''}
-                </div>
-            </div>
-        `;
-    }
-
-    html += '</div></div>'; // Close device-sections and device-card
-
-    contentDiv.innerHTML = html;
-
-    // Add event listeners for mode buttons
-    document.querySelectorAll('.mode-btn').forEach(btn => {
-        btn.addEventListener('click', (e) => {
-            // Remove active class from all buttons
-            document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
-            // Add to clicked button
-            e.target.classList.add('active');
-        });
+    // The house is switched in the navigation, without loading the page again
+    window.ViCockpit.onHouseChange((house) => {
+        history.replaceState(null, '', window.location.pathname + '?installationId=' + encodeURIComponent(house.installationId));
+        loadVitoventData();
     });
-}
 
-function formatOperatingMode(mode) {
-    const modes = {
-        // VitoAir modes
-        'permanent': 'Konstantbetrieb',
-        'ventilation': 'Zeitprogramm',
-        'sensorOverride': 'Zeitprogramm + Sensor',
-        'sensorDriven': 'Sensor-Automatikmodus',
-        // Vitovent 300F modes
-        'standby': 'Standby',
-        'standard': 'Standard',
-    };
-    return modes[mode] || mode;
-}
-
-function formatLevel(level) {
-    const levels = {
-        'levelOne': 'Stufe 1',
-        'levelTwo': 'Stufe 2',
-        'levelThree': 'Stufe 3',
-        'levelFour': 'Stufe 4'
-    };
-    return levels[level] || level;
-}
-
-function formatBypassLevel(level) {
-    const levels = {
-        'dynamicRegulationMode': 'Dynamisch',
-        'smoothRegulation': 'Geräuschreduziert'
-    };
-    return levels[level] || level;
-}
-
-function getOperatingModeBadgeClass(mode) {
-    switch(mode) {
-        // VitoAir modes - active when running
-        case 'permanent': return 'active';
-        case 'sensorDriven': return 'active';
-        case 'ventilation': return 'active';
-        // Vitovent 300F modes - active when in ventilation mode
-        case 'ventilation': return 'active';
-        case 'standard': return 'active';
-        case 'standby': return '';
-        default: return '';
-    }
-}
-
-async function setOperatingMode(mode) {
-    if (!currentDevice || !currentAccount) return;
-
-    try {
-        const response = await fetch('/api/vitovent/operating-mode/set', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                accountId: currentAccount.id,
-                installationId: currentAccount.installationId,
-                gatewaySerial: currentDevice.gatewaySerial,
-                deviceId: currentDevice.deviceId,
-                mode: mode
-            })
-        });
-
-        const result = await response.json();
-
-        if (result.success) {
-            showSuccess(`Betriebsmodus zu "${formatOperatingMode(mode)}" geändert`);
-            // Reload data after a short delay (force refresh to clear cache)
-            setTimeout(() => loadVitoventData(true), 1000);
-        } else {
-            showError('Fehler: ' + (result.error || 'Unbekannter Fehler'));
-        }
-    } catch (error) {
-        showError('Fehler beim Ändern des Modus: ' + error.message);
-    }
-}
-
-async function toggleQuickMode(mode, activate) {
-    if (!currentDevice || !currentAccount) return;
-
-    try {
-        const response = await fetch('/api/vitovent/quickmode/toggle', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                accountId: currentAccount.id,
-                installationId: currentAccount.installationId,
-                gatewaySerial: currentDevice.gatewaySerial,
-                deviceId: currentDevice.deviceId,
-                mode: mode,
-                active: activate
-            })
-        });
-
-        const result = await response.json();
-
-        if (result.success) {
-            const action = activate ? 'aktiviert' : 'deaktiviert';
-            showSuccess(`Modus ${action}`);
-            // Reload data after a short delay (force refresh to clear cache)
-            setTimeout(() => loadVitoventData(true), 1000);
-        } else {
-            showError('Fehler: ' + (result.error || 'Unbekannter Fehler'));
-        }
-    } catch (error) {
-        showError('Fehler: ' + error.message);
-    }
-}
-
-function updateLastUpdate() {
-    const now = new Date();
-    document.getElementById('lastUpdate').textContent = now.toLocaleTimeString('de-DE', {
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit'
-    });
-}
-
-function showError(message) {
-    const errorContainer = document.getElementById('errorContainer');
-    errorContainer.innerHTML = `<div class="error-message">${message}</div>`;
-    setTimeout(() => {
-        errorContainer.innerHTML = '';
-    }, 5000);
-}
-
-function showSuccess(message) {
-    const errorContainer = document.getElementById('errorContainer');
-    errorContainer.innerHTML = `<div class="success-message">${message}</div>`;
-    setTimeout(() => {
-        errorContainer.innerHTML = '';
-    }, 3000);
-}
-
-// Handle refresh button
-document.addEventListener('DOMContentLoaded', () => {
-    const refreshBtn = document.getElementById('refreshBtn');
-    if (refreshBtn) {
-        refreshBtn.addEventListener('click', () => {
-            loadVitoventData(true); // Force refresh
-        });
-    }
-    init();
-});
+    loadVitoventData();
+})();

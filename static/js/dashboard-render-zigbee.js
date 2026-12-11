@@ -1,336 +1,139 @@
-// Dashboard Render - Zigbee Views  
-// Rendering functions for SmartClimate/Zigbee devices
-// Part 3 of 3 - refactored from dashboard-render.js
+// Dashboard Render - Zigbee Views
+// Rendering functions for SmartClimate/Zigbee devices: radiator thermostat, climate sensor,
+// floor heating thermostat, repeater. Built from the helpers in dashboard-ui.js.
 
-        // SmartClimate / Zigbee device rendering functions
+        // Value of a property of a feature with several properties, e.g. value.position.value
+        function zigbeeProperty(feature, property) {
+            const data = feature && feature.value;
+            return data && data[property] ? data[property] : null;
+        }
+
+        // Share with a bar in front; tone: 'ok' | 'warn' | 'error' | ''
+        function zigbeeLevel(value, unit, tone) {
+            return `<span class="hz-level">${uiMeter(value, tone)}<span>${formatNum(value, 0)} ${formatUnit(unit) || '%'}</span></span>`;
+        }
+
+        // Link quality as a line of a key and value list, '' if the device does not report it
+        function zigbeeLinkQuality(kf, label) {
+            const strength = zigbeeProperty(kf.zigbeeLqi, 'strength');
+            if (!strength || typeof strength.value !== 'number') return '';
+            const tone = strength.value >= 70 ? 'ok' : strength.value >= 40 ? 'warn' : 'error';
+            return uiKv(label, zigbeeLevel(strength.value, strength.unit, tone));
+        }
+
+        // Device header and the cards of a view in the card grid
+        function zigbeeView(deviceInfo, kf, cards) {
+            return renderDeviceHeader(deviceInfo, kf) + `<div class="vc-grid">${cards}</div>`;
+        }
 
         function renderThermostatView(kf, deviceInfo) {
-            let html = '';
-
-            // Device header
-            html += renderDeviceHeader(deviceInfo, kf);
-
-            // Main temperature card
-            html += `
-                <div class="card">
-                    <div class="card-header">
-                        <h2>🌡️ Raumtemperatur</h2>
-                    </div>
-                    <div class="status-list">
-            `;
-
+            // Room temperature
+            let readouts = '';
             if (kf.deviceTemperature && isValidNumericValue(kf.deviceTemperature)) {
-                html += `
-                    <div class="status-item">
-                        <span class="status-label">Ist-Temperatur</span>
-                        <span class="status-value">${formatNum(kf.deviceTemperature.value)} ${kf.deviceTemperature.unit || '°C'}</span>
-                    </div>
-                `;
+                readouts += uiReadout('Ist-Temperatur', formatNum(kf.deviceTemperature.value), formatUnit(kf.deviceTemperature.unit) || '°C');
             }
-
             if (kf.trvTemperature && isValidNumericValue(kf.trvTemperature)) {
-                html += `
-                    <div class="status-item">
-                        <span class="status-label">Soll-Temperatur</span>
-                        <span class="status-value">${formatNum(kf.trvTemperature.value)} ${kf.trvTemperature.unit || '°C'}</span>
-                    </div>
-                `;
+                readouts += uiReadout('Soll-Temperatur', formatNum(kf.trvTemperature.value), formatUnit(kf.trvTemperature.unit) || '°C', { setpoint: true });
             }
 
-            if (kf.trvValvePosition) {
-                // Nested property: value.position.value
-                const valveData = kf.trvValvePosition.value;
-                if (valveData && valveData.position && typeof valveData.position.value === 'number') {
-                    const valvePos = valveData.position.value;
-                    const valveUnit = valveData.position.unit || '%';
-                    const valveStatus = valvePos > 0 ? '🟢 Offen' : '⚪ Geschlossen';
-                    html += `
-                        <div class="status-item">
-                            <span class="status-label">Ventilstellung</span>
-                            <span class="status-value">${valveStatus} (${formatNum(valvePos)} ${valveUnit})</span>
-                        </div>
-                    `;
-                }
+            let valve = '';
+            const position = zigbeeProperty(kf.trvValvePosition, 'position');
+            if (position && typeof position.value === 'number') {
+                valve = uiKvList(
+                    uiKv('Ventil', uiState(position.value > 0, 'Offen', 'Geschlossen')) +
+                    uiKv('Ventilstellung', zigbeeLevel(position.value, position.unit, 'accent'))
+                );
             }
 
-            html += `
-                    </div>
-                </div>
-            `;
-
-            // Settings & Status card
-            html += `
-                <div class="card">
-                    <div class="card-header">
-                        <h2>⚙️ Einstellungen & Status</h2>
-                    </div>
-                    <div class="status-list">
-            `;
-
-            if (kf.trvChildLock) {
-                // Nested property: value.status.value
-                const lockData = kf.trvChildLock.value;
-                if (lockData && lockData.status) {
-                    const lockStatus = lockData.status.value;
-                    const lockText = lockStatus === 'active' ? '🔒 AN' : '🔓 AUS';
-                    html += `
-                        <div class="status-item">
-                            <span class="status-label">Kindersicherung</span>
-                            <span class="status-value">${lockText}</span>
-                        </div>
-                    `;
-                }
+            // Settings & status
+            let status = '';
+            const lock = zigbeeProperty(kf.trvChildLock, 'status');
+            if (lock) {
+                status += uiKv('Kindersicherung', uiState(lock.value === 'active'));
+            }
+            const mounting = zigbeeProperty(kf.trvMountingMode, 'active');
+            if (mounting && mounting.value !== undefined) {
+                status += uiKv('Montagemodus', uiState(mounting.value, 'Aktiv', 'Inaktiv'));
             }
 
-            if (kf.trvMountingMode) {
-                // Nested property: value.active.value
-                const mountingData = kf.trvMountingMode.value;
-                if (mountingData && mountingData.active && mountingData.active.value !== undefined) {
-                    const mountingActive = mountingData.active.value;
-                    html += `
-                        <div class="status-item">
-                            <span class="status-label">Montagemodus</span>
-                            <span class="status-value">${mountingActive ? 'Aktiv' : 'Inaktiv'}</span>
-                        </div>
-                    `;
-                }
-            }
-
-            html += `
-                    </div>
-                </div>
-            `;
-
-            // Zigbee device info
-            html += renderZigbeeDeviceInfo(kf);
-
-            return html;
+            return zigbeeView(deviceInfo, kf,
+                uiCard('Raumtemperatur', `
+                    ${readouts ? `<div class="vc-readouts">${readouts}</div>` : ''}
+                    ${valve}
+                    ${readouts || valve ? '' : '<p class="hz-nodata">Keine Messwerte</p>'}
+                `, { icon: 'thermometer' }) +
+                uiCard('Einstellungen & Status', status ? uiKvList(status) : '<p class="hz-nodata">Keine Angaben</p>', { icon: 'settings' }) +
+                renderZigbeeDeviceInfo(kf)
+            );
         }
 
         function renderClimateSensorView(kf, deviceInfo) {
-            let html = '';
-
-            // Device header
-            html += renderDeviceHeader(deviceInfo, kf);
-
-            // Sensor data card
-            html += `
-                <div class="card wide">
-                    <div class="card-header">
-                        <h2>📊 Sensordaten</h2>
-                    </div>
-                    <div class="temp-grid">
-            `;
-
+            let readouts = '';
             if (kf.deviceTemperature && isValidNumericValue(kf.deviceTemperature)) {
-                html += `
-                    <div class="temp-item">
-                        <span class="temp-label">Temperatur</span>
-                        <div>
-                            <span class="temp-value">${formatNum(kf.deviceTemperature.value)}</span>
-                            <span class="temp-unit">${kf.deviceTemperature.unit || '°C'}</span>
-                        </div>
-                    </div>
-                `;
+                readouts += uiReadout('Temperatur', formatNum(kf.deviceTemperature.value), formatUnit(kf.deviceTemperature.unit) || '°C');
             }
-
             if (kf.deviceHumidity && isValidNumericValue(kf.deviceHumidity)) {
-                html += `
-                    <div class="temp-item">
-                        <span class="temp-label">Luftfeuchtigkeit</span>
-                        <div>
-                            <span class="temp-value">${formatNum(kf.deviceHumidity.value)}</span>
-                            <span class="temp-unit">${kf.deviceHumidity.unit || '%'}</span>
-                        </div>
-                    </div>
-                `;
+                readouts += uiReadout('Luftfeuchtigkeit', formatNum(kf.deviceHumidity.value), formatUnit(kf.deviceHumidity.unit) || '%');
             }
 
-            html += `
-                    </div>
-                </div>
-            `;
-
-            // Zigbee device info
-            html += renderZigbeeDeviceInfo(kf);
-
-            return html;
+            return zigbeeView(deviceInfo, kf,
+                uiCard('Sensordaten',
+                    readouts ? `<div class="vc-readouts">${readouts}</div>` : '<p class="hz-nodata">Keine Messwerte</p>',
+                    { icon: 'pulse' }) +
+                renderZigbeeDeviceInfo(kf)
+            );
         }
 
         function renderFloorHeatingView(kf, deviceInfo) {
-            let html = '';
-
-            // Device header
-            html += renderDeviceHeader(deviceInfo, kf);
-
-            // Operating mode card
-            html += `
-                <div class="card">
-                    <div class="card-header">
-                        <h2>🏠 Betriebsmodus</h2>
-            `;
-
+            let modeChip = '';
             if (kf.fhtOperatingMode && kf.fhtOperatingMode.value) {
                 const mode = kf.fhtOperatingMode.value;
                 const modeText = mode === 'heating' ? 'Heizen' :
                                  mode === 'cooling' ? 'Kühlen' :
                                  mode === 'heatingCooling' ? 'Heizen/Kühlen' :
                                  'Standby';
-                const badgeClass = mode === 'heating' ? 'badge-info' :
-                                   mode === 'cooling' ? 'badge-success' :
-                                   mode === 'heatingCooling' ? 'badge-primary' :
-                                   'badge-warning';
-                html += `<span class="badge ${badgeClass}">${modeText}</span>`;
+                modeChip = modeText === 'Standby' ? uiChip(modeText) : uiChip(`${uiLamp('on')}${modeText}`, 'ok');
             }
 
-            html += `
-                    </div>
-                    <div class="status-list">
-            `;
-
+            let rows = '';
             if (kf.fhtSupplyTemp && isValidNumericValue(kf.fhtSupplyTemp)) {
-                html += `
-                    <div class="status-item">
-                        <span class="status-label">Vorlauftemperatur</span>
-                        <span class="status-value">${formatNum(kf.fhtSupplyTemp.value)} ${kf.fhtSupplyTemp.unit || '°C'}</span>
-                    </div>
-                `;
+                rows += uiKv('Vorlauftemperatur', `${formatNum(kf.fhtSupplyTemp.value)} ${formatUnit(kf.fhtSupplyTemp.unit) || '°C'}`);
+            }
+            const heating = zigbeeProperty(kf.fhtHeatingActive, 'active');
+            if (heating && heating.value !== undefined) {
+                rows += uiKv('Heizen', uiState(heating.value, 'Aktiv', 'Inaktiv'));
+            }
+            const cooling = zigbeeProperty(kf.fhtCoolingActive, 'active');
+            if (cooling && cooling.value !== undefined) {
+                rows += uiKv('Kühlen', uiState(cooling.value, 'Aktiv', 'Inaktiv'));
             }
 
-            if (kf.fhtHeatingActive) {
-                // Nested property: value.active.value
-                const heatingData = kf.fhtHeatingActive.value;
-                if (heatingData && heatingData.active && heatingData.active.value !== undefined) {
-                    html += `
-                        <div class="status-item">
-                            <span class="status-label">Heizen</span>
-                            <span class="status-value">${heatingData.active.value ? '🟢 Aktiv' : '⚪ Inaktiv'}</span>
-                        </div>
-                    `;
-                }
-            }
-
-            if (kf.fhtCoolingActive) {
-                // Nested property: value.active.value
-                const coolingData = kf.fhtCoolingActive.value;
-                if (coolingData && coolingData.active && coolingData.active.value !== undefined) {
-                    html += `
-                        <div class="status-item">
-                            <span class="status-label">Kühlen</span>
-                            <span class="status-value">${coolingData.active.value ? '🟢 Aktiv' : '⚪ Inaktiv'}</span>
-                        </div>
-                    `;
-                }
-            }
-
-            html += `
-                    </div>
-                </div>
-            `;
-
-            // Zigbee device info
-            html += renderZigbeeDeviceInfo(kf);
-
-            return html;
+            return zigbeeView(deviceInfo, kf,
+                uiCard('Betriebsmodus', rows ? uiKvList(rows) : '<p class="hz-nodata">Keine Angaben</p>', { icon: 'heating', actions: modeChip }) +
+                renderZigbeeDeviceInfo(kf)
+            );
         }
 
         function renderRepeaterView(kf, deviceInfo) {
-            let html = '';
-
-            // Device header
-            html += renderDeviceHeader(deviceInfo, kf);
-
-            // Network info card
-            html += `
-                <div class="card wide">
-                    <div class="card-header">
-                        <h2>📡 Netzwerk-Informationen</h2>
-                    </div>
-                    <div class="status-list">
-            `;
-
-            if (kf.zigbeeLqi) {
-                // Nested property: value.strength.value
-                const lqiData = kf.zigbeeLqi.value;
-                if (lqiData && lqiData.strength && typeof lqiData.strength.value === 'number') {
-                    const lqiValue = lqiData.strength.value;
-                    const lqiUnit = lqiData.strength.unit || '%';
-                    const lqiColor = lqiValue >= 70 ? '#10b981' : lqiValue >= 40 ? '#f59e0b' : '#ef4444';
-                    html += `
-                        <div class="status-item">
-                            <span class="status-label">Link Quality Indicator</span>
-                            <span class="status-value" style="color: ${lqiColor}; font-weight: bold;">
-                                ${formatNum(lqiValue)} ${lqiUnit}
-                            </span>
-                        </div>
-                    `;
-                }
-            }
-
-            html += `
-                        <div class="status-item">
-                            <span class="status-label">Gerätetyp</span>
-                            <span class="status-value">Zigbee Repeater</span>
-                        </div>
-                    </div>
-                </div>
-            `;
-
-            return html;
+            return zigbeeView(deviceInfo, kf,
+                uiCard('Netzwerk-Informationen', uiKvList(
+                    zigbeeLinkQuality(kf, 'Link Quality Indicator') +
+                    uiKv('Gerätetyp', 'Zigbee Repeater')
+                ), { icon: 'wifi' })
+            );
         }
 
+        // Battery and link quality. Returns a card for the card grid, '' if the device reports neither
         function renderZigbeeDeviceInfo(kf) {
             if (!kf.deviceBattery && !kf.zigbeeLqi) return '';
 
-            let html = `
-                <div class="card">
-                    <div class="card-header">
-                        <h2>🔋 Geräteinformationen</h2>
-                    </div>
-                    <div class="status-list">
-            `;
-
-            if (kf.deviceBattery) {
-                // Nested property: value.level.value
-                const batteryData = kf.deviceBattery.value;
-                if (batteryData && batteryData.level && typeof batteryData.level.value === 'number') {
-                    const battery = batteryData.level.value;
-                    const batteryUnit = batteryData.level.unit || '%';
-                    const batteryColor = battery >= 70 ? '#10b981' : battery >= 30 ? '#f59e0b' : '#ef4444';
-                    const batteryIcon = battery >= 70 ? '🔋' : battery >= 30 ? '🪫' : '🔴';
-                    html += `
-                        <div class="status-item">
-                            <span class="status-label">Batteriestand</span>
-                            <span class="status-value" style="color: ${batteryColor}; font-weight: bold;">
-                                ${batteryIcon} ${formatNum(battery)} ${batteryUnit}
-                            </span>
-                        </div>
-                    `;
-                }
+            let rows = '';
+            const level = zigbeeProperty(kf.deviceBattery, 'level');
+            if (level && typeof level.value === 'number') {
+                const tone = level.value >= 70 ? 'ok' : level.value >= 30 ? 'warn' : 'error';
+                rows += uiKv('Batteriestand', zigbeeLevel(level.value, level.unit, tone));
             }
+            rows += zigbeeLinkQuality(kf, 'Link Quality');
 
-            if (kf.zigbeeLqi) {
-                // Nested property: value.strength.value
-                const lqiData = kf.zigbeeLqi.value;
-                if (lqiData && lqiData.strength && typeof lqiData.strength.value === 'number') {
-                    const lqiValue = lqiData.strength.value;
-                    const lqiUnit = lqiData.strength.unit || '%';
-                    const lqiColor = lqiValue >= 70 ? '#10b981' : lqiValue >= 40 ? '#f59e0b' : '#ef4444';
-                    html += `
-                        <div class="status-item">
-                            <span class="status-label">Link Quality</span>
-                            <span class="status-value" style="color: ${lqiColor}; font-weight: bold;">
-                                ${formatNum(lqiValue)} ${lqiUnit}
-                            </span>
-                        </div>
-                    `;
-                }
-            }
-
-            html += `
-                    </div>
-                </div>
-            `;
-
-            return html;
+            return uiCard('Geräteinformationen', rows ? uiKvList(rows) : '<p class="hz-nodata">Keine Angaben</p>', { icon: 'battery' });
         }

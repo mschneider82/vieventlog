@@ -271,7 +271,7 @@ func (rc *scriptRun) doFetch(u *url.URL, headers map[string]string) (any, error)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "ViEventLog/"+version)
+	req.Header.Set("User-Agent", "ViCockpit/"+version)
 	req.Header.Set("Accept", "application/json, text/plain;q=0.9, */*;q=0.8")
 	for k, v := range headers {
 		req.Header.Set(k, v)

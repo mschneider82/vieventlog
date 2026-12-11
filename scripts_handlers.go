@@ -2,18 +2,12 @@ package main
 
 import (
 	"encoding/json"
-	"html/template"
 	"net/http"
 	"sort"
 )
 
 func scriptsPageHandler(w http.ResponseWriter, r *http.Request) {
-	tmpl, err := template.ParseFS(templatesFS, "templates/scripts.html")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	tmpl.Execute(w, newTemplateData())
+	renderPage(w, "scripts.html", "scripts")
 }
 
 type scriptWithMeta struct {

@@ -1,0 +1,258 @@
+/* ViCockpit rooms page (/smartclimate). Page-specific rules, prefix rm-.
+ *
+ * Components come from vc-ui.css, colours from vc-tokens.css. A room or a device is
+ * one card: the measured value on top, what can be operated (setpoint, child lock)
+ * below a hairline, battery and radio signal at the bottom.
+ */
+
+/* --- Page parts -------------------------------------------------------------------- */
+
+.rm-content > .vc-section:first-child { margin-top: var(--space-5); }
+.rm-content > .vc-alert { margin-top: var(--space-4); }
+
+.rm-loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-3);
+    padding: var(--space-10) var(--space-4);
+    color: var(--color-text-muted);
+}
+
+.rm-error { align-items: center; margin-top: var(--space-5); }
+.rm-error__text { flex: 1; min-width: 0; }
+
+/* Cards of one row share their height, so that the controls line up */
+.rm-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+    gap: var(--space-4);
+}
+
+.rm-grid--compact { grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); }
+
+.rm-grid--lists {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+    align-items: start;
+}
+
+/* --- Card: room, thermostat or sensor ----------------------------------------------- */
+
+.rm-card[data-state="warn"] { border-color: var(--color-warn-border); }
+.rm-card[data-state="alarm"] { border-color: var(--color-error-border); }
+
+.rm-head { align-items: flex-start; }
+.rm-head .vc-card__actions { flex: none; flex-wrap: nowrap; }
+
+.rm-head__text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.rm-head__sub {
+    overflow: hidden;
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rm-name__title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rm-name__input {
+    height: 30px;
+    padding: 0 var(--space-2);
+}
+
+.rm-id {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    color: var(--color-text-faint);
+}
+
+.rm-values {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--space-3) var(--space-6);
+}
+
+.rm-values .rm-alarm { color: var(--color-error-text); }
+
+.rm-tape .vc-tape { margin-top: 0; }
+
+.rm-flags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+/* Valve position of a radiator thermostat */
+.rm-valve {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+.rm-valve__value {
+    min-width: 44px;
+    font-weight: var(--weight-semibold);
+    color: var(--color-actual);
+    text-align: right;
+}
+
+.rm-valve__value.is-missing { color: var(--color-text-disabled); }
+
+/* --- Foot of a card: controls, then battery and radio --------------------------------- */
+
+.rm-card__foot {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    margin-top: auto;
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--color-border-subtle);
+}
+
+.rm-controls {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.rm-control,
+.rm-lock {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-height: var(--control-height);
+}
+
+.rm-control__label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.rm-control__label .vc-icon { width: 16px; height: 16px; }
+
+/* Setpoint with minus and plus */
+.rm-stepper {
+    display: inline-flex;
+    align-items: stretch;
+    height: var(--control-height);
+    border: 1px solid var(--color-accent-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-sunken);
+    transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.rm-stepper.is-busy { opacity: 0.6; }
+
+.rm-stepper__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-accent-text);
+    cursor: pointer;
+}
+
+.rm-stepper__btn:first-child { border-radius: var(--radius-md) 0 0 var(--radius-md); }
+.rm-stepper__btn:last-child { border-radius: 0 var(--radius-md) var(--radius-md) 0; }
+.rm-stepper__btn:hover:not(:disabled) { background: var(--color-accent-soft-strong); }
+.rm-stepper__btn:disabled { color: var(--color-text-disabled); cursor: default; }
+.rm-stepper__btn .vc-icon { width: 18px; height: 18px; }
+
+.rm-stepper__value,
+.rm-setpoint {
+    font-size: var(--text-lg);
+    font-weight: var(--weight-semibold);
+    color: var(--color-setpoint);
+    white-space: nowrap;
+}
+
+.rm-stepper__value {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 78px;
+    padding: 0 var(--space-1);
+    border-inline: 1px solid var(--color-border-subtle);
+}
+
+.rm-stepper__unit {
+    margin-left: 3px;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-normal);
+    color: var(--color-text-muted);
+}
+
+/* Battery and radio signal. Colour appears only when something needs attention */
+.rm-health {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-5);
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+}
+
+.rm-health__item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+}
+
+.rm-health__item .vc-icon { width: 16px; height: 16px; }
+
+.rm-health__value {
+    font-weight: var(--weight-semibold);
+    color: var(--color-text-strong);
+}
+
+.rm-health__item[data-level="none"] .rm-health__value { color: var(--color-text-disabled); }
+
+.rm-health__item[data-level="medium"] .vc-icon,
+.rm-health__item[data-level="medium"] .rm-health__value { color: var(--color-warn-text); }
+
+.rm-health__item[data-level="low"] .vc-icon,
+.rm-health__item[data-level="low"] .rm-health__value,
+.rm-health__word { color: var(--color-error-text); }
+
+.rm-health__word { font-weight: var(--weight-semibold); }
+
+/* --- Lists of the technical devices ------------------------------------------------------ */
+
+.rm-row { min-height: 56px; }
+.rm-row .rm-health { flex: none; }
+.rm-row .rm-name__input { max-width: 320px; }
+
+.rm-row__actions {
+    display: flex;
+    flex: none;
+    gap: var(--space-1);
+}
+
+/* Without a house the state card stands directly under the page head */
+.rm-nohouse { margin-top: var(--space-5); }
+
+/* --- Narrow windows ---------------------------------------------------------------------- */
+
+@media (max-width: 700px) {
+    .vc-pagehead__actions { width: 100%; justify-content: space-between; }
+    .rm-row { flex-wrap: wrap; }
+    .rm-health__label { display: none; }
+}

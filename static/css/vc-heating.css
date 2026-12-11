@@ -1,0 +1,1221 @@
+/* ViCockpit: Heizung (dashboard.html). Prefix hz-.
+   Components come from vc-ui.css; this file only holds what the heating page needs for itself. */
+
+/* --- Devices and loading ----------------------------------------------------------- */
+
+.hz-devices { margin-bottom: var(--space-4); }
+.hz-devices:empty { display: none; }
+
+#errorContainer .vc-alert { margin-top: var(--space-4); }
+
+#dashboardContent,
+#dashboardDetails { transition: opacity var(--duration-normal) var(--ease-standard); }
+
+/* Values stay readable while new ones are fetched */
+#dashboardContent[aria-busy="true"] { opacity: 0.55; }
+
+#dashboardContent > .vc-section:first-child { margin-top: var(--space-5); }
+
+/* --- Overview: device, lamps, instruments ----------------------------------------------- */
+
+.hz-devicebar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+    margin-bottom: var(--space-4);
+}
+
+.hz-devicebar__name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    min-width: 0;
+}
+
+.hz-devicebar__title {
+    font-size: var(--text-xl);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+    color: var(--color-text-strong);
+    overflow-wrap: anywhere;
+}
+
+.hz-devicebar__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-left: auto;
+}
+
+.hz-instruments { --vc-grid-min: 240px; }
+
+/* The leading value of an instrument */
+.hz-instrument > .vc-readout .vc-readout__value { font-size: 44px; font-weight: var(--weight-normal); }
+
+.hz-instrument__more {
+    grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+    gap: var(--space-3) var(--space-4);
+    margin-top: auto;
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--color-border-subtle);
+}
+
+/* --- Heat generator ------------------------------------------------------------------ */
+
+.hz-generator { --vc-grid-min: 320px; }
+
+.hz-lead {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+
+.hz-diagramcard { margin-top: var(--space-4); }
+
+/* Plant diagram of a heat pump (dashboard-refrigerant-visual.js): an SVG of 1040 x 392 units.
+   Pipes are neutral while nothing flows and otherwise coloured by temperature: hot gas and supply
+   in the heating colour, liquid and return lighter, expanded refrigerant in the cooling colour,
+   suction gas lighter. Running parts get the colour of running parts. */
+.hz-plant__scroll { overflow-x: auto; }
+
+.hz-plant svg {
+    display: block;
+    width: 100%;
+    max-width: 1100px;
+    height: auto;
+    margin: 0 auto;
+    font-family: var(--font-sans);
+}
+
+.hz-plant__pipe {
+    fill: none;
+    stroke: var(--color-border-strong);
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.hz-plant__pipe--thin { stroke-width: 2; }
+
+.hz-plant__pipe.is-hot { stroke: var(--color-heating); }
+.hz-plant__pipe.is-warm { stroke: var(--color-heating); stroke-opacity: 0.5; }
+.hz-plant__pipe.is-cold { stroke: var(--color-cooling); }
+.hz-plant__pipe.is-cool { stroke: var(--color-cooling); stroke-opacity: 0.5; }
+
+/* Dots moving along the pipe in the direction of flow */
+.hz-plant__flow {
+    fill: none;
+    stroke: var(--color-surface-opaque);
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-dasharray: 0.01 14;
+    animation: hz-plant-flow 0.9s linear infinite;
+}
+
+.hz-plant__flow.is-reverse { animation-direction: reverse; }
+
+@keyframes hz-plant-flow {
+    to { stroke-dashoffset: -14.01; }
+}
+
+.hz-plant__part {
+    fill: var(--color-surface-opaque);
+    stroke: var(--color-text-faint);
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+}
+
+/* Field of the heat source */
+.hz-plant__zone {
+    fill: var(--color-surface-sunken);
+    stroke: var(--color-border-subtle);
+    stroke-width: 1;
+}
+
+.hz-plant__ground {
+    fill: none;
+    stroke: var(--color-border);
+    stroke-width: 1;
+}
+
+.hz-plant__fins,
+.hz-plant__plates {
+    fill: none;
+    stroke: var(--color-border-strong);
+    stroke-width: 1;
+    stroke-linejoin: round;
+}
+
+.hz-plant__mark,
+.hz-plant__air {
+    fill: none;
+    stroke: var(--color-text-faint);
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.hz-plant__glyph,
+.hz-plant__blades { fill: var(--color-text-faint); }
+
+.hz-plant__air.is-running { stroke: var(--color-text-muted); }
+
+.hz-plant__compressor.is-running .hz-plant__part,
+.hz-plant__fan.is-running .hz-plant__part,
+.hz-plant__pump.is-running .hz-plant__part { stroke: var(--color-ok); stroke-width: 2; }
+
+.hz-plant__compressor.is-running .hz-plant__mark { stroke: var(--color-ok); }
+
+.hz-plant__fan.is-running .hz-plant__blades,
+.hz-plant__pump.is-running .hz-plant__glyph { fill: var(--color-ok); }
+
+/* The blades are drawn around the origin of their group, which sits in the centre of the fan:
+   rotate about that point (not the middle of their outline, which wobbles) */
+.hz-plant__blades {
+    transform-box: view-box;
+    transform-origin: 0 0;
+}
+
+.hz-plant__fan.is-running .hz-plant__blades { animation: hz-plant-spin 1.4s linear infinite; }
+
+@keyframes hz-plant-spin {
+    to { transform: rotate(360deg); }
+}
+
+.hz-plant__switch.is-on .hz-plant__part,
+.hz-plant__switch.is-on .hz-plant__mark,
+.hz-plant__heater.is-on .hz-plant__part,
+.hz-plant__heater.is-on .hz-plant__mark { stroke: var(--color-heating); }
+
+.hz-plant__tankbody {
+    fill: var(--color-surface-sunken);
+    stroke: var(--color-border-strong);
+    stroke-width: 1.5;
+}
+
+.hz-plant__tank.is-on .hz-plant__tankbody { stroke: var(--color-heating); stroke-width: 2; }
+
+/* Text: labels muted, measured values strong, component names like .vc-label */
+.hz-plant__label {
+    fill: var(--color-text-muted);
+    font-size: 12px;
+}
+
+.hz-plant__num {
+    fill: var(--color-actual);
+    font-size: 15px;
+    font-weight: var(--weight-semibold);
+    font-variant-numeric: tabular-nums;
+}
+
+.hz-plant__num--tank { font-size: 17px; }
+.hz-plant__num--big { font-size: 24px; }
+
+.hz-plant__unit {
+    fill: var(--color-text-muted);
+    font-size: 12px;
+    font-weight: var(--weight-normal);
+}
+
+.hz-plant__caption {
+    fill: var(--color-text-faint);
+    font-size: 11px;
+    font-weight: var(--weight-semibold);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.hz-plant__note {
+    fill: var(--color-text-muted);
+    font-size: 12px;
+}
+
+.hz-plant__note.is-on { fill: var(--color-heating); font-weight: var(--weight-semibold); }
+
+/* What the pipe colours mean, below the drawing */
+.hz-plant__legend {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-1) var(--space-4);
+    margin-top: var(--space-2);
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+}
+
+.hz-plant__key {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.hz-plant__swatch {
+    width: 18px;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--color-border-strong);
+}
+
+.hz-plant__swatch.is-hot { background: var(--color-heating); }
+.hz-plant__swatch.is-warm { background: var(--color-heating); opacity: 0.5; }
+.hz-plant__swatch.is-cold { background: var(--color-cooling); }
+.hz-plant__swatch.is-cool { background: var(--color-cooling); opacity: 0.5; }
+
+/* Values with a recorded series open it in the history chart */
+.hz-plant__value.is-link { cursor: pointer; }
+.hz-plant__value.is-link:focus { outline: none; }
+
+.hz-plant__value.is-link:hover .hz-plant__num,
+.hz-plant__value.is-link:focus-visible .hz-plant__num { fill: var(--color-link); }
+
+.hz-plant__value.is-link:focus-visible .hz-plant__num { text-decoration: underline; }
+
+/* --- Heating circuits ------------------------------------------------------------------- */
+
+.hz-stack {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+
+.hz-circuit {
+    display: grid;
+    gap: var(--space-5) var(--space-6);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--color-border-subtle);
+}
+
+.hz-circuit.has-chart { grid-template-columns: minmax(280px, 400px) minmax(0, 1fr); }
+
+.hz-circuit__controls {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+    min-width: 0;
+}
+
+.hz-circuit__controls .vc-fields { --vc-field-min: 150px; }
+
+.hz-grouplabel { margin-bottom: var(--space-2); }
+
+.hz-curvebox {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.hz-curve {
+    height: 340px;
+    min-width: 0;
+}
+
+.hz-curve svg { display: block; }
+
+.hz-curve__grid line { stroke: var(--color-border-subtle); }
+.hz-curve__grid .domain { stroke: none; }
+
+.hz-curve__axis text {
+    fill: var(--color-text-muted);
+    font: var(--text-xs) var(--font-sans);
+}
+
+.hz-curve__axis line,
+.hz-curve__axis .domain { stroke: var(--color-border-strong); }
+
+.hz-curve__axislabel {
+    fill: var(--color-text-muted);
+    font-size: var(--text-xs);
+}
+
+/* The curve is a setpoint, the current point a measured value */
+.hz-curve__line {
+    fill: none;
+    stroke: var(--color-setpoint);
+    stroke-width: 2.5;
+}
+
+.hz-curve__now {
+    fill: var(--color-actual);
+    stroke: var(--color-surface-opaque);
+    stroke-width: 2;
+}
+
+.hz-curve__nowlabel {
+    fill: var(--color-text-strong);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
+}
+
+.hz-curve__limit {
+    stroke: var(--color-text-faint);
+    stroke-width: 1;
+    stroke-dasharray: 5 4;
+}
+
+/* Upper limit warm, lower limit cool, as before; the labels stay in text colour */
+.hz-curve__limit--max { stroke: var(--color-heating); }
+.hz-curve__limit--min { stroke: var(--color-cooling); }
+
+.hz-curve__limitlabel {
+    fill: var(--color-text-muted);
+    font-size: var(--text-2xs);
+}
+
+.hz-curve__hoverline {
+    stroke: var(--color-text-faint);
+    stroke-width: 1;
+    stroke-dasharray: 3 3;
+    pointer-events: none;
+}
+
+.hz-curve__hoverdot {
+    fill: var(--color-setpoint);
+    stroke: var(--color-surface-opaque);
+    stroke-width: 2;
+    pointer-events: none;
+}
+
+.hz-curve__formula {
+    font-size: var(--text-xs);
+    color: var(--color-text-faint);
+}
+
+.hz-tooltip {
+    position: absolute;
+    z-index: var(--z-popover);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-opaque);
+    box-shadow: var(--shadow-raised);
+    color: var(--color-text);
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.hz-tooltip strong { color: var(--color-text-strong); }
+
+/* --- Hot water ----------------------------------------------------------------------------- */
+
+.hz-dhw {
+    display: grid;
+    grid-template-columns: minmax(240px, 340px) minmax(0, 1fr);
+    gap: var(--space-5) var(--space-8);
+}
+
+.hz-dhw__status,
+.hz-dhw__controls {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-width: 0;
+}
+
+.hz-dhw__controls .vc-fields { --vc-field-min: 150px; }
+
+/* --- Schedules: week view in the hot water card ------------------------------------------------ */
+
+.hz-schedules {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+    gap: var(--space-5) var(--space-8);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--color-border-subtle);
+}
+
+.hz-schedulecard .hz-schedules { padding-top: 0; border-top: 0; }
+
+.hz-schedule {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-width: 0;
+}
+
+.hz-schedule__head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 28px;
+}
+
+.hz-schedule__head > .vc-icon { width: 18px; height: 18px; color: var(--color-text-muted); }
+.hz-schedule__head > .vc-btn { margin-left: auto; }
+
+.hz-schedule__title {
+    font-weight: var(--weight-semibold);
+    color: var(--color-text-strong);
+}
+
+.hz-week {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.hz-week__row {
+    display: grid;
+    grid-template-columns: 26px minmax(0, 1fr) minmax(88px, 150px);
+    align-items: center;
+    gap: var(--space-3);
+}
+
+.hz-week__day {
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+}
+
+.hz-week__row.is-today .hz-week__day {
+    font-weight: var(--weight-bold);
+    color: var(--color-text-strong);
+}
+
+/* One day as a bar of 24 hours; a time window is a setpoint and carries the accent */
+.hz-week__bar {
+    position: relative;
+    height: 12px;
+    border-radius: var(--radius-xs);
+    background: var(--color-surface-active);
+}
+
+.hz-week__seg {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: var(--from, 0%);
+    width: var(--len, 0%);
+    border-radius: var(--radius-xs);
+    background: var(--color-accent);
+}
+
+.hz-week__seg[data-mode="eco"],
+.hz-week__seg[data-mode="reduced"] { background: var(--color-info); }
+
+.hz-week__seg[data-mode="comfort"],
+.hz-week__seg[data-mode="top"] { background: var(--color-heating); }
+
+.hz-week__seg[data-mode="temp-2"] { background: var(--color-warn); }
+
+.hz-week__now {
+    position: absolute;
+    top: -3px;
+    bottom: -3px;
+    left: var(--at, 0%);
+    width: 2px;
+    margin-left: -1px;
+    border-radius: 1px;
+    background: var(--color-actual);
+}
+
+.hz-week__times {
+    overflow: hidden;
+    font-size: var(--text-sm);
+    color: var(--color-text);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.hz-week__times.is-default { color: var(--color-text-faint); }
+
+.hz-week__ticks {
+    position: relative;
+    height: 14px;
+}
+
+.hz-week__ticks span {
+    position: absolute;
+    left: var(--at, 0%);
+    font-size: var(--text-2xs);
+    color: var(--color-text-faint);
+    transform: translateX(-50%);
+}
+
+.hz-week__ticks span:first-child { transform: none; }
+.hz-week__ticks span:last-child { transform: translateX(-100%); }
+
+.hz-week__legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-4);
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+}
+
+.hz-week__legend i {
+    position: static;
+    display: inline-block;
+    width: 12px;
+    height: 8px;
+    margin-right: 6px;
+    border-radius: 2px;
+}
+
+.hz-week__legend i:not(.hz-week__seg) { background: var(--color-surface-active); }
+
+/* --- Schedules: editor ------------------------------------------------------------------------- */
+
+.hz-sched__presets {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.hz-sched__presets .vc-label { margin-right: var(--space-2); }
+
+.hz-sched__days {
+    display: flex;
+    flex-direction: column;
+}
+
+.hz-sched__day {
+    display: grid;
+    grid-template-columns: minmax(110px, 180px) minmax(0, 1fr) auto;
+    align-items: start;
+    gap: var(--space-2) var(--space-5);
+    padding: var(--space-3) 0;
+    border-top: 1px solid var(--color-border-subtle);
+}
+
+.hz-sched__day:last-child { padding-bottom: 0; }
+
+.hz-sched__dayhead {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding-top: 4px;
+}
+
+.hz-sched__dayname { color: var(--color-text-strong); }
+.hz-sched__dayhead .hz-week__bar { height: 8px; }
+
+.hz-sched__entries {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.hz-sched__entry {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.hz-sched__entry .vc-select { width: 92px; }
+.hz-sched__entry .hz-sched__mode { width: 130px; }
+.hz-sched__dash { color: var(--color-text-muted); }
+
+.hz-sched__empty {
+    font-size: var(--text-sm);
+    line-height: 28px;
+    color: var(--color-text-muted);
+}
+
+.hz-sched__tools {
+    display: flex;
+    gap: var(--space-2);
+}
+
+.hz-sched__tools .vc-select { width: 150px; }
+
+.hz-sched__dayerror {
+    display: flex;
+    grid-column: 1 / -1;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--text-sm);
+    color: var(--color-error-text);
+}
+
+.hz-sched__dayerror .vc-icon { width: 16px; height: 16px; }
+
+.hz-sched__error {
+    flex: 1;
+    min-width: 0;
+    font-size: var(--text-sm);
+    color: var(--color-error-text);
+}
+
+/* --- History chart ------------------------------------------------------------------------------ */
+
+.hz-history {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+
+.hz-history__bar,
+.hz-history__tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3) var(--space-5);
+}
+
+.hz-history__day {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+.hz-history__day .vc-input { width: 150px; }
+
+.hz-history__plot { position: relative; }
+
+.hz-history__chart {
+    width: 100%;
+    height: 560px;
+}
+
+.hz-history__message {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-5);
+    color: var(--color-text-muted);
+    text-align: center;
+}
+
+.hz-history__message[hidden] { display: none; }
+
+.hz-history__nav,
+.hz-history__options {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.hz-history__options { gap: var(--space-2) var(--space-5); }
+
+.hz-history__hint {
+    margin-left: var(--space-2);
+    font-size: var(--text-xs);
+    color: var(--color-text-faint);
+}
+
+/* Selection of the series */
+.hz-series {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--color-border-subtle);
+}
+
+.hz-series__loading { color: var(--color-text-muted); }
+
+.hz-series__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-4);
+}
+
+.hz-series__title {
+    font-weight: var(--weight-semibold);
+    color: var(--color-text-strong);
+}
+
+.hz-series__actions {
+    display: flex;
+    gap: var(--space-2);
+}
+
+#saveSelectedFieldsBtn .vc-icon { display: none; }
+#saveSelectedFieldsBtn.is-saved { border-color: var(--color-ok-border); color: var(--color-ok-text); }
+#saveSelectedFieldsBtn.is-saved .vc-icon { display: block; }
+
+.hz-series__groups {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+    gap: var(--space-4) var(--space-5);
+}
+
+.hz-series__group {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    min-width: 0;
+}
+
+.hz-series__group .vc-label { margin-bottom: 2px; }
+
+.hz-series__item {
+    align-items: flex-start;
+    font-size: var(--text-sm);
+    line-height: 1.25;
+}
+
+.hz-series__item input { flex: none; margin-top: 1px; }
+.hz-series__item:has(input:checked) { color: var(--color-text-strong); }
+
+/* Colour and line style of the series, with the dash patterns of CHART_DASH */
+.hz-series__mark {
+    --mark-pattern: currentColor 0 100%;
+    flex: none;
+    width: 24px;
+    height: 3px;
+    margin-top: 7px;
+    background: repeating-linear-gradient(90deg, var(--mark-pattern));
+    color: var(--color-text-faint);
+}
+
+.hz-series__mark[data-dash="dashed"] { --mark-pattern: currentColor 0 6px, transparent 6px 10px; }
+.hz-series__mark[data-dash="dotted"] { --mark-pattern: currentColor 0 2px, transparent 2px 5px; }
+.hz-series__mark[data-dash="dashdot"] { --mark-pattern: currentColor 0 8px, transparent 8px 11px, currentColor 11px 13px, transparent 13px 16px; }
+.hz-series__mark[data-dash="dashdotdot"] { --mark-pattern: currentColor 0 8px, transparent 8px 11px, currentColor 11px 13px, transparent 13px 16px, currentColor 16px 18px, transparent 18px 21px; }
+.hz-series__mark[data-dash="longdash"] { --mark-pattern: currentColor 0 14px, transparent 14px 18px; }
+
+.hz-series__mark[data-color="1"] { color: var(--color-series-1); }
+.hz-series__mark[data-color="2"] { color: var(--color-series-2); }
+.hz-series__mark[data-color="3"] { color: var(--color-series-3); }
+.hz-series__mark[data-color="4"] { color: var(--color-series-4); }
+.hz-series__mark[data-color="5"] { color: var(--color-series-5); }
+.hz-series__mark[data-color="6"] { color: var(--color-series-6); }
+.hz-series__mark[data-color="7"] { color: var(--color-series-7); }
+.hz-series__mark[data-color="8"] { color: var(--color-series-8); }
+
+/* --- Consumption: calculated from the recorded data ---------------------------------------------- */
+
+.hz-usage {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+}
+
+.hz-usage > .vc-card__head { margin-bottom: 0; }
+
+.hz-usage__bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3) var(--space-5);
+}
+
+.hz-usage__range {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    color: var(--color-text-muted);
+}
+
+.hz-usage__range .vc-input { width: 150px; }
+
+.hz-usage__figures .vc-readouts {
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: var(--space-5) var(--space-4);
+}
+
+.hz-usage__loading {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 84px;
+    color: var(--color-text-muted);
+}
+
+.hz-usage__charts {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    gap: var(--space-5) var(--space-6);
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--color-border-subtle);
+}
+
+.hz-usage__chartbox { min-width: 0; }
+
+.hz-usage__charthead {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-4);
+    min-height: 34px;
+}
+
+.hz-usage__charttitle {
+    margin: 0;
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+    color: var(--color-text-strong);
+}
+
+.hz-usage__chart {
+    width: 100%;
+    height: 360px;
+}
+
+.hz-usage__empty {
+    margin: 0;
+    color: var(--color-text-muted);
+}
+
+.hz-usage__details {
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--color-border-subtle);
+}
+
+.hz-usage__details summary {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-weight: var(--weight-semibold);
+    color: var(--color-text);
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+}
+
+.hz-usage__details summary::-webkit-details-marker { display: none; }
+.hz-usage__details summary:hover { color: var(--color-text-strong); }
+
+.hz-usage__details summary .vc-icon {
+    width: 16px;
+    height: 16px;
+    transform: rotate(-90deg);
+    transition: transform var(--duration-fast) var(--ease-standard);
+}
+
+.hz-usage__details[open] summary .vc-icon { transform: none; }
+
+.hz-usage__count {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-normal);
+    color: var(--color-text-muted);
+}
+
+.hz-usage__details .vc-table-wrap {
+    max-height: 460px;
+    margin-top: var(--space-3);
+    overflow-y: auto;
+}
+
+.hz-usage__details .vc-table th {
+    position: sticky;
+    top: 0;
+    background: var(--color-surface-opaque);
+}
+
+/* --- Consumption: meter values of the device ------------------------------------------------------- */
+
+.hz-meters {
+    --vc-grid-min: 340px;
+    margin-top: var(--space-4);
+}
+
+#consumptionMount:empty + #consumptionMeters .hz-meters { margin-top: 0; }
+
+.hz-meter__periods { align-self: flex-start; margin-bottom: var(--space-3); }
+
+.hz-meter__tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: var(--space-4);
+}
+
+.hz-meter__tab {
+    height: 26px;
+    padding: 0 var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-pill);
+    background: transparent;
+    color: var(--color-text-muted);
+    font: var(--weight-medium) var(--text-sm) / 1 var(--font-sans);
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.hz-meter__tab:hover { border-color: var(--color-border-strong); color: var(--color-text-strong); }
+
+.hz-meter__tab[aria-pressed="true"] {
+    border-color: var(--color-accent-border);
+    background: var(--color-accent-soft);
+    color: var(--color-accent-text);
+}
+
+.hz-meter__empty {
+    margin: 0;
+    color: var(--color-text-muted);
+}
+
+.hz-meter .vc-readouts { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+
+/* --- Device ----------------------------------------------------------------------------------- */
+
+.hz-bars {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+
+.hz-bars__row {
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr) 84px;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+.hz-bars__label { color: var(--color-text-muted); }
+
+.hz-bars__value {
+    font-weight: var(--weight-semibold);
+    color: var(--color-text-strong);
+    text-align: right;
+    white-space: nowrap;
+}
+
+/* --- Zigbee devices ---------------------------------------------------------------------------- */
+
+/* Share with a bar in front of the number */
+.hz-level {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+.hz-level .vc-meter { width: 72px; }
+
+.hz-nodata {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+}
+
+/* --- Dialogs: forms ----------------------------------------------------------------------------- */
+
+.hz-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+}
+
+.hz-form__group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-width: 0;
+}
+
+.hz-form__group + .hz-form__group {
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--color-border-subtle);
+}
+
+.hz-form__title {
+    margin: 0;
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+    color: var(--color-text-strong);
+}
+
+.hz-form__note {
+    margin: calc(-1 * var(--space-2)) 0 0;
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+}
+
+.hz-form__options {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.hz-form__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3) var(--space-6);
+}
+
+.hz-form__inline {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+.hz-form__inline .vc-input { width: auto; }
+
+/* Input with its unit behind it */
+.hz-unitfield {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.hz-unitfield .vc-input { flex: 1; min-width: 0; }
+
+.hz-unitfield__unit {
+    flex: none;
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+    white-space: nowrap;
+}
+
+/* --- Dialog: Hybrid Pro Control ----------------------------------------------------------------- */
+
+.hz-hybrid__tabs { align-self: flex-start; }
+
+#hybridProControlForm .vc-fields { --vc-field-min: 260px; }
+#hybridProControlForm .hz-form__group { padding-top: 0; border-top: 0; }
+
+.hz-hybrid__status {
+    flex: 1 1 160px;
+}
+
+/* --- Dialog: diagnosis -------------------------------------------------------------------------- */
+
+.hz-diag__bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--space-4);
+}
+
+.hz-diag__bar .vc-readouts {
+    display: flex;
+    gap: var(--space-6);
+}
+
+.hz-diag__switches,
+.hz-diag__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.hz-diag__hint {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+}
+
+.hz-diag__list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+
+.hz-diag__device {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+}
+
+.hz-diag__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+.hz-diag__model {
+    font-weight: var(--weight-semibold);
+    color: var(--color-text-strong);
+    overflow-wrap: anywhere;
+}
+
+.hz-diag__device .vc-kv {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+    column-gap: var(--space-6);
+}
+
+.hz-diag__device .vc-kv__row {
+    min-height: 30px;
+    padding: 3px 0;
+    border-bottom: 0;
+}
+
+.hz-diag__features {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.hz-diag__featurelist {
+    max-height: 260px;
+    overflow-y: auto;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--color-code-bg);
+}
+
+.hz-diag__feature {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px var(--space-3);
+    padding: 5px var(--space-3);
+    font: var(--text-xs) / var(--leading-normal) var(--font-mono);
+}
+
+.hz-diag__feature + .hz-diag__feature { border-top: 1px solid var(--color-border-subtle); }
+
+.hz-diag__name { color: var(--color-text-strong); overflow-wrap: anywhere; }
+.hz-diag__value { color: var(--color-text-muted); overflow-wrap: anywhere; }
+
+.hz-diag__none {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+}
+
+.hz-diag__json { max-height: 60vh; }
+
+/* --- Narrow windows ---------------------------------------------------------------------------- */
+
+@media (max-width: 1000px) {
+    .hz-circuit.has-chart,
+    .hz-dhw,
+    .hz-usage__charts { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 700px) {
+    .hz-devices .vc-tab { flex: 1 1 100%; }
+    .hz-devicebar__actions { margin-left: 0; }
+    .hz-instrument > .vc-readout .vc-readout__value { font-size: 36px; }
+    .hz-curve { height: 280px; }
+    .hz-history__chart { height: 420px; }
+    .hz-usage__chart { height: 300px; }
+    .hz-usage__range .vc-input { flex: 1; width: auto; min-width: 0; }
+    .hz-history__hint { flex-basis: 100%; margin-left: 0; }
+    .hz-history .vc-seg { width: 100%; }
+    .hz-history .vc-seg__btn { flex: 1 1 auto; }
+    .hz-week__row { grid-template-columns: 26px minmax(0, 1fr); }
+    .hz-week__row > :last-child { display: none; }
+    .hz-sched__day { grid-template-columns: minmax(0, 1fr); }
+    .hz-sched__dayhead { flex-direction: row; align-items: center; gap: var(--space-3); }
+    .hz-sched__dayhead .hz-week__bar { flex: 1; }
+    .hz-sched__entry .vc-select { flex: 1; width: auto; min-width: 0; }
+    /* Below this width the values of the plant diagram get too small: it scrolls inside its card */
+    .hz-plant svg { min-width: 820px; }
+    .hz-hybrid__tabs { align-self: stretch; }
+    .hz-hybrid__tabs .vc-seg__btn { flex: 1 1 auto; }
+    .hz-diag__actions .vc-btn { flex: 1 1 auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #dashboardContent,
+    #dashboardDetails { transition: none; }
+    .hz-plant__flow { display: none; }
+    .hz-plant__fan.is-running .hz-plant__blades { animation: none; }
+}

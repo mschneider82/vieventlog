@@ -1,0 +1,154 @@
+/* ViCockpit: API-Test (templates/apitest.html), prefix at-.
+ *
+ * Only what the page needs beyond the components of vc-ui.css: the two columns of
+ * request and response, the quick selection below the URL and the response block.
+ */
+
+/* --- Layout: request on the left, response on the right ------------------------------- */
+
+.at-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    align-items: start;
+    gap: var(--space-4);
+}
+
+/* --- Request ------------------------------------------------------------------------------ */
+
+.at-request { gap: var(--space-5); }
+
+/* A segmented control keeps its own width inside a field */
+.at-seg { align-self: flex-start; }
+
+.at-group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+
+.at-fields { --vc-field-min: 200px; }
+
+/* Quick selection: fills the URL */
+.at-presets {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: 2px;
+}
+
+.at-presets .vc-label { margin-right: var(--space-1); }
+
+.at-presets .vc-select {
+    flex: 0 1 210px;
+    width: auto;
+    min-width: 0;
+}
+
+/* JSON is written in long lines: they scroll instead of breaking */
+.at-body {
+    min-height: 160px;
+    line-height: var(--leading-relaxed);
+    white-space: pre;
+    overflow: auto;
+}
+
+.at-request [aria-invalid="true"]:hover { border-color: var(--color-error); }
+
+.at-alert { font-size: var(--text-md); }
+.at-alert > .vc-icon { width: 18px; height: 18px; }
+.at-alert > span { min-width: 0; overflow-wrap: anywhere; }
+
+.at-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+
+/* --- Response ------------------------------------------------------------------------------- */
+
+/* At least as tall as the request beside it, so that the empty state sits in the middle.
+   Scrolled to on narrow windows: stays clear of the bar of the navigation. */
+.at-response {
+    align-self: stretch;
+    scroll-margin-top: calc(var(--vc-top-h, 0px) + var(--space-3));
+}
+
+.at-result {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-width: 0;
+}
+
+/* Empty and busy state sit in the middle of the card */
+.at-result > .vc-empty { margin: auto 0; }
+
+/* Status, duration, the request the answer belongs to, copy */
+.at-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    min-width: 0;
+}
+
+.at-reqline {
+    flex: 1 1 180px;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--color-text-muted);
+    font: var(--text-sm) / var(--leading-normal) var(--font-mono);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.at-reqline strong {
+    font-weight: var(--weight-semibold);
+    color: var(--color-text-strong);
+}
+
+.at-copy { flex: none; }
+
+/* Long answers scroll inside the block, in both directions */
+.at-code {
+    max-height: max(320px, calc(100vh - 290px));
+    tab-size: 2;
+}
+
+.at-code:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 1px;
+}
+
+/* Messages of the backend can be one long word (a URL) */
+.at-message {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+
+/* Carries the text to the clipboard where the clipboard API is missing */
+.at-clip {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+}
+
+/* --- Narrow windows ----------------------------------------------------------------------------- */
+
+@media (max-width: 960px) {
+    .at-layout { grid-template-columns: minmax(0, 1fr); }
+    .at-code { max-height: 70vh; }
+}
+
+@media (max-width: 700px) {
+    .at-presets .vc-select { flex-basis: 100%; }
+    .at-reqline { flex-basis: 100%; order: 3; }
+}

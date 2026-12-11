@@ -3,13 +3,23 @@
 
 let temperatureChart = null;
 let temperatureChartRefreshInterval = null;
+let temperatureChartDevice = null; // Installation, gateway and device the chart currently shows
+let temperatureLoadRun = 0;        // Drops answers of a request that a newer one has overtaken
 let currentTimeRange = '24h';
 let customTemperatureDate = null;
 let availableDataFields = new Set();
 let selectedFields = new Set();
 let cachedTemperatureData = null;  // Store current data for re-rendering
 let savedFieldsLoaded = false;     // Flag: persisted fields loaded once from localStorage
-let extraFiltersOpen = null;       // Setpoint filter row: null = open only while one of its fields is selected
+// A click on a small curve shows that series (focusTemperatureSeries). From the overview it comes as
+// ?series=… in the address the page was opened with; the page drops it from the address right away.
+let pendingFocus = new URLSearchParams(window.location.search).get('series');
+let focusBefore = null;            // Selection before the first focus, for "Vorherige Auswahl"
+if (pendingFocus) {
+    const address = new URL(window.location.href);
+    address.searchParams.delete('series');
+    history.replaceState(null, '', address.pathname + address.search + address.hash);
+}
 
 // User preferences for chart display (previously auto-determined based on time range)
 let nullconnect = false;  // Connect points across null values
@@ -21,6 +31,11 @@ var x1 = 50;  // Start position: show newer half of data (50-100% of timeline)
 var x2 = 100;
 var step_w = 33.34; // step size when panning
 var step_n = 16.67;  // _n= narrow step _w= wide Step
+
+const TEMPERATURE_RANGES = [
+    ['1h', '1 h'], ['6h', '6 h'], ['12h', '12 h'], ['24h', '24 h'], ['48h', '48 h'], ['72h', '72 h'],
+    ['7d', '7 Tage'], ['30d', '30 Tage'], ['90d', '90 Tage']
+];
 
 // Snapshot fields of the circulation pumps, index = heating circuit number (#287)
 const circulationPumpFields = ['circulation_pump_active', 'heating_circuit_1_pump_active',
@@ -56,6 +71,210 @@ function getCirculationPumpLabel(circuit) {
     return multiplePumps ? `Umwälzpumpe Heizkreis ${circuit}` : 'Umwälzpumpe';
 }
 
+// Line styles besides the solid line. A dotted line always is a setpoint.
+// The marks in the selection (vc-heating.css, .hz-series__mark) draw the same patterns.
+const CHART_DASH = {
+    dashed: [6, 4],
+    dotted: [2, 3],
+    dashdot: [8, 3, 2, 3],
+    dashdotdot: [8, 3, 2, 3, 2, 3],
+    longdash: [14, 4]
+};
+
+// Every series of the chart.
+//   label  name in the selection          name   short name in legend and tooltip
+//   axis   0 temperature and percent, 1 on/off, 2 power and flow, 3 pressure
+//   color  slot of the series palette (--color-series-N)
+//   dash   line style, see CHART_DASH     step   setpoints and states are drawn as steps
+//   faded  legacy series, kept for old recordings
+// A colour belongs to its series and never changes with the selection. Every line has its own
+// pair of colour and line style; a setpoint takes the colour of its actual value and the
+// dotted line. On/off states sit on their own axis and only need distinct colours among
+// themselves. Power, heat and COP keep the hues of the energy page (blue, red, violet) as long
+// dashes.
+const CHART_FIELDS = {
+    // Temperatures
+    'outside_temp': { label: 'Außentemperatur', name: 'Außentemp.', axis: 0, color: 1, unit: '°C' },
+    'calculated_outside_temp': { label: 'Außentemp. (berechnet)', name: 'Außentemp. (ged.)', axis: 0, color: 1, dash: 'dashed', unit: '°C' },
+    'dhw_temp': { label: 'Warmwasser', name: 'Warmwasser', axis: 0, color: 4, unit: '°C' },
+    'dhw_cylinder_middle_temp': { label: 'WW Mitte', name: 'WW Mitte', axis: 0, color: 4, dash: 'dashed', unit: '°C' },
+    'boiler_temp': { label: 'Kessel', name: 'Kessel', axis: 0, color: 8, dash: 'dashed', unit: '°C' },
+    'buffer_temp': { label: 'Puffer', name: 'Puffer', axis: 0, color: 7, unit: '°C' },
+    'buffer_temp_top': { label: 'Puffer (oben)', name: 'Puffer (oben)', axis: 0, color: 7, dash: 'dashdot', unit: '°C' },
+    'secondary_heat_generator_temperature_current': { label: 'Zusatzheizung Temperatur', name: 'Zusatzheizung Temp.', axis: 0, color: 8, dash: 'dashdotdot', unit: '°C' },
+
+    // Heat pump circuits (ODU) - only supply temps exist
+    'hp_primary_circuit_supply_temp': { label: 'WP Primärkreis-Vorlauf (Lufteintritt)', name: 'WP Primär VL', axis: 0, color: 1, dash: 'dashdot', unit: '°C' },
+    'hp_secondary_circuit_supply_temp': { label: 'WP Sekundärkreis-Vorlauf', name: 'WP Sekundär VL', axis: 0, color: 8, unit: '°C' },
+
+    // Heating circuits (IDU) - only supply temps exist
+    'heating_circuit_0_supply_temp': { label: 'Heizkreis 0 Vorlauf', name: 'HK0 VL', axis: 0, color: 2, unit: '°C' },
+    'heating_circuit_1_supply_temp': { label: 'Heizkreis 1 Vorlauf', name: 'HK1 VL', axis: 0, color: 6, unit: '°C' },
+    'heating_circuit_2_supply_temp': { label: 'Heizkreis 2 Vorlauf', name: 'HK2 VL', axis: 0, color: 7, dash: 'dashed', unit: '°C' },
+    'heating_circuit_3_supply_temp': { label: 'Heizkreis 3 Vorlauf', name: 'HK3 VL', axis: 0, color: 3, dash: 'dashed', unit: '°C' },
+    'heating_circuit_0_supply_temp_target': { label: 'Heizkreis 0 Vorlauf soll', name: 'HK0 VL soll', axis: 0, color: 2, dash: 'dotted', step: true, unit: '°C' },
+    'heating_circuit_1_supply_temp_target': { label: 'Heizkreis 1 Vorlauf soll', name: 'HK1 VL soll', axis: 0, color: 6, dash: 'dotted', step: true, unit: '°C' },
+    'heating_circuit_2_supply_temp_target': { label: 'Heizkreis 2 Vorlauf soll', name: 'HK2 VL soll', axis: 0, color: 7, dash: 'dotted', step: true, unit: '°C' },
+    'heating_circuit_3_supply_temp_target': { label: 'Heizkreis 3 Vorlauf soll', name: 'HK3 VL soll', axis: 0, color: 3, dash: 'dotted', step: true, unit: '°C' },
+
+    // Temperature spreads (deltaT) per circuit
+    'heating_circuit_0_delta_t': { label: 'Spreizung (ΔT)', name: 'ΔT', axis: 0, color: 5, unit: 'K' },
+    'heating_circuit_1_delta_t': { label: 'Heizkreis 1 Spreizung (ΔT)', name: 'HK1 ΔT', axis: 0, color: 5, dash: 'dashed', unit: 'K' },
+    'heating_circuit_2_delta_t': { label: 'Heizkreis 2 Spreizung (ΔT)', name: 'HK2 ΔT', axis: 0, color: 5, dash: 'dashdot', unit: 'K' },
+    'heating_circuit_3_delta_t': { label: 'Heizkreis 3 Spreizung (ΔT)', name: 'HK3 ΔT', axis: 0, color: 5, dash: 'dashdotdot', unit: 'K' },
+
+    // Common return temperature (system-wide, shared by all circuits)
+    'return_temp': { label: 'Gemeinsamer Rücklauf', name: 'Gemeins. RL', axis: 0, color: 3, unit: '°C' },
+
+    // DEPRECATED: Legacy fields (kept for backward compatibility)
+    'supply_temp': { label: 'Vorlauftemperatur (Legacy)', name: 'Vorlauf (L)', axis: 0, color: 2, dash: 'dashed', faded: true, unit: '°C' },
+    'primary_supply_temp': { label: 'Vorlauf IDU (Legacy)', name: 'Vorlauf IDU (L)', axis: 0, color: 2, dash: 'dashdot', faded: true, unit: '°C' },
+    'secondary_supply_temp': { label: 'Sekundär-Vorlauf ODU (Legacy)', name: 'Sek.-Vorlauf ODU (L)', axis: 0, color: 8, dash: 'longdash', faded: true, unit: '°C' },
+    'primary_return_temp': { label: 'Primär-Rücklauf (Legacy)', name: 'Primär-RL (L)', axis: 0, color: 3, dash: 'dashdot', faded: true, unit: '°C' },
+    'secondary_return_temp': { label: 'Sekundär-Rücklauf (Legacy)', name: 'Sek.-RL (L)', axis: 0, color: 3, dash: 'longdash', faded: true, unit: '°C' },
+
+    // Compressor
+    'compressor_active': { label: 'Kompressor aktiv', name: 'Kompressor', axis: 1, color: 6, step: true },
+    'compressor_speed': { label: 'Kompressor Drehzahl', name: 'Drehzahl', axis: 2, color: 5, dash: 'longdash' },
+    'compressor_speed_setpoint': { label: 'Kompressor Drehzahl soll', name: 'Drehzahl soll', axis: 2, color: 5, dash: 'dotted', step: true },
+    'compressor_current': { label: 'Kompressor Strom', name: 'Strom', axis: 2, color: 7, dash: 'dashdotdot' },
+    'compressor_pressure': { label: 'Kompressor Druck', name: 'Druck', axis: 2, color: 3, dash: 'dashdotdot' },
+    'compressor_oil_temp': { label: 'Öl-Temp.', name: 'Öl-Temp.', axis: 0, color: 4, dash: 'dashdot', unit: '°C' },
+    'compressor_motor_temp': { label: 'Motor-Temp.', name: 'Motor-Temp.', axis: 0, color: 6, dash: 'dashed', unit: '°C' },
+    'compressor_inlet_temp': { label: 'Eintritt-Temp.', name: 'Eintritt-Temp.', axis: 0, color: 3, dash: 'longdash', unit: '°C' },
+    'compressor_outlet_temp': { label: 'Austritt-Temp.', name: 'Austritt-Temp.', axis: 0, color: 2, dash: 'longdash', unit: '°C' },
+    'compressor_hours': { label: 'Betriebsstunden', name: 'Betriebsstunden', axis: 2, color: 1, dash: 'dashdotdot' },
+    'compressor_starts': { label: 'Anzahl Starts', name: 'Starts', axis: 2, color: 6, dash: 'dashdotdot' },
+    'compressor_power': { label: 'Leistungsaufnahme', name: 'Leistung', axis: 2, color: 1, dash: 'longdash' },
+
+    // Pumps, fans and valve
+    'circulation_pump_active': { label: () => getCirculationPumpLabel(0), name: () => getCirculationPumpLabel(0), axis: 1, color: 1, step: true },
+    'heating_circuit_1_pump_active': { label: () => getCirculationPumpLabel(1), name: () => getCirculationPumpLabel(1), axis: 1, color: 3, step: true },
+    'heating_circuit_2_pump_active': { label: () => getCirculationPumpLabel(2), name: () => getCirculationPumpLabel(2), axis: 1, color: 7, step: true },
+    'heating_circuit_3_pump_active': { label: () => getCirculationPumpLabel(3), name: () => getCirculationPumpLabel(3), axis: 1, color: 5, step: true },
+    'dhw_pump_active': { label: 'WW-Pumpe', name: 'WW-Pumpe', axis: 1, color: 4, step: true },
+    'internal_pump_active': { label: 'Interne Pumpe', name: 'Int. Pumpe', axis: 1, color: 2, step: true },
+    // Percent on the left axis like the 4/3 valve position, flow (l/h) on the right axis would squash it
+    'internal_pump_target': { label: 'Interne Pumpe Leistung soll (%)', name: 'Int. Pumpe soll %', axis: 0, color: 4, dash: 'dotted', step: true, unit: '%' },
+    'internal_pump_current': { label: 'Interne Pumpe Leistung ist (%)', name: 'Int. Pumpe ist %', axis: 0, color: 4, dash: 'longdash', unit: '%' },
+    'fan_0_speed': { label: 'Lüfter 1 (%)', name: 'Lüfter 1 %', axis: 0, color: 4, dash: 'dashdotdot', unit: '%' },
+    'fan_1_speed': { label: 'Lüfter 2 (%)', name: 'Lüfter 2 %', axis: 0, color: 2, dash: 'dashdot', unit: '%' },
+    'four_way_valve_target': { label: '4-Wege-Ventil soll', name: 'V soll', axis: 0, color: 6, dash: 'longdash' },
+    'four_way_valve_current': { label: '4-Wege-Ventil ist', name: 'V ist', axis: 0, color: 6, dash: 'dashdot' },
+
+    // Flow/Energy
+    'volumetric_flow': { label: 'Volumenstrom', name: 'Volumenstrom', axis: 2, color: 3, dash: 'dashdot' },
+    'pressure_supply': { label: 'Anlagendruck', name: 'Anlagendruck (bar)', axis: 3, color: 2, dash: 'dashed', unit: 'bar' },
+    'thermal_power': { label: 'Thermische Leistung', name: 'Therm. Leistung', axis: 2, color: 8, dash: 'longdash' },
+    'cop': { label: 'moment. Arbeitszahl (AZ)', name: 'AZ', axis: 2, color: 7, dash: 'longdash' },
+
+    // Operating state
+    'burner_modulation': { label: 'Brenner Modulation', name: 'Brenner Mod.', axis: 2, color: 8, dash: 'dashdot' },
+    'secondary_heat_generator_status': { label: 'Zusatzheizung', name: 'Zusatzheizung', axis: 1, color: 8, step: true }
+};
+
+// Columns of the selection. A setpoint or actuator value stands right below the value it belongs to.
+const CHART_CATEGORIES = {
+    'Temperaturen': ['outside_temp', 'calculated_outside_temp', 'dhw_temp', 'dhw_cylinder_middle_temp', 'boiler_temp',
+                    'buffer_temp', 'buffer_temp_top', 'secondary_heat_generator_temperature_current'],
+    'Kreise': ['supply_temp', 'return_temp',
+               'hp_primary_circuit_supply_temp', 'hp_secondary_circuit_supply_temp',
+               'heating_circuit_0_supply_temp', 'heating_circuit_0_supply_temp_target',
+               'heating_circuit_1_supply_temp', 'heating_circuit_1_supply_temp_target',
+               'heating_circuit_2_supply_temp', 'heating_circuit_2_supply_temp_target',
+               'heating_circuit_3_supply_temp', 'heating_circuit_3_supply_temp_target',
+               'heating_circuit_0_delta_t', 'heating_circuit_1_delta_t',
+               'heating_circuit_2_delta_t', 'heating_circuit_3_delta_t',
+               'primary_supply_temp', 'secondary_supply_temp', 'primary_return_temp', 'secondary_return_temp'],
+    'Kompressor': ['compressor_active', 'compressor_speed', 'compressor_speed_setpoint', 'compressor_current', 'compressor_pressure',
+                  'compressor_oil_temp', 'compressor_motor_temp', 'compressor_inlet_temp', 'compressor_outlet_temp',
+                  'compressor_hours', 'compressor_starts', 'compressor_power', 'fan_0_speed', 'fan_1_speed'],
+    'Info': ['circulation_pump_active', 'heating_circuit_1_pump_active', 'heating_circuit_2_pump_active',
+             'heating_circuit_3_pump_active', 'dhw_pump_active', 'internal_pump_active',
+             'internal_pump_target', 'internal_pump_current',
+             'four_way_valve_target', 'four_way_valve_current'],
+    'Energie': ['volumetric_flow', 'pressure_supply', 'thermal_power', 'cop'],
+    'Betrieb': ['burner_modulation', 'secondary_heat_generator_status']
+};
+
+// What a click on a small curve shows: the series and what belongs to it (another layer of the same
+// storage, the other leg of the circuit). An inner list means: the first of them that is recorded.
+const CHART_FOCUS = {
+    'outside_temp': ['outside_temp', 'calculated_outside_temp'],
+    'calculated_outside_temp': ['calculated_outside_temp', 'outside_temp'],
+    'dhw_temp': ['dhw_temp', 'dhw_cylinder_middle_temp'],
+    'buffer_temp': ['buffer_temp', 'buffer_temp_top'],
+    'buffer_temp_top': ['buffer_temp_top', 'buffer_temp'],
+    'hp_primary_circuit_supply_temp': ['hp_primary_circuit_supply_temp', 'primary_return_temp'],
+    'primary_return_temp': ['primary_return_temp', 'hp_primary_circuit_supply_temp'],
+    'hp_secondary_circuit_supply_temp': ['hp_secondary_circuit_supply_temp', 'return_temp'],
+    'boiler_temp': ['boiler_temp', 'return_temp'],
+    'return_temp': ['return_temp', ['hp_secondary_circuit_supply_temp', 'heating_circuit_0_supply_temp', 'boiler_temp']],
+    'dhw_cylinder_middle_temp': ['dhw_cylinder_middle_temp', 'dhw_temp'],
+    // The spread with the two temperatures it comes from
+    'heating_circuit_0_delta_t': ['heating_circuit_0_delta_t', ['hp_secondary_circuit_supply_temp', 'heating_circuit_0_supply_temp'], 'return_temp'],
+    'thermal_power': ['thermal_power', 'cop'],
+    'cop': ['cop', 'thermal_power'],
+    'compressor_speed': ['compressor_speed', 'compressor_speed_setpoint']
+};
+
+function focusFields(column) {
+    // A heating circuit's supply comes with its setpoint
+    const circuit = /^heating_circuit_[0-3]_supply_temp$/.test(column);
+    const group = circuit ? [column, column + '_target'] : (CHART_FOCUS[column] || [column]);
+    const fields = [];
+    group.forEach(entry => {
+        const found = [].concat(entry).find(field => availableDataFields.has(field));
+        if (found && !fields.includes(found)) fields.push(found);
+    });
+    return fields;
+}
+
+// Called with the fields of freshly loaded data: shows only the focused series, keeps the selection before
+function applyPendingFocus() {
+    if (!pendingFocus) return;
+    const fields = focusFields(pendingFocus);
+    pendingFocus = null;
+    if (!fields.length) return;
+    // A second focus keeps the selection from before the first one
+    if (!focusBefore) focusBefore = new Set(selectedFields);
+    selectedFields = new Set(fields);
+}
+
+// A click on a small curve of this page: that series over the last 24 hours, like the curve
+function focusTemperatureSeries(column) {
+    if (!CHART_FIELDS[column]) return;
+    pendingFocus = column;
+    currentTimeRange = '24h';
+    customTemperatureDate = null;
+    document.querySelectorAll('#temperature-chart-section [data-range]').forEach(b =>
+        b.setAttribute('aria-pressed', String(b.dataset.range === currentTimeRange)));
+    const datePicker = document.getElementById('temperatureCustomDatePicker');
+    if (datePicker) datePicker.value = '';
+    loadTemperatureData();
+}
+
+function restoreSelectedFields() {
+    if (!focusBefore) return;
+    selectedFields = focusBefore;
+    focusBefore = null;
+    renderFilters();
+    if (cachedTemperatureData && cachedTemperatureData.length > 0) {
+        renderTemperatureChart(cachedTemperatureData);
+    }
+}
+
+function chartFieldText(field, key) {
+    const def = CHART_FIELDS[field];
+    if (!def) return field;
+    return typeof def[key] === 'function' ? def[key]() : def[key];
+}
+
+// Colour of a series as a value ECharts can use
+function chartFieldColor(def) {
+    return uiToken(typeof def.color === 'number' ? `--color-series-${def.color}` : def.color);
+}
+
 // Initialize temperature chart section
 async function initTemperatureChart() {
     // First check if temperature logging is enabled
@@ -74,6 +293,7 @@ async function initTemperatureChart() {
             if (existingSection) {
                 existingSection.remove();
             }
+            setDashboardSection('verlauf', false);
             return;
         }
     } catch (error) {
@@ -81,284 +301,216 @@ async function initTemperatureChart() {
         return;
     }
 
-    // Temperature logging is enabled, proceed with initialization
-    const dashboardContent = document.getElementById('dashboardContent');
-    if (!dashboardContent) return;
+    // Temperature logging is enabled, proceed with initialization.
+    // The chart lives in its own section of the page, so it survives reloads of the values above it
+    const mount = document.getElementById('chartMount');
+    if (!mount) return;
+    setDashboardSection('verlauf', true);
 
-    // Check if chart container already exists
     let chartSection = document.getElementById('temperature-chart-section');
-    if (!chartSection) {
-        // Insert temperature chart section before other content
-        chartSection = document.createElement('div');
-        chartSection.id = 'temperature-chart-section';
-        chartSection.className = 'temperature-chart-container';
-        chartSection.innerHTML = `
-            <div class="chart-header">
-                <h2>📊 Temperatur- und Sensor-Verlauf</h2>
-                <div class="chart-controls">
-                    <div class="time-range-selector">
-                        <button class='time-btn ${ (currentTimeRange == "1h") ? 'active' : ''}' data-range='1h'>1h</button>
-                        <button class='time-btn ${ (currentTimeRange == "6h") ? 'active' : ''}' data-range='6h'>6h</button>
-                        <button class='time-btn ${ (currentTimeRange == "12h") ? 'active' : ''}' data-range='12h'>12h</button>
-                        <button class='time-btn ${ (currentTimeRange == "24h") ? 'active' : ''}' data-range='24h'>24h</button>
-                        <button class='time-btn ${ (currentTimeRange == "48h") ? 'active' : ''}' data-range='48h'>48h</button>
-                        <button class='time-btn ${ (currentTimeRange == "72h") ? 'active' : ''}' data-range='72h'>72h</button>
-                        <button class='time-btn ${ (currentTimeRange == "7d") ? 'active' : ''}' data-range='7d'>7d</button>
-                        <button class='time-btn ${ (currentTimeRange == "30d") ? 'active' : ''}' data-range='30d'>30d</button>
-                        <button class='time-btn ${ (currentTimeRange == "90d") ? 'active' : ''}' data-range='90d'>90d</button>
-                        <div style="display: inline-flex; align-items: center; gap: 8px; margin-left: 10px;">
-                            <label for="temperatureCustomDatePicker" style="color: #a0a0b0; font-size: 13px; white-space: nowrap;">📅 Bestimmter Tag:</label>
-                            <input type="date" id="temperatureCustomDatePicker" class="custom-date-input" style="padding: 6px 10px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; color: #fff; font-size: 13px; cursor: pointer;">
-                        </div>
-                    </div>
-                </div>
-            </div>
-            <div class="chart-filters" id="temperature-chart-filters">
-                <div class="filters-loading">Lade verfügbare Sensoren...</div>
-            </div>
-            <div id="temperature-chart" style="width: 100%; height: 600px; margin-top: 20px;"></div>
-        `;
-
-        // Add chart display options (zoom/move, show symbols, connect nulls, smoothing)
-        const displayOptionsHtml = `
-            <div class="chart-display-options" style="margin-top: 15px; padding: 10px; background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.1); border-radius: 6px;">
-                <label class="display-option">
-                    <input type="checkbox" id="symbolToggle" ${symbolshow ? 'checked' : ''}>
-                    <span>Punkte anzeigen</span>
-                </label>
-                <label class="display-option">
-                    <input type="checkbox" id="connectToggle" ${nullconnect ? 'checked' : ''}>
-                    <span>Lücken verbinden</span>
-                </label>
-                <label class="display-option">
-                    <input type="checkbox" id="smoothToggle" ${smoothdata ? 'checked' : ''}>
-                    <span>Glättung aktivieren</span>
-                </label>
-
-				<label class="display-option">
-                    <button type="button" title="Großer Sprung links" id="jumpleft">
-                    <span> << </span></button>
-                </label>
-
-   				<label class="display-option">
-                    <button type="button" title="Pan links" id="panleft">
-                    <span> < </span> </button>
-                </label>
-
-				<label class="display-option">
-                    <button type="button" title="Zentrieren" id="center" >
-                    <span> >< </span></button>
-                </label>
-
-				<label class="display-option">
-                    <button type="button" title="Pan rechts" id="panright">
-                    <span> > </span></button>
-                </label>
-
-				<label class="display-option">
-                    <button type="button" title="Großer Sprung rechts" id="jumpright" >
-                    <span> >> </span></button>
-                </label>
-
-				<label class="display-option">
-                    <button type="button" title="Alles anzeigen" id="full">
-                    <span> < * > </span></button>
-                </label>
-            </div>
-        `;
-        chartSection.innerHTML += displayOptionsHtml;
-
-        // Insert at the end of dashboard content (after temperature tiles)
-        dashboardContent.appendChild(chartSection);
-
-        // Add event listeners for time range buttons
-        const timeButtons = chartSection.querySelectorAll('.time-btn');
-        timeButtons.forEach(btn => {
-            btn.addEventListener('click', (e) => {
-                timeButtons.forEach(b => b.classList.remove('active'));
-                e.target.classList.add('active');
-                currentTimeRange = e.target.dataset.range;
-                customTemperatureDate = null; // Clear custom date when using time range buttons
-                loadTemperatureData();
-            });
-        });
-
-        // Add event listeners for display option toggles
-        const symbolToggle = chartSection.querySelector('#symbolToggle');
-        symbolToggle.addEventListener('change', (e) => {
-            symbolshow = e.target.checked;
-            // Re-render chart with current data if available
-            if (cachedTemperatureData && cachedTemperatureData.length > 0) {
-                renderTemperatureChart(cachedTemperatureData);
-            }
-        });
-
-        const connectToggle = chartSection.querySelector('#connectToggle');
-        connectToggle.addEventListener('change', (e) => {
-            nullconnect = e.target.checked;
-            // Re-render chart with current data if available
-            if (cachedTemperatureData && cachedTemperatureData.length > 0) {
-                renderTemperatureChart(cachedTemperatureData);
-            }
-        });
-
-        const smoothToggle = chartSection.querySelector('#smoothToggle');
-        smoothToggle.addEventListener('change', (e) => {
-            smoothdata = e.target.checked;
-            // Re-render chart with current data if available
-            if (cachedTemperatureData && cachedTemperatureData.length > 0) {
-                renderTemperatureChart(cachedTemperatureData);
-            }
-        });
-
-		// zoom or move within time range
-
-        const jleft = chartSection.querySelector('#jumpleft');  // jump left
-        jleft.addEventListener('click', (e) => {
-			const windowSize = x2 - x1;
-			x1 -= step_w;
-			if (x1 < 0) {
-				x1 = 0;
-				x2 = Math.min(100, windowSize);
-			} else {
-				x2 -= step_w;
-			}
-			temperatureChart.dispatchAction({type: 'dataZoom', dataZoomIndex: 0, start: x1, end: x2});
-        });
-		
-        const pleft = chartSection.querySelector('#panleft');  // pan left
-        pleft.addEventListener('click', (e) => {
-			const windowSize = x2 - x1;
-			x1 -= step_n;
-			if (x1 < 0) {
-				x1 = 0;
-				x2 = Math.min(100, windowSize);
-			} else {
-				x2 -= step_n;
-			}
-			temperatureChart.dispatchAction({type: 'dataZoom', dataZoomIndex: 0, start: x1, end: x2});
-        });
-
-		const pcenter = chartSection.querySelector('#center');  // center view
-        pcenter.addEventListener('click', (e) => {
-			x1=40; x2=60; step_w=20; step_n=10;
-			temperatureChart.dispatchAction({type: 'dataZoom', dataZoomIndex: 0, start: x1, end: x2});
-        });
-
-        const pright = chartSection.querySelector('#panright'); // pan right
-		pright.addEventListener('click', (e) => {
-			const windowSize = x2 - x1;
-			x2 += step_n;
-			if (x2 > 100) {
-				x2 = 100;
-				x1 = Math.max(0, 100 - windowSize);
-			} else {
-				x1 += step_n;
-			}
-			temperatureChart.dispatchAction({type: 'dataZoom', dataZoomIndex: 0, start: x1, end: x2});
-        });
-
-        const jright = chartSection.querySelector('#jumpright'); // jump right
-        jright.addEventListener('click', (e) => {
-			const windowSize = x2 - x1;
-			x2 += step_w;
-			if (x2 > 100) {
-				x2 = 100;
-				x1 = Math.max(0, 100 - windowSize);
-			} else {
-				x1 += step_w;
-			}
-			temperatureChart.dispatchAction({type: 'dataZoom', dataZoomIndex: 0, start: x1, end: x2});
-        });
-		
-		const pfull = chartSection.querySelector('#full');  // full view
-        pfull.addEventListener('click', (e) => {
-			x1=0; x2=100;
-			temperatureChart.dispatchAction({type: 'dataZoom', dataZoomIndex: 0, start: x1, end: x2});
-        });
-		
-		
-        // Add event listener for date picker
-        const datePicker = chartSection.querySelector('#temperatureCustomDatePicker');
-        if (datePicker) {
-            // Set max date to today
-            const today = new Date().toISOString().split('T')[0];
-            datePicker.max = today;
-
-            datePicker.addEventListener('change', (e) => {
-                if (e.target.value) {
-                    // Deactivate all time range buttons
-                    timeButtons.forEach(b => b.classList.remove('active'));
-
-                    // Set custom date and load data for that specific day (24h)
-                    customTemperatureDate = e.target.value;
-                    currentTimeRange = '24h';
-                    loadTemperatureData();
-                }
-            });
-        }
+    const built = !chartSection;
+    if (built) {
+        chartSection = buildTemperatureChartSection();
+        mount.appendChild(chartSection);
     }
 
-    // Initialize or reinitialize ECharts
     const chartContainer = document.getElementById('temperature-chart');
-    if (chartContainer) {
+    if (!chartContainer) return;
+
+    const device = `${currentInstallationId}|${currentGatewaySerial}|${currentDeviceId}`;
+    if (!built && temperatureChart && !temperatureChart.isDisposed() && temperatureChartDevice === device) {
+        // Same device, new values: zoom, selection and hidden series stay as they are
+        loadTemperatureData(true);
+    } else {
         if (temperatureChart) {
             temperatureChart.dispose();
         }
         temperatureChart = echarts.init(chartContainer);
-
-        // Load initial data
+        temperatureChartDevice = device;
+        cachedTemperatureData = null;
+        chart_datazoom_event();
         loadTemperatureData();
-
-		if(temperatureChart !== null ) {chart_datazoom_event();}
-
-        // Start auto-refresh (every 10 minutes)
-        if (temperatureChartRefreshInterval) {
-            clearInterval(temperatureChartRefreshInterval);
-        }
-        temperatureChartRefreshInterval = setInterval(() => {
-            loadTemperatureData(true);
-        }, 600000);
     }
+
+    // Start auto-refresh (every 10 minutes)
+    if (temperatureChartRefreshInterval) {
+        clearInterval(temperatureChartRefreshInterval);
+    }
+    temperatureChartRefreshInterval = setInterval(() => {
+        loadTemperatureData(true);
+    }, 600000);
+}
+
+// Builds range selection, chart area, navigation and display options. Runs once per page.
+function buildTemperatureChartSection() {
+    const chartSection = document.createElement('div');
+    chartSection.id = 'temperature-chart-section';
+    chartSection.className = 'vc-card hz-history';
+
+    const navButton = (action, icon, title) => `
+        <button type="button" class="vc-btn vc-btn--sm vc-btn--icon" data-nav="${action}" title="${title}" aria-label="${title}">${uiIcon(icon)}</button>`;
+    const option = (id, checked, text) => `
+        <label class="vc-check"><input type="checkbox" id="${id}" ${checked ? 'checked' : ''}><span>${text}</span></label>`;
+
+    chartSection.innerHTML = `
+        <div class="hz-history__bar">
+            <div class="vc-seg" role="group" aria-label="Zeitraum">
+                ${TEMPERATURE_RANGES.map(([range, text]) => `
+                    <button type="button" class="vc-seg__btn" data-range="${range}"
+                            aria-pressed="${!customTemperatureDate && currentTimeRange === range}">${text}</button>`).join('')}
+            </div>
+            <label class="hz-history__day">
+                <span class="vc-label">Bestimmter Tag</span>
+                <input type="date" id="temperatureCustomDatePicker" class="vc-input vc-input--sm" value="${customTemperatureDate || ''}">
+            </label>
+        </div>
+        <div class="hz-history__plot">
+            <div id="temperature-chart" class="hz-history__chart"></div>
+            <div id="temperature-chart-message" class="hz-history__message" hidden></div>
+        </div>
+        <div class="hz-history__tools">
+            <div class="hz-history__nav" role="group" aria-label="Ausschnitt">
+                ${navButton('jumpleft', 'chevrons-left', 'Großer Sprung zurück')}
+                ${navButton('panleft', 'chevron-left', 'Zurück')}
+                ${navButton('center', 'center', 'Zentrieren')}
+                ${navButton('panright', 'chevron-right', 'Vor')}
+                ${navButton('jumpright', 'chevrons-right', 'Großer Sprung vor')}
+                ${navButton('full', 'expand', 'Alles anzeigen')}
+                <span class="hz-history__hint">Geladen ist der doppelte Zeitraum: mit den Pfeilen zurückblättern.</span>
+            </div>
+            <div class="hz-history__options">
+                ${option('symbolToggle', symbolshow, 'Punkte anzeigen')}
+                ${option('connectToggle', nullconnect, 'Lücken verbinden')}
+                ${option('smoothToggle', smoothdata, 'Glättung')}
+            </div>
+        </div>
+        <div class="hz-series" id="temperature-chart-filters">
+            <div class="hz-series__loading">Lade verfügbare Sensoren …</div>
+        </div>
+    `;
+
+    // Time range
+    const rangeButtons = chartSection.querySelectorAll('[data-range]');
+    const markRange = () => rangeButtons.forEach(b =>
+        b.setAttribute('aria-pressed', String(!customTemperatureDate && b.dataset.range === currentTimeRange)));
+
+    rangeButtons.forEach(btn => {
+        btn.addEventListener('click', () => {
+            currentTimeRange = btn.dataset.range;
+            customTemperatureDate = null; // Clear custom date when using time range buttons
+            datePicker.value = '';
+            markRange();
+            loadTemperatureData();
+        });
+    });
+
+    // A single day: midnight to midnight
+    const datePicker = chartSection.querySelector('#temperatureCustomDatePicker');
+    // Local date, renewed on use: the section stays on the page past midnight
+    const setToday = () => {
+        const now = new Date();
+        datePicker.max = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    };
+    setToday();
+    datePicker.addEventListener('focus', setToday);
+    datePicker.addEventListener('pointerdown', setToday);
+    datePicker.addEventListener('change', (e) => {
+        if (e.target.value) {
+            customTemperatureDate = e.target.value;
+            currentTimeRange = '24h';
+            markRange();
+            loadTemperatureData();
+        }
+    });
+
+    // Display options: re-render with the data at hand
+    const rerender = () => {
+        if (cachedTemperatureData && cachedTemperatureData.length > 0) {
+            renderTemperatureChart(cachedTemperatureData);
+        }
+    };
+    chartSection.querySelector('#symbolToggle').addEventListener('change', (e) => { symbolshow = e.target.checked; rerender(); });
+    chartSection.querySelector('#connectToggle').addEventListener('change', (e) => { nullconnect = e.target.checked; rerender(); });
+    chartSection.querySelector('#smoothToggle').addEventListener('change', (e) => { smoothdata = e.target.checked; rerender(); });
+
+    // Zoom or move within the loaded time range
+    const moveLeft = (step) => {
+        const windowSize = x2 - x1;
+        x1 -= step;
+        if (x1 < 0) {
+            x1 = 0;
+            x2 = Math.min(100, windowSize);
+        } else {
+            x2 -= step;
+        }
+    };
+    const moveRight = (step) => {
+        const windowSize = x2 - x1;
+        x2 += step;
+        if (x2 > 100) {
+            x2 = 100;
+            x1 = Math.max(0, 100 - windowSize);
+        } else {
+            x1 += step;
+        }
+    };
+    const navigation = {
+        jumpleft: () => moveLeft(step_w),
+        panleft: () => moveLeft(step_n),
+        center: () => { x1 = 40; x2 = 60; step_w = 20; step_n = 10; },
+        panright: () => moveRight(step_n),
+        jumpright: () => moveRight(step_w),
+        full: () => { x1 = 0; x2 = 100; }
+    };
+    chartSection.querySelectorAll('[data-nav]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            if (!temperatureChart) return;
+            navigation[btn.dataset.nav]();
+            temperatureChart.dispatchAction({type: 'dataZoom', dataZoomIndex: 0, start: x1, end: x2});
+        });
+    });
+
+    return chartSection;
 }
 
 // capture datazoom event to act on user activity
-async function chart_datazoom_event(){
+function chart_datazoom_event(){
     temperatureChart.on('dataZoom', function (evt) {
-		// button event
-		if (typeof evt.start !== 'undefined'){
-     		x1 = evt.start;
-			x2 = evt.end;
-			// do not modify user or programatic setup; 
-			//force button useable and step to 1/3
-			const windowSize = x2 - x1;
-			if (windowSize > 95 ) {x1 = 50; step_w = 33.34; step_n = 16.67;}
-																									   
-		}
-		// slider/drag event
-		else if (typeof evt.batch !== 'undefined'){
-			x1 = evt.batch[0].start;
-			x2 = evt.batch[0].end;
-			// set steps to user selection; clamp to 2%
-			const windowSize = x2 - x1;
-			step_w = Math.max(2,windowSize); step_n = Math.max(1, (windowSize / 2));
-			if (windowSize < 2) {
-				x1 = x2 - 2;
-				if (x2 < 2) {
-					x1 = 0;
-					x2 = 2;
-				}
-				temperatureChart.dispatchAction({type: 'dataZoom', dataZoomIndex: 0, start: x1, end: x2});
-			}
-			//force button useable and step to 1/3
-			if (windowSize > 95 ) {x1 = 50; step_w = 33.34; step_n = 16.67;}
-		}
+        // button event
+        if (typeof evt.start !== 'undefined'){
+            x1 = evt.start;
+            x2 = evt.end;
+            // do not modify user or programatic setup;
+            //force button useable and step to 1/3
+            const windowSize = x2 - x1;
+            if (windowSize > 95 ) {x1 = 50; step_w = 33.34; step_n = 16.67;}
+        }
+        // slider/drag event
+        else if (typeof evt.batch !== 'undefined'){
+            x1 = evt.batch[0].start;
+            x2 = evt.batch[0].end;
+            // set steps to user selection; clamp to 2%
+            const windowSize = x2 - x1;
+            step_w = Math.max(2,windowSize); step_n = Math.max(1, (windowSize / 2));
+            if (windowSize < 2) {
+                x1 = x2 - 2;
+                if (x2 < 2) {
+                    x1 = 0;
+                    x2 = 2;
+                }
+                temperatureChart.dispatchAction({type: 'dataZoom', dataZoomIndex: 0, start: x1, end: x2});
+            }
+            //force button useable and step to 1/3
+            if (windowSize > 95 ) {x1 = 50; step_w = 33.34; step_n = 16.67;}
+        }
     })
 }
 
-// Load temperature data from API
+// Load temperature data from API. A silent load (auto-refresh, new values of the same device)
+// keeps the zoom and reports no errors.
 async function loadTemperatureData(silent = false) {
     if (!currentInstallationId) return;
+    const run = ++temperatureLoadRun;
 
     try {
         // Build API URL
@@ -369,38 +521,46 @@ async function loadTemperatureData(silent = false) {
             const startDate = new Date(customTemperatureDate + 'T00:00:00');
             const endDate = new Date(customTemperatureDate + 'T23:59:59');
             apiUrl += `&startTime=${startDate.toISOString()}&endTime=${endDate.toISOString()}`;
-			// set to no zoom 
-			x1 = 0; x2 = 100;
+            // set to no zoom
+            if (!silent) { x1 = 0; x2 = 100; }
         } else {
             // Use hours-based time range
             let hours = parseTimeRange(currentTimeRange);
-		
-			// Progressive step sizing based on time range
-			// Longer time ranges get larger steps for easier navigation
-			step_w = 33.34; // default ~ 16h bei 24h (=48h daten)
-			step_n = 16.67;  
-			if (hours > 720) {step_w = 11.67;    step_n = 6;}   //  ~ 7 tage bei 30 Tage daten
-			else if (hours >= 336){step_w = 15;    step_n = 7.5;}  //  ~ 3,5Tage  bei 7 Tage daten
 
-			// Start position: show newer half of data (50-100% of timeline)
-			x1 = 50;
-			x2 = 100;
-			
-			hours = hours*2;  // request twice the data in time
+            if (!silent) {
+                // Progressive step sizing based on time range
+                // Longer time ranges get larger steps for easier navigation
+                step_w = 33.34; // default ~ 16h bei 24h (=48h daten)
+                step_n = 16.67;
+                if (hours > 720) {step_w = 11.67;    step_n = 6;}   //  ~ 7 tage bei 30 Tage daten
+                else if (hours >= 336){step_w = 15;    step_n = 7.5;}  //  ~ 3,5Tage  bei 7 Tage daten
+
+                // Start position: show newer half of data (50-100% of timeline)
+                x1 = 50;
+                x2 = 100;
+            }
+
+            hours = hours*2;  // request twice the data in time
             apiUrl += `&hours=${hours}`;
         }
 
         // Fetch data from API with gateway and device filter
         const response = await fetch(apiUrl);
+        if (run !== temperatureLoadRun) return;
         if (!response.ok) {
             throw new Error(`HTTP ${response.status}: ${response.statusText}`);
         }
 
         const result = await response.json();
+        if (run !== temperatureLoadRun) return;
 
         if (!result.data || result.data.length === 0) {
             if (!silent) {
+                cachedTemperatureData = null;
                 showChartMessage('Keine Temperaturdaten verfügbar. Temperatur-Logging muss aktiviert sein.');
+                // The selection of the previous device or range would do nothing here
+                const filters = document.getElementById('temperature-chart-filters');
+                if (filters) filters.hidden = true;
             }
             return;
         }
@@ -410,6 +570,7 @@ async function loadTemperatureData(silent = false) {
 
         // Update available fields and filters
         updateAvailableFields(result.data);
+        applyPendingFocus();
         renderFilters();
 
         // Render chart
@@ -417,7 +578,7 @@ async function loadTemperatureData(silent = false) {
 
     } catch (error) {
         console.error('Error loading temperature data:', error);
-        if (!silent) {
+        if (!silent && run === temperatureLoadRun) {
             showChartMessage('Fehler beim Laden der Temperaturdaten: ' + error.message);
         }
     }
@@ -436,23 +597,22 @@ function parseTimeRange(range) {
 
 // Save field settings to localStorage
 function saveSelectedFields() {
-	try {
-       localStorage.setItem('vieventlog_graphic_fields', JSON.stringify([...selectedFields]));
-		// Show success feedback
-		const btn = document.getElementById('saveSelectedFieldsBtn');
-		if (btn) {
-			const originalText = btn.textContent;
-			btn.textContent = '✓ gespeichert';
-			btn.style.background = 'linear-gradient(135deg, #10b981 0%, #059669 100%)';
-			setTimeout(() => {
-				btn.textContent = originalText;
-				btn.style.background = 'linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%)';
-			}, 2000);
-		}
-	} catch (e) {
-		console.error('Failed to save fields:', e);
-		alert('Fehler beim Speichern der Einstellungen');
-	}
+    try {
+        localStorage.setItem('vieventlog_graphic_fields', JSON.stringify([...selectedFields]));
+        // Show success feedback
+        const btn = document.getElementById('saveSelectedFieldsBtn');
+        if (btn) {
+            btn.classList.add('is-saved');
+            btn.querySelector('span').textContent = 'Gespeichert';
+            setTimeout(() => {
+                btn.classList.remove('is-saved');
+                btn.querySelector('span').textContent = 'Auswahl speichern';
+            }, 2000);
+        }
+    } catch (e) {
+        console.error('Failed to save fields:', e);
+        uiToast('Fehler beim Speichern der Einstellungen', 'error');
+    }
 }
 
 // Load field settings from localStorage (called once on initial data load)
@@ -476,14 +636,14 @@ function loadSelectedFields() {
 
 // Reset fields to default
 function presetSelectedFields() {
-	if (confirm('Möchtest du die Selektion auf die Standardwerte zurücksetzen?')) {
-		selectedFields.clear();
-		// Clear from localStorage
-		localStorage.removeItem('vieventlog_graphic_fields');
-		if (temperatureChart) {
-			loadTemperatureData();
-		}
-	}
+    selectedFields.clear();
+    focusBefore = null;
+    // Clear from localStorage
+    localStorage.removeItem('vieventlog_graphic_fields');
+    uiToast('Auswahl auf die Standardwerte zurückgesetzt', 'ok');
+    if (temperatureChart) {
+        loadTemperatureData();
+    }
 }
 
 // Update available data fields from response
@@ -502,8 +662,8 @@ function updateAvailableFields(data) {
         });
     });
 
-    // Auto-select important fields if nothing selected yet
-    if (selectedFields.size === 0) {
+    // Auto-select important fields if nothing selected yet, or if another device offers none of the selected ones
+    if (selectedFields.size === 0 || ![...selectedFields].some(f => availableDataFields.has(f))) {
         let hasHotWaterBuffer = false; // default: show heating circuit (IDU)
         // Get device settings
         const deviceInfo = window.currentDeviceInfo;
@@ -567,166 +727,52 @@ function updateAvailableFields(data) {
 function renderFilters() {
     const filtersContainer = document.getElementById('temperature-chart-filters');
     if (!filtersContainer) return;
+    filtersContainer.hidden = false;
 
-    const fieldLabels = {
-        // Basic temperatures
-        'outside_temp': '🌡️ Außentemperatur',
-        'calculated_outside_temp': '🌡️ Außentemp. (berechnet)',
-
-        // Heat pump circuits (ODU) - only supply temps exist
-        'hp_primary_circuit_supply_temp': '🔄 WP Primärkreis-Vorlauf (Lufteintritt)',
-        'hp_secondary_circuit_supply_temp': '🔄 WP Sekundärkreis-Vorlauf',
-
-        // Heating circuits (IDU) - only supply temps exist
-        'heating_circuit_0_supply_temp': '🏠 Heizkreis 0 Vorlauf',
-        'heating_circuit_1_supply_temp': '🏠 Heizkreis 1 Vorlauf',
-        'heating_circuit_2_supply_temp': '🏠 Heizkreis 2 Vorlauf',
-        'heating_circuit_3_supply_temp': '🏠 Heizkreis 3 Vorlauf',
-        'heating_circuit_0_supply_temp_target': '🎯 Heizkreis 0 Vorlauf soll',
-        'heating_circuit_1_supply_temp_target': '🎯 Heizkreis 1 Vorlauf soll',
-        'heating_circuit_2_supply_temp_target': '🎯 Heizkreis 2 Vorlauf soll',
-        'heating_circuit_3_supply_temp_target': '🎯 Heizkreis 3 Vorlauf soll',
-
-        // Temperature spreads (deltaT) per circuit
-        'heating_circuit_0_delta_t': '📊 Spreizung (ΔT)',
-        'heating_circuit_1_delta_t': '📊 Heizkreis 1 Spreizung (ΔT)',
-        'heating_circuit_2_delta_t': '📊 Heizkreis 2 Spreizung (ΔT)',
-        'heating_circuit_3_delta_t': '📊 Heizkreis 3 Spreizung (ΔT)',
-
-        // Common return temperature (system-wide, shared by all circuits)
-        'return_temp': '↩️ Gemeinsamer Rücklauf',
-
-        // DHW and storage
-        'dhw_temp': '🚿 Warmwasser',
-        'dhw_cylinder_middle_temp': '🚿 WW Mitte',
-        'boiler_temp': '🔥 Kessel',
-        'buffer_temp': '📦 Puffer',
-        'buffer_temp_top': '📦 Puffer (oben)',
-
-        // DEPRECATED: Legacy fields (kept for backward compatibility)
-        'supply_temp': '↗️ Vorlauftemperatur (Legacy)',
-        'primary_supply_temp': '↗️ Vorlauf IDU (Legacy)',
-        'secondary_supply_temp': '↗️ Sekundär-Vorlauf ODU (Legacy)',
-        'primary_return_temp': '↩️ Primär-Rücklauf (Legacy)',
-        'secondary_return_temp': '↩️ Sekundär-Rücklauf (Legacy)',
-
-        // Compressor
-        'compressor_active': '⚙️ Kompressor aktiv',
-        'compressor_speed': '🔧 Kompressor Drehzahl',
-        'compressor_speed_setpoint': '🎯 Kompressor Drehzahl soll',
-        'compressor_current': '⚡ Kompressor Strom',
-        'compressor_pressure': '💨 Kompressor Druck',
-        'compressor_oil_temp': '🛢️ Öl-Temp.',
-        'compressor_motor_temp': '🔧 Motor-Temp.',
-        'compressor_inlet_temp': '❄️ Eintritt-Temp.',
-        'compressor_outlet_temp': '♨️ Austritt-Temp.',
-        'compressor_hours': '⏱️ Betriebsstunden',
-        'compressor_starts': '️🔧 Anzahl Starts',
-        'compressor_power': '⚡ Leistungsaufnahme',
-
-        // Pumps
-        'circulation_pump_active': `🔄 ${getCirculationPumpLabel(0)}`,
-        'heating_circuit_1_pump_active': `🔄 ${getCirculationPumpLabel(1)}`,
-        'heating_circuit_2_pump_active': `🔄 ${getCirculationPumpLabel(2)}`,
-        'heating_circuit_3_pump_active': `🔄 ${getCirculationPumpLabel(3)}`,
-        'dhw_pump_active': '🚿 WW-Pumpe',
-        'internal_pump_active': '🔄 Interne Pumpe',
-        'internal_pump_target': '🎯 Interne Pumpe Leistung soll (%)',
-        'internal_pump_current': '🔄 Interne Pumpe Leistung ist (%)',
-        'fan_0_speed': '🌀 Lüfter 1 (%)',
-        'fan_1_speed': '🌀 Lüfter 2 (%)',
-
-        // Flow/Energy
-        'volumetric_flow': '💧 Volumenstrom',
-        'pressure_supply': '⏲️ Anlagendruck',
-        'thermal_power': '🔥 Thermische Leistung',
-        'cop': '📊 moment. Arbeitszahl (AZ)',
-
-        // Operating state
-        'four_way_valve': '🔀 4-Wege-Ventil',
-        'four_way_valve_target': '🔀 4-Wege-Ventil soll',
-        'four_way_valve_current': '🔀 4-Wege-Ventil ist',
-        'burner_modulation': '🔥 Brenner Modulation',
-        'secondary_heat_generator_status': '🔥 Zusatzheizung',
-        'secondary_heat_generator_temperature_current': '🔥 Zusatzheizung Temperatur'
+    // The mark in front of a name shows colour and line style of the series
+    const checkboxHtml = field => {
+        const def = CHART_FIELDS[field] || {};
+        const tone = typeof def.color === 'number' ? def.color : (def.color || '').replace('--color-', '');
+        return `
+            <label class="vc-check hz-series__item">
+                <input type="checkbox" value="${field}" ${selectedFields.has(field) ? 'checked' : ''} onchange="toggleField('${field}')">
+                <i class="hz-series__mark" data-color="${tone}" data-dash="${def.dash || 'solid'}"></i>
+                <span>${escapeHtml(chartFieldText(field, 'label'))}</span>
+            </label>
+        `;
     };
 
-    const categories = {
-        'Temperaturen': ['outside_temp', 'calculated_outside_temp', 'dhw_temp', 'dhw_cylinder_middle_temp', 'boiler_temp',
-                        'buffer_temp', 'buffer_temp_top', 'secondary_heat_generator_temperature_current'],
-        'Kreise': ['supply_temp', 'return_temp',
-                   'hp_primary_circuit_supply_temp', 'hp_secondary_circuit_supply_temp',
-                   'heating_circuit_0_supply_temp', 'heating_circuit_1_supply_temp',
-                   'heating_circuit_2_supply_temp', 'heating_circuit_3_supply_temp',
-                   'heating_circuit_0_delta_t', 'heating_circuit_1_delta_t',
-                   'heating_circuit_2_delta_t', 'heating_circuit_3_delta_t',
-                   'primary_supply_temp', 'secondary_supply_temp', 'primary_return_temp', 'secondary_return_temp'],
-        'Kompressor': ['compressor_active', 'compressor_speed', 'compressor_current', 'compressor_pressure',
-                      'compressor_oil_temp', 'compressor_motor_temp', 'compressor_inlet_temp', 'compressor_outlet_temp',
-                      'compressor_hours', 'compressor_starts', 'compressor_power'],
-        'Info': [...circulationPumpFields, 'dhw_pump_active', 'internal_pump_active', 'four_way_valve_target', 'four_way_valve_current'],
-        'Energie': ['volumetric_flow', 'pressure_supply', 'thermal_power', 'cop'],
-        'Betrieb': ['burner_modulation', 'secondary_heat_generator_status']
-    };
-
-    // Setpoints and actuator values get a row of their own that starts collapsed,
-    // so the columns above stay short (#302)
-    const extraFields = ['heating_circuit_0_supply_temp_target', 'heating_circuit_1_supply_temp_target',
-                         'heating_circuit_2_supply_temp_target', 'heating_circuit_3_supply_temp_target',
-                         'compressor_speed_setpoint', 'internal_pump_target', 'internal_pump_current',
-                         'fan_0_speed', 'fan_1_speed'].filter(f => availableDataFields.has(f));
-
-    const checkboxHtml = field => `
-                <label class="filter-checkbox">
-                    <input type="checkbox" value="${field}" ${selectedFields.has(field) ? 'checked' : ''} onchange="toggleField('${field}')">
-                    <span>${fieldLabels[field] || field}</span>
-                </label>
-            `;
-
-    let html = '<div class="filter-categories">';
-	
-	let categoriesCnt = 0;
-	let btnPos = 0;
-    
-	//	count categories with elements, use to position buttons
-	Object.entries(categories).forEach(([category, fields]) => {
-        const availableInCategory = fields.filter(f => availableDataFields.has(f));
-        if (availableInCategory.length === 0) return;
-        categoriesCnt ++;
-    });
-	
-	Object.entries(categories).forEach(([category, fields]) => {
-        const availableInCategory = fields.filter(f => availableDataFields.has(f));
-        if (availableInCategory.length === 0) return;
-		btnPos ++;
-        html += `<div class="filter-category">`;
-        html += `<h4>${category}</h4>`;
-        html += `<div class="filter-checkboxes">`;
-
-        availableInCategory.forEach(field => { html += checkboxHtml(field); });
-		// display save/reset fileds butons underneath the last field list
-		if ( categoriesCnt == btnPos) {
-            html += `
-			<div class="field-persistence-buttons">
-                <button id="saveSelectedFieldsBtn" title="Selektion speichern" class="field-btn field-btn-save" onclick="saveSelectedFields()">💾 Speichern</button>
-                <button id="presetSelectedFieldsBtn" class="field-btn field-btn-reset" onclick="presetSelectedFields()">↺ Reset</button>
+    let html = `
+        <div class="hz-series__head">
+            <span class="hz-series__title">Messreihen</span>
+            <div class="hz-series__actions">
+                ${focusBefore ? `
+                <button type="button" class="vc-btn vc-btn--sm vc-btn--ghost" title="Auswahl von vor dem Klick auf die Kurve wiederherstellen" onclick="restoreSelectedFields()">
+                    <span>Vorherige Auswahl</span>
+                </button>` : ''}
+                <button type="button" id="saveSelectedFieldsBtn" class="vc-btn vc-btn--sm" title="Auswahl in diesem Browser speichern" onclick="saveSelectedFields()">
+                    ${uiIcon('check')}<span>Auswahl speichern</span>
+                </button>
+                <button type="button" id="presetSelectedFieldsBtn" class="vc-btn vc-btn--sm vc-btn--ghost" title="Standardauswahl wiederherstellen, gespeicherte Auswahl löschen" onclick="presetSelectedFields()">
+                    <span>Zurücksetzen</span>
+                </button>
             </div>
-            `;
-		}
-        html += `</div></div>`;
+        </div>
+        <div class="hz-series__groups">
+    `;
+
+    Object.entries(CHART_CATEGORIES).forEach(([category, fields]) => {
+        const availableInCategory = fields.filter(f => availableDataFields.has(f));
+        if (availableInCategory.length === 0) return;
+        html += `
+            <div class="hz-series__group">
+                <div class="vc-label">${category}</div>
+                ${availableInCategory.map(checkboxHtml).join('')}
+            </div>
+        `;
     });
 
     html += '</div>';
-
-    // Outside the grid: a row spanning all columns would keep auto-fit from collapsing empty tracks
-    if (extraFields.length > 0) {
-        const open = extraFiltersOpen ?? extraFields.some(f => selectedFields.has(f));
-        html += `<details class="filter-category-extra" ${open ? 'open' : ''} ontoggle="extraFiltersOpen = this.open">`;
-        html += `<summary>Soll-/Stellwerte (${extraFields.length})</summary>`;
-        html += `<div class="filter-checkboxes">`;
-        extraFields.forEach(field => { html += checkboxHtml(field); });
-        html += `</div></details>`;
-    }
 
     filtersContainer.innerHTML = html;
 }
@@ -743,9 +789,16 @@ function toggleField(field) {
     }
 }
 
+function formatChartValue(value) {
+    return typeof value === 'number'
+        ? value.toLocaleString('de-DE', { maximumFractionDigits: 2 })
+        : String(value);
+}
+
 // Render ECharts temperature chart
 function renderTemperatureChart(data) {
     if (!temperatureChart || data.length === 0) return;
+    hideChartMessage();
 
     // Prepare series data - timestamps are ISO-8601 strings
     const timestamps = data.map(d => {
@@ -763,181 +816,47 @@ function renderTemperatureChart(data) {
     const series = [];
     const legend = [];
 
-    // Field configurations
-    const fieldConfig = {
-        // Temperatures (main axis)
-        'outside_temp': { type: 'line', yAxisIndex: 0, color: '#4285f4', smooth: true },
-        'calculated_outside_temp': { type: 'line', yAxisIndex: 0, color: '#6fa8dc', smooth: true },
-        'primary_supply_temp': { type: 'line', yAxisIndex: 0, color: '#ea4335', smooth: true, opacity: 0.5 },
-        'secondary_supply_temp': { type: 'line', yAxisIndex: 0, color: '#ff6f00', smooth: true, opacity: 0.5 },
-        'return_temp': { type: 'line', yAxisIndex: 0, color: '#34a853', smooth: true },
-        'primary_return_temp': { type: 'line', yAxisIndex: 0, color: '#57bb8a', smooth: true, opacity: 0.5 },
-        'secondary_return_temp': { type: 'line', yAxisIndex: 0, color: '#7cb342', smooth: true, opacity: 0.5 },
-        'supply_temp': { type: 'line', yAxisIndex: 0, color: '#999999', smooth: true, opacity: 0.5 },
-        'dhw_temp': { type: 'line', yAxisIndex: 0, color: '#fbbc04', smooth: true },
-        'dhw_cylinder_middle_temp': { type: 'line', yAxisIndex: 0, color: '#fdd663', smooth: true },
-        'boiler_temp': { type: 'line', yAxisIndex: 0, color: '#ff5722', smooth: true },
-        'buffer_temp': { type: 'line', yAxisIndex: 0, color: '#9c27b0', smooth: true },
-        'buffer_temp_top': { type: 'line', yAxisIndex: 0, color: '#ba68c8', smooth: true },
-        'compressor_oil_temp': { type: 'line', yAxisIndex: 0, color: '#795548', smooth: true },
-        'compressor_motor_temp': { type: 'line', yAxisIndex: 0, color: '#8d6e63', smooth: true },
-        'compressor_inlet_temp': { type: 'line', yAxisIndex: 0, color: '#0288d1', smooth: true },
-        'compressor_outlet_temp': { type: 'line', yAxisIndex: 0, color: '#d32f2f', smooth: true },
-        'secondary_heat_generator_temperature_current': { type: 'line', yAxisIndex: 0, color: '#ff0077', smooth: true },
-        // Heat pump circuits
-        'hp_primary_circuit_supply_temp': { type: 'line', yAxisIndex: 0, color: '#e74c3c', smooth: true },
-        'hp_secondary_circuit_supply_temp': { type: 'line', yAxisIndex: 0, color: '#9b59b6', smooth: true },
-        // Heating circuits
-        'heating_circuit_0_supply_temp': { type: 'line', yAxisIndex: 0, color: '#e67e22', smooth: true },
-        'heating_circuit_1_supply_temp': { type: 'line', yAxisIndex: 0, color: '#16a085', smooth: true },
-        'heating_circuit_2_supply_temp': { type: 'line', yAxisIndex: 0, color: '#2980b9', smooth: true },
-        'heating_circuit_3_supply_temp': { type: 'line', yAxisIndex: 0, color: '#8e44ad', smooth: true },
-        'heating_circuit_0_supply_temp_target': { type: 'line', yAxisIndex: 0, color: '#e67e22', step: 'end', lineStyle: { type: 'dotted' } },
-        'heating_circuit_1_supply_temp_target': { type: 'line', yAxisIndex: 0, color: '#16a085', step: 'end', lineStyle: { type: 'dotted' } },
-        'heating_circuit_2_supply_temp_target': { type: 'line', yAxisIndex: 0, color: '#2980b9', step: 'end', lineStyle: { type: 'dotted' } },
-        'heating_circuit_3_supply_temp_target': { type: 'line', yAxisIndex: 0, color: '#8e44ad', step: 'end', lineStyle: { type: 'dotted' } },
-        // Temperature spreads (deltaT)
-        'heating_circuit_0_delta_t': { type: 'line', yAxisIndex: 0, color: '#f39c12', smooth: true },
-        'heating_circuit_1_delta_t': { type: 'line', yAxisIndex: 0, color: '#1abc9c', smooth: true },
-        'heating_circuit_2_delta_t': { type: 'line', yAxisIndex: 0, color: '#3498db', smooth: true },
-        'heating_circuit_3_delta_t': { type: 'line', yAxisIndex: 0, color: '#9b59b6', smooth: true },
-
-		// 4/3 Valve Position
-		'four_way_valve_current': { type: 'line', yAxisIndex: 0, color: '#57bb8a', smooth: true },
-        'four_way_valve_target': { type: 'line', yAxisIndex: 0, color: '#7cb342', smooth: true },
-
-        // Boolean states (secondary axis)
-        'compressor_active': { type: 'line', yAxisIndex: 1, color: '#f4b400', step: 'end' },
-        'circulation_pump_active': { type: 'line', yAxisIndex: 1, color: '#0f9d58', step: 'end' },
-        'heating_circuit_1_pump_active': { type: 'line', yAxisIndex: 1, color: '#00acc1', step: 'end' },
-        'heating_circuit_2_pump_active': { type: 'line', yAxisIndex: 1, color: '#c0ca33', step: 'end' },
-        'heating_circuit_3_pump_active': { type: 'line', yAxisIndex: 1, color: '#f06292', step: 'end' },
-        'dhw_pump_active': { type: 'line', yAxisIndex: 1, color: '#4285f4', step: 'end' },
-        'internal_pump_active': { type: 'line', yAxisIndex: 1, color: '#9c27b0', step: 'end' },
-        'secondary_heat_generator_status': { type: 'line', yAxisIndex: 1, color: '#ff1744', step: 'end' },
-
-        // Power/COP/Flow (tertiary axis)
-        'compressor_speed': { type: 'line', yAxisIndex: 2, color: '#ff9800', smooth: true },
-        'compressor_speed_setpoint': { type: 'line', yAxisIndex: 2, color: '#ff9800', step: 'end', lineStyle: { type: 'dotted' } },
-        // Percent on the left axis like the 4/3 valve position, flow (l/h) on the right axis would squash it
-        'internal_pump_current': { type: 'line', yAxisIndex: 0, color: '#9c27b0', smooth: true },
-        'internal_pump_target': { type: 'line', yAxisIndex: 0, color: '#9c27b0', step: 'end', lineStyle: { type: 'dotted' } },
-        'fan_0_speed': { type: 'line', yAxisIndex: 0, color: '#26a69a', smooth: true },
-        'fan_1_speed': { type: 'line', yAxisIndex: 0, color: '#80cbc4', smooth: true },
-        'compressor_current': { type: 'line', yAxisIndex: 2, color: '#3f51b5', smooth: true },
-        'compressor_pressure': { type: 'line', yAxisIndex: 2, color: '#00bcd4', smooth: true },
-        'compressor_hours': { type: 'line', yAxisIndex: 2, color: '#607d8b', smooth: true },
-        'compressor_starts': { type: 'line', yAxisIndex: 2, color: '#7cb342', smooth: true },
-        'compressor_power': { type: 'line', yAxisIndex: 2, color: '#e91e63', smooth: true },
-        'volumetric_flow': { type: 'line', yAxisIndex: 2, color: '#2196f3', smooth: true },
-        'pressure_supply': { type: 'line', yAxisIndex: 3, color: '#00e5ff', smooth: true },
-        'thermal_power': { type: 'line', yAxisIndex: 2, color: '#ff5722', smooth: true },
-        'cop': { type: 'line', yAxisIndex: 2, color: '#4caf50', smooth: true },
-        'burner_modulation': { type: 'line', yAxisIndex: 2, color: '#ff6f00', smooth: true }
-    };
-
-    const fieldNames = {
-        // Basic temperatures
-        'outside_temp': 'Außentemp.',
-        'calculated_outside_temp': 'Außentemp. (ged.)',
-
-        // Heat pump circuits
-        'hp_primary_circuit_supply_temp': 'WP Primär VL',
-        'hp_secondary_circuit_supply_temp': 'WP Sekundär VL',
-
-        // Heating circuits
-        'heating_circuit_0_supply_temp': 'HK0 VL',
-        'heating_circuit_1_supply_temp': 'HK1 VL',
-        'heating_circuit_2_supply_temp': 'HK2 VL',
-        'heating_circuit_3_supply_temp': 'HK3 VL',
-
-        // Temperature spreads (deltaT)
-        'heating_circuit_0_delta_t': 'ΔT',
-        'heating_circuit_1_delta_t': 'HK1 ΔT',
-        'heating_circuit_2_delta_t': 'HK2 ΔT',
-        'heating_circuit_3_delta_t': 'HK3 ΔT',
-
-        // Common return
-        'return_temp': 'Gemeins. RL',
-
-        // DHW and storage
-        'dhw_temp': 'Warmwasser',
-        'dhw_cylinder_middle_temp': 'WW Mitte',
-        'boiler_temp': 'Kessel',
-        'buffer_temp': 'Puffer',
-        'buffer_temp_top': 'Puffer (oben)',
-
-        // DEPRECATED: Legacy fields
-        'supply_temp': 'Vorlauf (L)',
-        'primary_supply_temp': 'Vorlauf IDU (L)',
-        'secondary_supply_temp': 'Sek.-Vorlauf ODU (L)',
-        'primary_return_temp': 'Primär-RL (L)',
-        'secondary_return_temp': 'Sek.-RL (L)',
-
-		// Compressor
-        'compressor_active': 'Kompressor',
-        'compressor_speed': 'Drehzahl',
-        'compressor_current': 'Strom',
-        'compressor_pressure': 'Druck',
-        'compressor_oil_temp': 'Öl-Temp.',
-        'compressor_motor_temp': 'Motor-Temp.',
-        'compressor_inlet_temp': 'Eintritt-Temp.',
-        'compressor_outlet_temp': 'Austritt-Temp.',
-        'compressor_hours': 'Betriebsstunden',
-        'compressor_starts': 'Starts',
-        'compressor_power': 'Leistung',
-		
-		// 4/3 Valve
-		'four_way_valve_current': 'V ist',
-		'four_way_valve_target': 'V soll',
-		// other info
-        'circulation_pump_active': getCirculationPumpLabel(0),
-        'heating_circuit_1_pump_active': getCirculationPumpLabel(1),
-        'heating_circuit_2_pump_active': getCirculationPumpLabel(2),
-        'heating_circuit_3_pump_active': getCirculationPumpLabel(3),
-        'dhw_pump_active': 'WW-Pumpe',
-        'internal_pump_active': 'Int. Pumpe',
-        'internal_pump_target': 'Int. Pumpe soll %',
-        'internal_pump_current': 'Int. Pumpe ist %',
-        'fan_0_speed': 'Lüfter 1 %',
-        'fan_1_speed': 'Lüfter 2 %',
-        'compressor_speed_setpoint': 'Drehzahl soll',
-        'heating_circuit_0_supply_temp_target': 'HK0 VL soll',
-        'heating_circuit_1_supply_temp_target': 'HK1 VL soll',
-        'heating_circuit_2_supply_temp_target': 'HK2 VL soll',
-        'heating_circuit_3_supply_temp_target': 'HK3 VL soll',
-		// Power/COP/Flow
-        'volumetric_flow': 'Volumenstrom',
-        'pressure_supply': 'Anlagendruck (bar)',
-        'thermal_power': 'Therm. Leistung',
-        'cop': 'AZ',
-        'burner_modulation': 'Brenner Mod.',
-        'secondary_heat_generator_status': 'Zusatzheizung',
-        'secondary_heat_generator_temperature_current': 'Zusatzheizung Temp.'
-    };
-
     // Series with on/off states (names may contain user-defined circuit names) and with numbers
     const booleanSeries = new Set();
     const numericSeries = new Set();
+    const unitOf = {};
 
-    // Create series for selected fields
-    selectedFields.forEach(field => {
-        const config = fieldConfig[field];
-        if (!config) return;
+    // Colours come from the tokens of the theme in use
+    const ink = {
+        text: uiToken('--color-text'),
+        muted: uiToken('--color-text-muted'),
+        faint: uiToken('--color-text-faint'),
+        strong: uiToken('--color-text-strong'),
+        line: uiToken('--color-border-strong'),
+        grid: uiToken('--color-border-subtle'),
+        surface: uiToken('--color-surface-opaque'),
+        sunken: uiToken('--color-surface-sunken'),
+        accent: uiToken('--color-accent'),
+        accentSoft: uiToken('--color-accent-soft-strong'),
+        font: uiToken('--font-sans')
+    };
+
+    // Create series for selected fields this device has recorded
+    const shownFields = [...selectedFields].filter(field => CHART_FIELDS[field] && availableDataFields.has(field));
+    shownFields.forEach(field => {
+        const def = CHART_FIELDS[field];
+        const name = chartFieldText(field, 'name');
+        const color = chartFieldColor(def);
+        if (def.unit) unitOf[name] = def.unit;
 
         const seriesData = data.map((d, index) => {
             const value = d[field];
             // Convert boolean to number for chart
             let numValue;
             if (typeof value === 'boolean') {
-                booleanSeries.add(fieldNames[field] || field);
+                booleanSeries.add(name);
                 numValue = value ? 1 : 0;
             } else if (field === 'secondary_heat_generator_status' && typeof value === 'string') {
                 // standby/off = off, heating/on = on (see #291)
-                booleanSeries.add(fieldNames[field] || field);
+                booleanSeries.add(name);
                 numValue = (value.toLowerCase() === 'heating' || value.toLowerCase() === 'on') ? 1 : 0;
             } else {
-                if (typeof value === 'number') numericSeries.add(fieldNames[field] || field);
+                if (typeof value === 'number') numericSeries.add(name);
                 numValue = value;
             }
             // Return [timestamp, value] pair for ECharts time axis
@@ -945,42 +864,72 @@ function renderTemperatureChart(data) {
         });
 
         series.push({
-            name: fieldNames[field] || field,
-            type: config.type,
+            name,
+            type: 'line',
             data: seriesData,
-            smooth: smoothdata,
-            step: config.step || false,
-            yAxisIndex: config.yAxisIndex,
-            itemStyle: { color: config.color },
-            lineStyle: { color: config.color, width: 2, ...config.lineStyle },
+            smooth: def.step ? false : smoothdata,
+            step: def.step ? 'end' : false,
+            yAxisIndex: def.axis,
+            itemStyle: { color },
+            lineStyle: {
+                color,
+                width: 2,
+                type: CHART_DASH[def.dash] || 'solid',
+                opacity: def.faded ? 0.5 : 1
+            },
             showSymbol: symbolshow,
-            connectNulls: nullconnect
+            symbolSize: 5,
+            connectNulls: nullconnect,
+            emphasis: { focus: 'none' }
         });
 
-        legend.push(fieldNames[field] || field);
+        legend.push(name);
     });
 
     // Determine axis formatter based on time range
     const hours = parseTimeRange(currentTimeRange);
-    const xAxisFormatter = hours <= 24 ? '{HH}:{mm}' : '{MM}-{dd} {HH}:{mm}';
+    const xAxisFormatter = hours <= 24 ? '{HH}:{mm}' : '{dd}.{MM}. {HH}:{mm}';
     // Only show the right-hand axes that have series
-    const hasAxis2Fields = [...selectedFields].some(f => fieldConfig[f]?.yAxisIndex === 2);
-    const showPressureAxis = selectedFields.has('pressure_supply');
+    const hasAxis1Fields = shownFields.some(f => CHART_FIELDS[f].axis === 1);
+    const hasAxis2Fields = shownFields.some(f => CHART_FIELDS[f].axis === 2);
+    const showPressureAxis = shownFields.includes('pressure_supply');
+    // Right axes stand side by side, 60 px apart. containLabel only makes room for the first one.
+    const axis2Offset = hasAxis1Fields ? 60 : 0;
+    const pressureOffset = axis2Offset + (hasAxis2Fields ? 60 : 0);
+    const outerOffset = showPressureAxis ? pressureOffset : (hasAxis2Fields ? axis2Offset : 0);
+
+    // Series the user has hidden in the legend stay hidden when the chart is drawn again
+    const previous = temperatureChart.getOption();
+    const legendSelected = previous && previous.legend && previous.legend[0] ? previous.legend[0].selected : undefined;
+
+    const axisName = { color: ink.muted, fontFamily: ink.font, fontSize: 12 };
+    const axisLabel = { color: ink.muted, fontFamily: ink.font, fontSize: 12 };
+    const axisLine = { show: true, lineStyle: { color: ink.line } };
+    const splitLine = { lineStyle: { color: ink.grid } };
 
     // Chart options
     const option = {
-        title: {
-            text: '',
-            left: 'center'
-        },
+        textStyle: { fontFamily: ink.font, color: ink.text },
+        animationDuration: 300,
         tooltip: {
             trigger: 'axis',
+            backgroundColor: ink.surface,
+            borderColor: ink.line,
+            borderWidth: 1,
+            padding: [8, 12],
+            textStyle: { color: ink.text, fontFamily: ink.font, fontSize: 13 },
             axisPointer: {
                 type: 'cross',
-                animation: false
+                animation: false,
+                lineStyle: { color: ink.faint },
+                crossStyle: { color: ink.faint },
+                label: { backgroundColor: ink.sunken, color: ink.text, borderColor: ink.line, borderWidth: 1, fontFamily: ink.font }
             },
             formatter: function(params) {
-                let result = params[0].axisValueLabel + '<br/>';
+                const time = new Date(params[0].value[0]).toLocaleString('de-DE', {
+                    weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
+                });
+                let result = `${time}<br/>`;
                 params.forEach(param => {
                     // param.value is [timestamp, value] array for time-series data
                     const value = Array.isArray(param.value) ? param.value[1] : param.value;
@@ -989,10 +938,11 @@ function renderTemperatureChart(data) {
                         // Format boolean values
                         const isOnOff = booleanSeries.has(param.seriesName) ||
                             (!numericSeries.has(param.seriesName) && (param.seriesName.includes('aktiv') || param.seriesName.includes('Pumpe')));
+                        const unit = unitOf[param.seriesName] ? ' ' + unitOf[param.seriesName] : '';
                         const displayValue = isOnOff
-                            ? (value === 1 ? 'AN' : 'AUS')
-                            : (typeof value === 'number' ? value.toFixed(2) : value);
-                        result += `${param.marker} ${param.seriesName}: <strong>${displayValue}</strong><br/>`;
+                            ? (value === 1 ? 'An' : 'Aus')
+                            : formatChartValue(value) + unit;
+                        result += `${param.marker} ${escapeHtml(param.seriesName)}: <strong>${escapeHtml(displayValue)}</strong><br/>`;
                     }
                 });
                 return result;
@@ -1000,32 +950,39 @@ function renderTemperatureChart(data) {
         },
         legend: {
             data: legend,
-            top: 30,
+            selected: legendSelected,
+            top: 0,
             type: 'scroll',
             pageButtonPosition: 'start',
-			textStyle: {color: "#ffffff"}            
+            // Only the line, long enough to show its dash pattern; the point would hide it
+            itemWidth: 36,
+            itemStyle: { opacity: 0 },
+            textStyle: { color: ink.text, fontFamily: ink.font, fontSize: 13 },
+            inactiveColor: ink.faint,
+            pageIconColor: ink.muted,
+            pageIconInactiveColor: ink.grid,
+            pageTextStyle: { color: ink.muted }
         },
         grid: {
-            left: '3%',
-            right: '4%',
-            bottom: '80px',
-            top: '100px',
+            left: 8,
+            right: 12 + outerOffset,
+            bottom: 72,
+            top: 76,
             containLabel: true
         },
         xAxis: {
             type: 'time',
             boundaryGap: false,
-   			nameTextStyle: {color: "#ffffff"},
-            axisLabel: {
-   				color: "#ffffff",
-                formatter: xAxisFormatter
-            }
+            axisLine,
+            axisTick: { lineStyle: { color: ink.line } },
+            splitLine: { show: false },
+            axisLabel: { ...axisLabel, formatter: xAxisFormatter, hideOverlap: true }
         },
         yAxis: [
             {
                 type: 'value',
                 name: 'Temperatur (°C)',
-       			nameTextStyle: {color: "#ffffff"},
+                nameTextStyle: axisName,
                 position: 'left',
                 // Minimum and maximum variations according to the value of incoming
                 // Add 20% padding below and 10% above for better readability
@@ -1035,54 +992,58 @@ function renderTemperatureChart(data) {
                 max: function(value){
                     return Math.ceil(1.1 * value.max);
                 },
-                axisLabel: {
-   				    color: "#ffffff",
-                    formatter: '{value} °C'
-                }
+                axisLine,
+                splitLine,
+                axisLabel: { ...axisLabel, formatter: '{value} °C' }
             },
             {
                 type: 'value',
+                show: hasAxis1Fields,
                 name: 'Status',
-   				nameTextStyle: {color: "#0f9d58"},
+                nameTextStyle: axisName,
                 position: 'right',
                 min: 0,
                 max: 1,
                 interval: 1,
+                axisLine,
+                splitLine: { show: false },
                 axisLabel: {
-       				color: "#0f9d58",
+                    ...axisLabel,
                     formatter: function(value) {
-                        return value === 1 ? 'AN' : 'AUS';
+                        return value === 1 ? 'An' : 'Aus';
                     }
                 }
             },
             {
                 type: 'value',
                 show: hasAxis2Fields,
-                name: 'Leistung;\nFlow',
-				nameTextStyle: {color: "#ffffff"},
-				axisLabel: {color: "#ffffff"},
+                name: 'Leistung,\nDurchfluss',
+                nameTextStyle: axisName,
+                axisLine,
+                splitLine: { show: false },
+                axisLabel,
                 position: 'right',
                 // Dynamic Y-axis scaling based on value range
                 // For small values (<100, e.g. temperatures, compressor pressure, ...): 10% padding below, 10% above
                 // For large values (>=100, e.g. compressor power, flow): 0.5% padding to reduce empty space
                 // For very large values (>=1000, e.g. compressor hours, starts): no padding
-				min: function(value) {
+                min: function(value) {
                     if (value.min < 100.0) return Math.floor(value.min - 0.1 * Math.abs(value.min));
-					if (value.min > 1000.0) return Math.floor(value.min);
+                    if (value.min > 1000.0) return Math.floor(value.min);
                     return Math.floor(value.min - 0.005 * Math.abs(value.min));
                 },
                 max: function(value){
-					if (value.max < 100.0) return Math.ceil(1.1 * value.max);
-					if (value.max > 1000.0) return Math.ceil(value.max);
-					return Math.ceil(1.005 * value.max);
-				},
-                offset: 60
+                    if (value.max < 100.0) return Math.ceil(1.1 * value.max);
+                    if (value.max > 1000.0) return Math.ceil(value.max);
+                    return Math.ceil(1.005 * value.max);
+                },
+                offset: axis2Offset
             },
             {
                 type: 'value',
                 show: showPressureAxis,
                 name: 'Druck\n(bar)',
-                nameTextStyle: {color: '#00e5ff'},
+                nameTextStyle: axisName,
                 position: 'right',
                 min: function(value) {
                     return Math.max(0, Math.floor((value.min - 0.5) * 10) / 10);
@@ -1090,9 +1051,10 @@ function renderTemperatureChart(data) {
                 max: function(value) {
                     return Math.ceil((value.max + 0.5) * 10) / 10;
                 },
-                axisLabel: {color: '#00e5ff'},
+                axisLine,
+                axisLabel,
                 splitLine: {show: false},
-                offset: hasAxis2Fields ? 120 : 60
+                offset: pressureOffset
             }
         ],
         dataZoom: [
@@ -1102,13 +1064,23 @@ function renderTemperatureChart(data) {
                 xAxisIndex: [0],
                 start: x1,
                 end: x2,
-                bottom: 10
+                bottom: 10,
+                height: 32,
+                borderColor: ink.grid,
+                backgroundColor: ink.sunken,
+                fillerColor: ink.accentSoft,
+                dataBackground: { lineStyle: { color: ink.faint }, areaStyle: { color: ink.grid } },
+                selectedDataBackground: { lineStyle: { color: ink.accent }, areaStyle: { color: ink.accentSoft } },
+                handleStyle: { color: ink.surface, borderColor: ink.accent },
+                moveHandleStyle: { color: ink.line },
+                emphasis: { handleStyle: { borderColor: ink.accent }, moveHandleStyle: { color: ink.accent } },
+                textStyle: { color: ink.muted, fontFamily: ink.font }
             },
             {
                 type: 'inside',
                 xAxisIndex: [0],
-                start: 0,
-                end: 100
+                start: x1,
+                end: x2
             }
         ],
         series: series
@@ -1117,13 +1089,30 @@ function renderTemperatureChart(data) {
     temperatureChart.setOption(option, true);
 }
 
-// Show message in chart
+// A message lies over the chart area, the chart itself stays in place
 function showChartMessage(message) {
-    const chartContainer = document.getElementById('temperature-chart');
-    if (chartContainer) {
-        chartContainer.innerHTML = `<div style="display: flex; align-items: center; justify-content: center; height: 100%; color: #666;">${message}</div>`;
-    }
+    const box = document.getElementById('temperature-chart-message');
+    if (!box) return;
+    box.textContent = message;
+    box.hidden = false;
+    if (temperatureChart && !temperatureChart.isDisposed()) temperatureChart.clear();
 }
+
+function hideChartMessage() {
+    const box = document.getElementById('temperature-chart-message');
+    if (box) box.hidden = true;
+}
+
+// The chart takes its colours from the theme and its width from the page
+document.addEventListener('vc:themechange', () => {
+    if (temperatureChart && !temperatureChart.isDisposed() && cachedTemperatureData && cachedTemperatureData.length > 0) {
+        renderTemperatureChart(cachedTemperatureData);
+    }
+});
+
+window.addEventListener('resize', () => {
+    if (temperatureChart && !temperatureChart.isDisposed()) temperatureChart.resize();
+});
 
 // Cleanup on page unload
 window.addEventListener('beforeunload', () => {
@@ -1134,203 +1123,3 @@ window.addEventListener('beforeunload', () => {
         temperatureChart.dispose();
     }
 });
-
-// Add CSS styles for chart
-const chartStyles = document.createElement('style');
-chartStyles.textContent = `
-.temperature-chart-container {
-    background: linear-gradient(135deg, #1e1e2e 0%, #262637 100%);
-    border: 1px solid rgba(255,255,255,0.1);
-    border-radius: 10px;
-    padding: 25px;
-    margin-bottom: 20px;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-    width: 100%;
-    grid-column: 1 / -1; /* Span all columns in the grid */
-}
-
-@media (max-width: 768px) {
-    .temperature-chart-container {
-        padding: 15px;
-    }
-}
-
-.chart-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 15px;
-    flex-wrap: wrap;
-}
-
-.chart-header h2 {
-    margin: 0;
-    font-size: 1.5rem;
-    color: #fff;
-}
-
-.time-range-selector {
-    display: flex;
-    gap: 5px;
-    flex-wrap: wrap;
-}
-
-.time-btn {
-    padding: 6px 12px;
-    border: 1px solid rgba(255,255,255,0.2);
-    background: rgba(255,255,255,0.05);
-    color: #e0e0e0;
-    cursor: pointer;
-    border-radius: 4px;
-    font-size: 0.9rem;
-    transition: all 0.2s;
-}
-
-.time-btn:hover {
-    background: rgba(255,255,255,0.1);
-    border-color: rgba(255,255,255,0.3);
-}
-
-.time-btn.active {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    color: white;
-    border-color: rgba(102, 126, 234, 0.5);
-    box-shadow: 0 2px 8px rgba(102, 126, 234, 0.3);
-}
-
-.chart-filters {
-    margin-top: 15px;
-    padding: 15px;
-    background: rgba(0,0,0,0.2);
-    border: 1px solid rgba(255,255,255,0.1);
-    border-radius: 6px;
-}
-
-.filter-categories {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: 15px;
-}
-
-.filter-category h4 {
-    margin: 0 0 10px 0;
-    font-size: 0.95rem;
-    color: #e0e0e0;
-    font-weight: 600;
-}
-
-.filter-checkboxes {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-
-.filter-checkbox {
-    display: flex;
-    align-items: center;
-    cursor: pointer;
-    font-size: 0.9rem;
-    color: #c0c0d0;
-}
-
-.filter-checkbox input {
-    margin-right: 8px;
-    cursor: pointer;
-}
-
-.filter-category-extra {
-    margin-top: 15px;
-    padding-top: 12px;
-    border-top: 1px solid rgba(255,255,255,0.1);
-}
-
-.filter-category-extra summary {
-    font-size: 0.95rem;
-    color: #e0e0e0;
-    font-weight: 600;
-    cursor: pointer;
-    user-select: none;
-}
-
-.filter-category-extra .filter-checkboxes {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-    gap: 8px 15px;
-    margin-top: 10px;
-}
-
-.chart-display-options {
-    display: flex;
-    gap: 20px;
-    flex-wrap: wrap;
-}
-
-.display-option {
-    display: flex;
-    align-items: center;
-    cursor: pointer;
-    font-size: 0.9rem;
-    color: #c0c0d0;
-}
-
-.display-option input {
-    margin-right: 6px;
-    cursor: pointer;
-}
-
-.display-option span {
-    user-select: none;
-}
-
-.filters-loading {
-    text-align: center;
-    color: #a0a0b0;
-    padding: 10px;
-}
-
-.field-persistence-buttons {
-    display: flex;
-    gap: 8px;
-    margin-top: 10px;
-    justify-content: flex-end;
-}
-
-.field-btn {
-    padding: 6px 14px;
-    border: 1px solid rgba(255,255,255,0.2);
-    background: rgba(255,255,255,0.05);
-    color: #e0e0e0;
-    cursor: pointer;
-    border-radius: 4px;
-    font-size: 0.85rem;
-    transition: all 0.2s;
-      margin-top: 15px;
-}
-
-.field-btn:hover {
-    background: rgba(255,255,255,0.12);
-    border-color: rgba(255,255,255,0.3);
-}
-
-.field-btn-save.field-btn-saved {
-    background: linear-gradient(135deg, #10b981 0%, #059669 100%);
-    border-color: rgba(16, 185, 129, 0.5);
-    color: #fff;
-}
-
-@media (max-width: 768px) {
-    .chart-header {
-        flex-direction: column;
-        align-items: flex-start;
-    }
-
-    .time-range-selector {
-        margin-top: 10px;
-    }
-
-    .filter-categories {
-        grid-template-columns: 1fr;
-    }
-}
-`;
-document.head.appendChild(chartStyles);

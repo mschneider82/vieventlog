@@ -86,7 +86,7 @@ func mcpDispatch(r *http.Request, settings *AISettings, req *mcpRequest) (interf
 		return map[string]interface{}{
 			"protocolVersion": protocolVersion,
 			"capabilities":    map[string]interface{}{"tools": map[string]interface{}{"listChanged": false}},
-			"serverInfo":      map[string]interface{}{"name": "vieventlog", "title": "ViEventLog", "version": version},
+			"serverInfo":      map[string]interface{}{"name": "vieventlog", "title": "ViCockpit", "version": version},
 			"instructions":    aiSystemPrompt(settings, settings.MCPAllowWrite, true),
 		}, nil
 

@@ -1,0 +1,584 @@
+/* ViCockpit assistant page (/assistant). Page-specific rules, prefix as-.
+ *
+ * Components come from vc-ui.css, colours from vc-tokens.css. The saved conversations
+ * are on the left, the open conversation on the right. Both fill the height of the
+ * window, so that only the list and the messages scroll. Narrow windows show either
+ * the chat or the list. Answers are rendered by markdown.js into .vc-md.
+ */
+
+/* --- Layout: one working surface as high as the window ---------------------------------- */
+
+.as-main {
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - var(--vc-top-h, 0px));
+    height: calc(100dvh - var(--vc-top-h, 0px));
+    /* Very low windows scroll the page instead of squeezing the chat */
+    min-height: 560px;
+    padding-bottom: var(--space-3);
+}
+
+.as-main > .vc-pagehead { flex: none; }
+
+.as-actions { flex-wrap: wrap; }
+
+.as-work {
+    display: grid;
+    flex: 1 1 auto;
+    grid-template-columns: 300px minmax(0, 1fr);
+    gap: var(--space-4);
+    min-height: 0;
+}
+
+.as-footnote {
+    flex: none;
+    margin-top: var(--space-3);
+}
+
+/* --- List of conversations --------------------------------------------------------------- */
+
+.as-list { min-height: 0; }
+.as-list .vc-card__head .vc-chip { margin-left: auto; }
+
+/* Closes the list on narrow windows, where list and chat do not fit side by side */
+.as-list__close { display: none; }
+
+.as-items {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+    overscroll-behavior: contain;
+}
+
+.as-items__note {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-2);
+    padding: var(--space-4) var(--card-padding);
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+}
+
+.as-items__note strong {
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+    color: var(--color-text-strong);
+}
+
+.as-items__note .vc-btn { margin-top: var(--space-1); }
+
+/* The whole row opens the conversation; the delete button sits at its end */
+.as-item {
+    gap: 0;
+    padding: 0;
+}
+
+.as-item:hover { background: var(--color-surface-hover); }
+
+.as-item[aria-current="true"] {
+    background: var(--color-accent-soft);
+    box-shadow: inset 2px 0 0 var(--color-accent);
+}
+
+.as-item__open {
+    align-self: stretch;
+    justify-content: center;
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--card-padding);
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.as-item__delete {
+    flex: none;
+    margin-right: var(--space-3);
+    color: var(--color-text-faint);
+    opacity: 0;
+}
+
+.as-item__delete:hover { color: var(--color-error-text); }
+
+/* Shown on hover, with the keyboard and for the open conversation; always on touch screens */
+.as-item:hover .as-item__delete,
+.as-item:focus-within .as-item__delete,
+.as-item[aria-current="true"] .as-item__delete { opacity: 1; }
+
+@media (hover: none) {
+    .as-item__delete { opacity: 1; }
+}
+
+/* Asks inside the row before the conversation is deleted */
+.as-item.is-confirming {
+    flex-wrap: wrap;
+    background: var(--color-error-soft);
+    box-shadow: inset 2px 0 0 var(--color-error);
+}
+
+.as-item__confirm {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    width: 100%;
+    padding: 0 var(--space-3) var(--space-3) var(--card-padding);
+}
+
+.as-item__question {
+    flex-basis: 100%;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    color: var(--color-error-text);
+}
+
+/* --- Chat: head, messages, composer ----------------------------------------------------------- */
+
+.as-chat {
+    gap: 0;
+    min-height: 0;
+    padding: 0;
+}
+
+.as-head {
+    flex: none;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-3);
+    padding: var(--space-3) var(--card-padding);
+    border-bottom: 1px solid var(--color-border-subtle);
+}
+
+/* Opens the list on narrow windows */
+.as-head__list { display: none; }
+
+.as-head__title {
+    flex: 1 1 160px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.as-head__actions { flex-wrap: nowrap; min-width: 0; }
+
+.as-head__actions .vc-select {
+    width: auto;
+    min-width: 0;
+    max-width: 280px;
+}
+
+/* The text runs in a column of readable width in the middle of the card */
+.as-messages,
+.as-composer {
+    --as-gutter: max(var(--card-padding), calc((100% - 880px) / 2));
+}
+
+.as-messages {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: var(--space-5);
+    min-height: 0;
+    padding: var(--space-5) var(--as-gutter);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.as-msg { min-width: 0; }
+
+.as-msg--user {
+    display: flex;
+    justify-content: flex-end;
+}
+
+.as-bubble {
+    max-width: min(80%, 640px);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-lg) var(--radius-lg) var(--radius-xs) var(--radius-lg);
+    background: var(--color-surface-active);
+    color: var(--color-text-strong);
+    line-height: var(--leading-relaxed);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.as-msg--assistant {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+
+/* A remark that is not a fault, e.g. after the answer was stopped */
+.as-note {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+}
+
+.as-note .vc-icon { width: 16px; height: 16px; }
+
+.as-alert { flex-wrap: wrap; align-items: center; }
+.as-alert > .vc-icon { margin-top: 0; }
+
+.as-alert__text { flex: 1 1 240px; }
+
+.as-alert__action { flex: none; }
+
+/* --- Tool calls: one folding line each, state at the right --------------------------------------- */
+
+.as-tools {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.as-tool {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-raised);
+}
+
+.as-tool > summary {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 36px;
+    padding: var(--space-1) var(--space-3);
+    border-radius: var(--radius-md);
+    font-size: var(--text-sm);
+    list-style: none;
+    cursor: pointer;
+}
+
+.as-tool > summary::-webkit-details-marker { display: none; }
+.as-tool > summary:hover { background: var(--color-surface-hover); }
+.as-tool > summary > .vc-icon:first-child { width: 16px; height: 16px; color: var(--color-text-faint); }
+
+.as-tool__name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-weight: var(--weight-semibold);
+    color: var(--color-text-strong);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.as-tool__state {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+    white-space: nowrap;
+}
+
+.as-tool__state .vc-icon { width: 16px; height: 16px; }
+.as-tool__spinner { width: 12px; height: 12px; }
+
+.as-tool[data-state="done"] .as-tool__state { color: var(--color-ok-text); }
+.as-tool[data-state="failed"] { border-color: var(--color-error-border); }
+.as-tool[data-state="failed"] .as-tool__state { color: var(--color-error-text); }
+.as-tool[data-state="waiting"] { border-color: var(--color-warn-border); }
+.as-tool[data-state="waiting"] .as-tool__state { color: var(--color-warn-text); }
+.as-tool[data-state="stopped"] .as-tool__state { color: var(--color-text-faint); }
+
+.as-tool__chevron {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    color: var(--color-text-faint);
+    transition: transform var(--duration-fast) var(--ease-standard);
+}
+
+.as-tool[open] .as-tool__chevron { transform: rotate(180deg); }
+
+.as-tool__body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border-top: 1px solid var(--color-border-subtle);
+}
+
+.as-tool__body .vc-label:not(:first-child) { margin-top: var(--space-1); }
+
+.as-tool__code {
+    max-height: 300px;
+    font-size: var(--text-xs);
+}
+
+/* --- Confirmation of changes to the heating system ------------------------------------------------- */
+
+.as-confirm {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    border: 1px solid var(--color-warn-border);
+    border-left: 3px solid var(--color-warn);
+    border-radius: var(--radius-md);
+    background: var(--color-warn-soft);
+}
+
+.as-confirm__head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--color-warn-text);
+}
+
+.as-confirm__title {
+    font-size: var(--text-base);
+    font-weight: var(--weight-bold);
+    color: var(--color-text-strong);
+}
+
+.as-confirm__item {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+}
+
+.as-confirm__name {
+    font-weight: var(--weight-semibold);
+    color: var(--color-text-strong);
+}
+
+.as-confirm__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.as-confirm__decision {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+}
+
+.as-confirm__decision .vc-icon { width: 16px; height: 16px; }
+.as-confirm__decision[data-tone="ok"] { color: var(--color-ok-text); }
+.as-confirm__decision[data-tone="declined"] { color: var(--color-text-muted); }
+
+/* --- Start of a conversation: what the assistant can do, examples ----------------------------------- */
+
+.as-empty {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+    /* Centred in the free height, from the top once it overflows */
+    margin-block: auto;
+    padding-block: var(--space-2);
+}
+
+.as-empty__title {
+    font-size: var(--text-2xl);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+    color: var(--color-text-strong);
+}
+
+.as-empty__text {
+    margin-top: var(--space-2);
+    color: var(--color-text-muted);
+}
+
+.as-empty__label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-1) var(--space-3);
+    margin-bottom: var(--space-3);
+}
+
+/* Two columns keep the four examples in a square */
+.as-examples {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+}
+
+/* --- Composer ------------------------------------------------------------------------------------- */
+
+.as-composer {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: var(--space-1);
+    padding: var(--space-3) var(--as-gutter);
+    border-top: 1px solid var(--color-border-subtle);
+}
+
+.as-composer__row {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--space-2);
+}
+
+.as-composer__row .vc-btn { height: 40px; }
+
+.as-input {
+    flex: 1;
+    min-width: 0;
+    min-height: 40px;
+    max-height: 220px;
+    padding-block: 9px;
+    resize: none;
+    overflow-y: auto;
+}
+
+/* A narrow field cuts the hint instead of wrapping it below the visible line */
+.as-input::placeholder {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.as-composer__hint {
+    font-size: var(--text-xs);
+    color: var(--color-text-faint);
+}
+
+
+/* --- Settings dialog ---------------------------------------------------------------------------------- */
+
+.as-settings { --vc-dialog-w: 780px; }
+
+.as-part {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+
+.as-part + .as-part {
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--color-border-subtle);
+}
+
+.as-part__title {
+    margin: 0;
+    font-size: var(--text-base);
+    font-weight: var(--weight-bold);
+    color: var(--color-text-strong);
+}
+
+.as-providers {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+
+.as-provider {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-raised);
+}
+
+.as-provider__fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.as-provider__fields .is-wide { grid-column: 1 / -1; }
+.as-provider__fields .vc-textarea { min-height: 88px; }
+
+.as-provider__bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.as-provider__bar .vc-btn--danger { margin-left: auto; }
+
+.as-provider__pick {
+    width: auto;
+    min-width: 0;
+    max-width: 320px;
+}
+
+/* Switch with a title and an explanation below it */
+
+/* Depends on the switch above it */
+.as-option--sub { margin-left: calc(38px + var(--space-3)); }
+
+.as-option.is-disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+.as-mcp {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+
+.as-token {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-2);
+}
+
+/* Commands to copy: wrapped instead of scrolled, the copied text stays the same */
+.as-mcp .vc-code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+/* --- Narrow windows: either the chat or the list ------------------------------------------------------- */
+
+@media (max-width: 1000px) {
+    .as-work { grid-template-columns: minmax(0, 1fr); }
+    .as-list { display: none; }
+    .as-work.is-list-open .as-list { display: flex; }
+    .as-work.is-list-open .as-chat { display: none; }
+    .as-head__list,
+    .as-list__close { display: inline-flex; }
+}
+
+@media (max-width: 700px) {
+    .as-main .vc-subtitle { display: none; }
+    .as-actions { width: 100%; }
+    .as-actions .vc-btn { flex: 1 1 auto; }
+
+    /* Only the icon opens the list; title and model share the head */
+    .as-head__list { width: 28px; padding: 0; }
+    .as-head__list > span { display: none; }
+    .as-head__actions { flex-wrap: wrap; flex-basis: 100%; margin-left: 0; }
+    /* The model takes a line of its own as soon as its name no longer fits beside the badge */
+    .as-head__actions .vc-select { flex: 1 1 220px; max-width: none; }
+
+    .as-bubble { max-width: 90%; }
+    .as-empty__title { font-size: var(--text-xl); }
+    .as-examples { grid-template-columns: minmax(0, 1fr); }
+    .as-composer__hint { display: none; }
+    /* Senden and Stopp as icons leave the width to the text */
+    .as-composer__row .vc-btn { width: 40px; padding: 0; }
+    .as-composer__row .vc-btn > span { display: none; }
+    /* At least 16 px, so that phones do not zoom into the field */
+    .as-input { font-size: var(--text-lg); }
+
+    .as-provider { padding: var(--space-3); }
+    .as-provider__fields { grid-template-columns: minmax(0, 1fr); }
+    .as-provider__bar .vc-btn--danger { margin-left: 0; }
+    .as-option--sub { margin-left: var(--space-6); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .as-tool__chevron { transition: none; }
+}

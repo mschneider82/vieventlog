@@ -3,49 +3,51 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SmartClimate - ViEventLog</title>
-    <link rel="stylesheet" href="/static/css/smartclimate.css">
+    <title>Räume - ViCockpit</title>
+    {{template "vc-head" .}}
+    <link rel="stylesheet" href="/static/css/vc-ui.css">
+    <link rel="stylesheet" href="/static/css/vc-rooms.css">
 </head>
-<body>
-    <div class="container">
-        <header>
-            <div class="header-top">
-                <div>
-                    <h1>🏠 SmartClimate Geräte</h1>
-                    <div class="breadcrumb">
-                        <a href="/">← Events</a>
-                        <span>/</span>
-                        <a href="/dashboard">Dashboard</a>
-                        <span>/</span>
-                        <span id="currentInstallation">Loading...</span>
-                    </div>
-                </div>
-                <div class="last-update">
-                    Letzte Aktualisierung: <span id="lastUpdate">-</span>
-                </div>
-            </div>
-        </header>
+<body class="vc-body vc-page" data-vc-page="{{.Page}}">
+    {{template "vc-shell" .}}
 
-        <div class="controls">
-            <div class="install-select">
-                <label>Installation:</label>
-                <select id="installationSelect">
-                    <option>Lade...</option>
-                </select>
+    <!-- Icons that only this page uses; the shared ones are in templates/partials/shell.html -->
+    <svg class="vc-sprite" aria-hidden="true" focusable="false">
+        <symbol id="rm-i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+        <symbol id="rm-i-radiator" viewBox="0 0 24 24"><rect x="3.5" y="6.5" width="17" height="10" rx="2"/><path d="M7.75 6.5v10M12 6.5v10M16.25 6.5v10M6 16.5v3M18 16.5v3"/></symbol>
+        <symbol id="rm-i-floor" viewBox="0 0 24 24"><path d="M3.5 6.5h13.25a2.75 2.75 0 0 1 0 5.5H7.25a2.75 2.75 0 0 0 0 5.5H20.5"/></symbol>
+        <symbol id="rm-i-window" viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="17" rx="1.5"/><path d="M12 3.5v17M5 12h14"/></symbol>
+        <symbol id="rm-i-repeater" viewBox="0 0 24 24"><path d="M12 12.5v7M8.5 15.5a4.5 4.5 0 0 1 0-7M15.5 8.5a4.5 4.5 0 0 1 0 7M5.75 18a8.5 8.5 0 0 1 0-12M18.25 6a8.5 8.5 0 0 1 0 12"/><path d="M12 12h.01"/></symbol>
+        <symbol id="rm-i-leaf" viewBox="0 0 24 24"><path d="M5 19c0-8 5-13 14.5-14C19 14.5 14 19 8 19c-1 0-2-.2-3 0z"/><path d="M5 19c2.5-4.5 5.5-7.5 9.5-9.5"/></symbol>
+    </svg>
+
+    <main class="vc-main rm-main">
+        <div class="vc-pagehead">
+            <div>
+                <div class="vc-eyebrow">Räume</div>
+                <h1 class="vc-title" id="currentInstallation">Räume</h1>
+                <p class="vc-subtitle" id="installationLocation"></p>
             </div>
-            <div class="button-group">
-                <button id="refreshBtn">🔄 Aktualisieren</button>
-                <a href="/vitovent" class="nav-link">🌬️ Vitovent</a>
-                <a href="/vitocharge" class="nav-link">⚡ Vitocharge VX3</a>
+            <div class="vc-pagehead__actions">
+                <span class="vc-stamp" id="lastUpdate"></span>
+                <button type="button" class="vc-btn" id="refreshBtn" title="Räume und Geräte neu laden">
+                    <svg class="vc-icon"><use href="#vc-i-refresh"/></svg><span>Aktualisieren</span>
+                </button>
             </div>
         </div>
 
-        <div id="errorContainer"></div>
-        <div id="smartclimateContent" class="loading">
-            <div class="spinner"></div>
-            <p>Lade SmartClimate-Geräte...</p>
+        <div class="vc-lamps" id="rmLamps" role="status" aria-label="Zustand der Räume und Funkgeräte" hidden></div>
+
+        <nav class="vc-anchors" id="rmAnchors" aria-label="Abschnitte" hidden></nav>
+
+        <div id="smartclimateContent" class="rm-content">
+            <div class="rm-loading" role="status">
+                <span class="vc-spinner"></span>
+                <span>Lade Räume und SmartClimate-Geräte …</span>
+            </div>
         </div>
-    </div>
+    </main>
+
 
     <script src="/static/js/smartclimate.js"></script>
 </body>

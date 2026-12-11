@@ -13,16 +13,22 @@
                 renderDebugModal(data);
 
             } catch (error) {
-                showError('Fehler beim Laden der Debug-Daten: ' + error.message);
+                const message = 'Fehler beim Laden der Debug-Daten: ' + error.message;
+                // With the dialog open the page error would sit behind it: show it in the dialog instead
+                const openBody = document.querySelector('#debugModal .vc-dialog__body');
+                if (openBody) {
+                    openBody.querySelector('.hz-diag__error')?.remove();
+                    openBody.insertAdjacentHTML('afterbegin',
+                        `<div class="vc-alert hz-diag__error" data-tone="error">${uiIcon('alert')}<span>${escapeHtml(message)}</span></div>`);
+                } else {
+                    showError(message);
+                }
             }
         }
 
+        // Builds the content of the diagnosis dialog. While the dialog is open it is only refilled,
+        // so that it neither flickers nor loses its scroll position.
         function renderDebugModal(data) {
-            // Create modal
-            const modal = document.createElement('div');
-            modal.className = 'debug-modal';
-            modal.id = 'debugModal';
-
             let devicesHtml = '';
             for (let i = 0; i < data.devices.length; i++) {
                 const device = data.devices[i];
@@ -33,153 +39,118 @@
                 if (hasFeatures) {
                     if (hasFeatures.error) {
                         featuresHtml = `
-            <div style="margin-top: 10px; padding: 10px; background: rgba(220, 38, 38, 0.1); border: 1px solid rgba(220, 38, 38, 0.3); border-radius: 4px; color: #fca5a5;">
-                ❌ Fehler beim Laden der Features: ${hasFeatures.error}
-            </div>
+                            <div class="vc-alert" data-tone="error">
+                                ${uiIcon('alert')}<div>Fehler beim Laden der Features: ${escapeHtml(hasFeatures.error)}</div>
+                            </div>
                         `;
                     } else if (hasFeatures.features && hasFeatures.features.length > 0) {
                         featuresHtml = `
-            <div style="margin-top: 10px; padding: 10px; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.05); border-radius: 4px;">
-                <div style="color: #667eea; font-weight: 600; margin-bottom: 8px;">📊 Features (${hasFeatures.features.length}):</div>
-                <div style="max-height: 200px; overflow-y: auto; font-size: 11px;">
-                    ${hasFeatures.features.map(f => `
-                        <div style="margin-bottom: 6px; padding: 6px; background: rgba(0,0,0,0.2); border-radius: 3px;">
-                            <div style="color: #fbbf24;">${f.feature}</div>
-                            ${f.properties && f.properties.value ? `
-                                <div style="color: #a0a0b0; margin-left: 10px;">
-                                    ${JSON.stringify(f.properties.value).substring(0, 100)}${JSON.stringify(f.properties.value).length > 100 ? '...' : ''}
+                            <div class="hz-diag__features">
+                                <div class="vc-label">Features (${hasFeatures.features.length})</div>
+                                <div class="hz-diag__featurelist">
+                                    ${hasFeatures.features.map(f => {
+                                        const value = f.properties && f.properties.value ? JSON.stringify(f.properties.value) : '';
+                                        return `
+                                            <div class="hz-diag__feature">
+                                                <span class="hz-diag__name">${escapeHtml(f.feature)}</span>
+                                                ${value ? `<span class="hz-diag__value">${escapeHtml(value.substring(0, 100))}${value.length > 100 ? ' …' : ''}</span>` : ''}
+                                            </div>
+                                        `;
+                                    }).join('')}
                                 </div>
-                            ` : ''}
-                        </div>
-                    `).join('')}
-                </div>
-            </div>
+                            </div>
                         `;
                     } else {
-                        featuresHtml = `
-            <div style="margin-top: 10px; padding: 10px; background: rgba(0,0,0,0.3); border-radius: 4px; color: #a0a0b0; font-style: italic;">
-                Keine Features gefunden
-            </div>
-                        `;
+                        featuresHtml = `<p class="hz-diag__none">Keine Features gefunden</p>`;
                     }
                 }
 
                 devicesHtml += `
-                    <div class="debug-device">
-                        <div class="debug-device-header">
-            <span class="debug-device-type">${device.deviceType}</span>
-            <span class="debug-device-model">${device.modelId}</span>
+                    <div class="hz-diag__device">
+                        <div class="hz-diag__head">
+                            ${uiChip(escapeHtml(device.deviceType), 'accent')}
+                            <span class="hz-diag__model">${escapeHtml(device.modelId)}</span>
                         </div>
-                        <div class="debug-device-details">
-            <div class="debug-device-detail">
-                <span class="debug-device-detail-label">Installation:</span>
-                <span>${device.installationDesc || device.installationId}</span>
-            </div>
-            <div class="debug-device-detail">
-                <span class="debug-device-detail-label">Device ID:</span>
-                <span>${device.deviceId}</span>
-            </div>
-            <div class="debug-device-detail">
-                <span class="debug-device-detail-label">Gateway:</span>
-                <span>${device.gatewaySerial}</span>
-            </div>
-            ${device.accountName ? `
-            <div class="debug-device-detail">
-                <span class="debug-device-detail-label">Account:</span>
-                <span>${device.accountName}</span>
-            </div>
-            ` : ''}
-                        </div>
+                        ${uiKvList(
+                            uiKv('Installation', escapeHtml(device.installationDesc || device.installationId)) +
+                            uiKv('Geräte-ID', `<span class="vc-mono">${escapeHtml(device.deviceId)}</span>`) +
+                            uiKv('Gateway', `<span class="vc-mono">${escapeHtml(device.gatewaySerial)}</span>`) +
+                            (device.accountName ? uiKv('Account', escapeHtml(device.accountName)) : '')
+                        )}
                         ${featuresHtml}
-                        <div style="margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap;">
-            <button class="toggle-all" style="flex: 1; min-width: 140px; ${hasFeatures ? 'background: linear-gradient(135deg, #10b981 0%, #059669 100%);' : ''}"
-                    onclick="loadDeviceFeatures('${deviceKey}', ${i})">
-                ${hasFeatures ? '✅ Features geladen' : '📊 Features laden'}
-            </button>
-            <button class="toggle-all" style="flex: 1; min-width: 140px;" onclick="copyDeviceJson(${i})">
-                📋 JSON kopieren
-            </button>
-            <button class="toggle-all" style="flex: 1; min-width: 140px;" onclick="downloadDeviceJson(${i})">
-                💾 JSON herunterladen
-            </button>
+                        <div class="hz-diag__actions">
+                            <button type="button" class="vc-btn vc-btn--sm${hasFeatures ? ' is-done' : ''}" onclick="loadDeviceFeatures('${deviceKey}', ${i}, this)">
+                                ${uiIcon(hasFeatures ? 'check' : 'download')}<span>${hasFeatures ? 'Features geladen' : 'Features laden'}</span>
+                            </button>
+                            <button type="button" class="vc-btn vc-btn--sm" onclick="copyDeviceJson(${i}, this)">
+                                ${uiIcon('copy')}<span>JSON kopieren</span>
+                            </button>
+                            <button type="button" class="vc-btn vc-btn--sm" onclick="downloadDeviceJson(${i}, this)">
+                                ${uiIcon('download')}<span>JSON herunterladen</span>
+                            </button>
                         </div>
                     </div>
                 `;
             }
 
-            const jsonString = JSON.stringify(data, null, 2);
-
-            modal.innerHTML = `
-                <div class="debug-content">
-                    <div class="debug-header">
-                        <h2>🐛 Debug: Geräte-Übersicht</h2>
-                        <button class="close-btn" onclick="closeDebugModal()">✕ Schließen</button>
+            const body = `
+                <div class="hz-diag__bar">
+                    <div class="vc-readouts">
+                        ${uiReadout('Angezeigte Geräte', data.totalDevices, '', { size: 'sm' })}
+                        ${uiReadout('Unbekannte Geräte', data.unknownDevices, '', { size: 'sm' })}
                     </div>
-                    <div class="debug-summary">
-                        <div class="debug-stat">
-            <div class="debug-stat-label">Angezeigte Geräte</div>
-            <div class="debug-stat-value">${data.totalDevices}</div>
-                        </div>
-                        <div class="debug-stat">
-            <div class="debug-stat-label">Unbekannte Geräte</div>
-            <div class="debug-stat-value">${data.unknownDevices}</div>
-                        </div>
-                    </div>
-                    <div class="debug-actions">
-                        <button class="toggle-all" onclick="toggleAllDevices()">
-            ${showAllDevices ? '🔽 Nur unbekannte Geräte' : '🔼 Alle Geräte anzeigen'}
+                    <div class="hz-diag__switches">
+                        <button type="button" class="vc-btn vc-btn--sm" onclick="toggleAllDevices()">
+                            ${uiIcon('filter')}<span>${showAllDevices ? 'Nur unbekannte Geräte' : 'Alle Geräte anzeigen'}</span>
                         </button>
-                        <button class="toggle-all" onclick="toggleJsonView()">
-            ${showJsonView ? '👁️ Liste anzeigen' : '📄 JSON anzeigen'}
+                        <button type="button" class="vc-btn vc-btn--sm" onclick="toggleJsonView()">
+                            ${uiIcon(showJsonView ? 'events' : 'scripts')}<span>${showJsonView ? 'Liste anzeigen' : 'JSON anzeigen'}</span>
                         </button>
                     </div>
-                    <div style="padding: 12px; background: rgba(102, 126, 234, 0.1); border: 1px solid rgba(102, 126, 234, 0.3); border-radius: 6px; margin-bottom: 15px; color: #667eea; font-size: 13px;">
-                        ℹ️ Verwende die Buttons unter jedem Gerät um Features zu laden oder das Gerät zu exportieren.
-                    </div>
-                    <div id="debugDeviceList" style="max-height: 500px; overflow-y: auto; display: ${showJsonView ? 'none' : 'block'};">
-                        ${devicesHtml || '<p style="color: #a0a0b0; text-align: center; padding: 20px;">Keine Geräte gefunden</p>'}
-                    </div>
-                    <div id="debugJsonView" class="json-view" style="display: ${showJsonView ? 'block' : 'none'};">${jsonString}</div>
                 </div>
+                <p class="hz-diag__hint">Unter jedem Gerät lassen sich seine Features laden und das Gerät als JSON kopieren oder herunterladen.</p>
+                <div id="debugDeviceList" class="hz-diag__list"${showJsonView ? ' hidden' : ''}>
+                    ${devicesHtml || '<div class="vc-empty">Keine Geräte gefunden</div>'}
+                </div>
+                <pre id="debugJsonView" class="vc-code hz-diag__json"${showJsonView ? '' : ' hidden'}>${escapeHtml(JSON.stringify(data, null, 2))}</pre>
             `;
 
-            document.body.appendChild(modal);
-
-            // Close on background click
-            modal.addEventListener('click', (e) => {
-                if (e.target === modal) {
-                    closeDebugModal();
-                }
-            });
-        }
-
-        function closeDebugModal() {
-            const modal = document.getElementById('debugModal');
-            if (modal) {
-                modal.remove();
+            const open = document.getElementById('debugModal');
+            if (open) {
+                const bodyElement = open.querySelector('.vc-dialog__body');
+                const scrollTop = bodyElement.scrollTop;
+                bodyElement.innerHTML = body;
+                bodyElement.scrollTop = scrollTop;
+                return;
             }
+
+            uiDialog({
+                id: 'debugModal',
+                size: 'wide',
+                title: 'Diagnose',
+                sub: 'Geräte der Anlage mit ihren Rohdaten',
+                body
+            });
         }
 
         function toggleAllDevices() {
             showAllDevices = !showAllDevices;
-            closeDebugModal();
             showDebugDevices();
         }
 
         function toggleJsonView() {
             showJsonView = !showJsonView;
-            closeDebugModal();
             renderDebugModal(currentDebugData);
         }
 
-        async function loadDeviceFeatures(deviceKey, deviceIndex) {
+        async function loadDeviceFeatures(deviceKey, deviceIndex, btn) {
             const device = currentDebugData.devices[deviceIndex];
 
             // Show loading indicator
-            const btn = event.target;
-            const originalText = btn.textContent;
-            btn.textContent = '⏳ Laden...';
-            btn.disabled = true;
+            if (btn) {
+                btn.disabled = true;
+                btn.querySelector('span').textContent = 'Laden …';
+            }
 
             try {
                 const response = await fetch(`/api/features?installationId=${device.installationId}&gatewaySerial=${device.gatewaySerial}&deviceId=${device.deviceId}`);
@@ -193,25 +164,21 @@
                 deviceFeatures[deviceKey] = {
                     features: features.rawFeatures || []
                 };
-
-                // Re-render modal to show features
-                closeDebugModal();
-                renderDebugModal(currentDebugData);
-
             } catch (error) {
                 deviceFeatures[deviceKey] = {
                     error: error.message
                 };
-                closeDebugModal();
-                renderDebugModal(currentDebugData);
             }
+
+            // Re-render to show the features
+            renderDebugModal(currentDebugData);
         }
 
-        async function copyDeviceJson(deviceIndex) {
+        // A device as JSON, with its features if they have been loaded
+        function debugDeviceJson(deviceIndex) {
             const device = currentDebugData.devices[deviceIndex];
             const deviceKey = `${device.installationId}_${device.gatewaySerial}_${device.deviceId}`;
 
-            // Build device JSON with features if loaded
             const deviceData = { ...device };
             if (deviceFeatures[deviceKey]) {
                 if (deviceFeatures[deviceKey].features) {
@@ -222,41 +189,34 @@
                 }
             }
 
-            const jsonString = JSON.stringify(deviceData, null, 2);
+            return JSON.stringify(deviceData, null, 2);
+        }
 
+        // Shows for two seconds that a button has done its work
+        function flashDebugButton(btn, text) {
+            if (!btn) return;
+            const label = btn.querySelector('span');
+            const originalText = label.textContent;
+            label.textContent = text;
+            btn.classList.add('is-done');
+            setTimeout(() => {
+                label.textContent = originalText;
+                btn.classList.remove('is-done');
+            }, 2000);
+        }
+
+        async function copyDeviceJson(deviceIndex, btn) {
             try {
-                await navigator.clipboard.writeText(jsonString);
-                // Show success feedback
-                const btn = event.target;
-                const originalText = btn.textContent;
-                btn.textContent = '✅ Kopiert!';
-                btn.style.background = 'linear-gradient(135deg, #10b981 0%, #059669 100%)';
-                setTimeout(() => {
-                    btn.textContent = originalText;
-                    btn.style.background = '';
-                }, 2000);
+                await navigator.clipboard.writeText(debugDeviceJson(deviceIndex));
+                flashDebugButton(btn, 'Kopiert');
             } catch (err) {
                 showError('Fehler beim Kopieren: ' + err.message);
             }
         }
 
-        function downloadDeviceJson(deviceIndex) {
+        function downloadDeviceJson(deviceIndex, btn) {
             const device = currentDebugData.devices[deviceIndex];
-            const deviceKey = `${device.installationId}_${device.gatewaySerial}_${device.deviceId}`;
-
-            // Build device JSON with features if loaded
-            const deviceData = { ...device };
-            if (deviceFeatures[deviceKey]) {
-                if (deviceFeatures[deviceKey].features) {
-                    deviceData.features = deviceFeatures[deviceKey].features;
-                }
-                if (deviceFeatures[deviceKey].error) {
-                    deviceData.featuresError = deviceFeatures[deviceKey].error;
-                }
-            }
-
-            const jsonString = JSON.stringify(deviceData, null, 2);
-            const blob = new Blob([jsonString], { type: 'application/json' });
+            const blob = new Blob([debugDeviceJson(deviceIndex)], { type: 'application/json' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
@@ -270,15 +230,7 @@
             document.body.removeChild(a);
             URL.revokeObjectURL(url);
 
-            // Show success feedback
-            const btn = event.target;
-            const originalText = btn.textContent;
-            btn.textContent = '✅ Heruntergeladen!';
-            btn.style.background = 'linear-gradient(135deg, #10b981 0%, #059669 100%)';
-            setTimeout(() => {
-                btn.textContent = originalText;
-                btn.style.background = '';
-            }, 2000);
+            flashDebugButton(btn, 'Heruntergeladen');
         }
 
         // --- Device Settings Modal ---
@@ -323,7 +275,7 @@
             // Get account from current device
             const accountId = window.currentDeviceInfo?.accountId;
             if (!accountId) {
-                alert('Kein Account für dieses Gerät verfügbar');
+                uiToast('Kein Account für dieses Gerät verfügbar', 'error');
                 return;
             }
 
@@ -346,13 +298,9 @@
             }
         }
 
-        function showDeviceSettingsModal(installationId, deviceId, currentMin, currentMax, correctionFactor, 
-					electricityPrice, useAirIntakeTemperatureLabel, hasHotWaterBuffer, cyclesperdaystart, 
+        function showDeviceSettingsModal(installationId, deviceId, currentMin, currentMax, correctionFactor,
+					electricityPrice, useAirIntakeTemperatureLabel, hasHotWaterBuffer, cyclesperdaystart,
 					showCyclesPerDay, showRefrigerantVisual, useOtherRefrigerantPic, showDhwSchedule, showCirculationSchedule) {
-            const modal = document.createElement('div');
-            modal.className = 'debug-modal';
-            modal.style.display = 'flex';
-
             // Determine radio button state for temperature label
             let radioState = 'auto'; // default
             if (useAirIntakeTemperatureLabel === true) {
@@ -362,16 +310,11 @@
             }
 
             // Determine radio button state for spreizung and COP
-            let spreizungState = 'IDU'; // default
-            if (hasHotWaterBuffer === true) {
-                spreizungState = 'ODU';
-            } else if (hasHotWaterBuffer === false) {
-                spreizungState = 'IDU';
-            }
+            const spreizungState = hasHotWaterBuffer === true ? 'ODU' : 'IDU';
 
-            // Format cyclesperdaystart for date picker (CORRECTED VERSION)
+            // Format cyclesperdaystart for the date picker
             let cyclestart = "2025-01-01";
-            if (cyclesperdaystart !== undefined && !isNaN(cyclesperdaystart)) {
+            if (cyclesperdaystart != null && !isNaN(cyclesperdaystart)) {
                 const date = new Date(cyclesperdaystart * 1000);
                 const year = date.getFullYear();
                 const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -379,216 +322,113 @@
                 cyclestart = `${year}-${month}-${day}`;
             }
 
-            // Determine toggle state (default to true if cyclesperdaystart is set)
-            const toggleChecked = showCyclesPerDay !== undefined ? showCyclesPerDay : (cyclesperdaystart !== undefined);
-
-            // Determine refrigerant visual toggle state (default: true)
+            // Switch states: cycles follow the start date if never set, the others default to on
+            const toggleChecked = showCyclesPerDay !== undefined ? showCyclesPerDay : (cyclesperdaystart != null);
             const refrigerantToggleChecked = showRefrigerantVisual !== undefined ? showRefrigerantVisual : true;
-
-            // Determine other refrigerant picture toggle state (default: false)
             const otherRefrigerantPicToggleChecked = useOtherRefrigerantPic !== undefined ? useOtherRefrigerantPic : false;
-
-            // Determine schedule toggle states (default: true)
             const dhwScheduleToggleChecked = showDhwSchedule !== undefined ? showDhwSchedule : true;
             const circulationScheduleToggleChecked = showCirculationSchedule !== undefined ? showCirculationSchedule : true;
 
-            modal.innerHTML = `
-                <div style="background: #1a1a2e; padding: 30px; border-radius: 12px; max-width: 500px; width: 95%; max-height: 90vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,0.5);">
-                    <h2 style="margin-top: 0; color: #fff;">⚙️ Geräteeinstellungen</h2>
-                    <p style="color: #a0a0b0; margin-bottom: 20px;">Device: ${deviceId}</p>
+            const radio = (id, name, value, checked, label) =>
+                `<label class="vc-check"><input type="radio" id="${id}" name="${name}" value="${value}"${checked ? ' checked' : ''}><span>${label}</span></label>`;
+            const group = (title, content) =>
+                `<section class="hz-form__group"><h3 class="hz-form__title">${title}</h3>${content}</section>`;
 
-                    <div style="margin-bottom: 20px;">
-                        <label style="display: block; color: #fff; margin-bottom: 8px; font-weight: 600;">
-                            Kompressor U/min Minimum
-                        </label>
-                        <input type="number" id="rpmMin" value="${currentMin}"
-                               style="width: 100%; padding: 10px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; color: #fff; font-size: 14px;">
-                    </div>
+            closeDeviceSettingsModal();
+            uiDialog({
+                id: 'deviceSettingsModal',
+                title: 'Geräteeinstellungen',
+                sub: `Gerät ${escapeHtml(deviceId)}`,
+                body: `
+                    <div class="hz-form">
+                        <div class="vc-alert" data-tone="error" id="deviceSettingsError" role="alert" hidden></div>
 
-                    <div style="margin-bottom: 20px;">
-                        <label style="display: block; color: #fff; margin-bottom: 8px; font-weight: 600;">
-                            Kompressor U/min Maximum
-                        </label>
-                        <input type="number" id="rpmMax" value="${currentMax}"
-                               style="width: 100%; padding: 10px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; color: #fff; font-size: 14px;">
-                    </div>
+                        ${group('Kompressor', `
+                            <div class="vc-fields">
+                                ${uiField('Drehzahl Minimum (U/min)', `<input type="number" class="vc-input" id="rpmMin" value="${currentMin}">`)}
+                                ${uiField('Drehzahl Maximum (U/min)', `<input type="number" class="vc-input" id="rpmMax" value="${currentMax}">`)}
+                            </div>
+                            ${uiField('Leistungskorrekturfaktor',
+                                `<input type="number" class="vc-input" id="powerCorrectionFactor" value="${correctionFactor.toFixed(2)}" step="0.01" min="0.01" max="10.00">`,
+                                'Korrigiert die Leistungsanzeige und die COP-Berechnung (Leistung × Faktor). Standard: 1.00')}
+                        `)}
 
-                    <div style="margin-bottom: 20px;">
-                        <label style="display: block; color: #fff; margin-bottom: 8px; font-weight: 600;">
-                            Leistungskorrekturfaktor (Standard: 1.00)
-                        </label>
-                        <input type="number" id="powerCorrectionFactor" value="${correctionFactor.toFixed(2)}" step="0.01" min="0.01" max="10.00"
-                               style="width: 100%; padding: 10px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; color: #fff; font-size: 14px;">
-                        <p style="color: #a0a0b0; font-size: 12px; margin-top: 5px;">Korrigiert die Leistungsanzeige und COP-Berechnung (Leistung × Faktor)</p>
-                    </div>
+                        ${group('Kosten', uiField('Strompreis (€/kWh)',
+                            `<input type="number" class="vc-input" id="electricityPrice" value="${electricityPrice.toFixed(2)}" step="0.01" min="0.01" max="1.00">`,
+                            'Preis je kWh für die Verbrauchskosten in den Statistiken. Standard: 0.30'))}
 
-                    <div style="margin-bottom: 20px;">
-                        <label style="display: block; color: #fff; margin-bottom: 8px; font-weight: 600;">
-                            ⚡ Strompreis (Standard: 0.30 €/kWh)
-                        </label>
-                        <input type="number" id="electricityPrice" value="${electricityPrice.toFixed(2)}" step="0.01" min="0.01" max="1.00"
-                               style="width: 100%; padding: 10px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; color: #fff; font-size: 14px;">
-                        <p style="color: #a0a0b0; font-size: 12px; margin-top: 5px;">Preis pro kWh für Verbrauchskosten-Berechnung in den Statistiken</p>
-                    </div>
+                        ${group('Temperaturbezeichnung für Primärkreis', `
+                            <div class="hz-form__options">
+                                ${radio('labelAuto', 'tempLabel', 'auto', radioState === 'auto', 'Automatisch erkennen (Standard)')}
+                                ${radio('labelAir', 'tempLabel', 'air', radioState === 'air', 'Lufteintrittstemperatur')}
+                                ${radio('labelPrimary', 'tempLabel', 'primary', radioState === 'primary', 'Primärkreisvorlauf')}
+                            </div>
+                        `)}
 
-                    <div style="margin-bottom: 20px;">
-                        <label style="display: block; color: #fff; margin-bottom: 12px; font-weight: 600;">
-                            Temperaturbezeichnung für Primärkreis
-                        </label>
-                        <div style="background: rgba(255,255,255,0.05); padding: 12px; border-radius: 6px;">
-                            <div style="margin-bottom: 8px;">
-                                <input type="radio" id="labelAuto" name="tempLabel" value="auto" ${radioState === 'auto' ? 'checked' : ''}
-                                       style="cursor: pointer;">
-                                <label for="labelAuto" style="color: #a0a0b0; cursor: pointer; display: inline;">
-                                    Automatisch erkennen (Standard)
+                        ${group('Spreizungs- und COP-Berechnung', `
+                            <div class="hz-form__options">
+                                ${radio('spreizungODU', 'spreizung', 'ODU', spreizungState === 'ODU', 'ODU Sekundärkreis')}
+                                ${radio('spreizungIDU', 'spreizung', 'IDU', spreizungState === 'IDU', 'IDU Heizkreis / Wärmeerzeuger')}
+                            </div>
+                        `)}
+
+                        ${group('Durchschnittliche Takte', `
+                            <div class="hz-form__row">
+                                ${uiSwitch('Anzeigen', `id="showCyclesPerDayToggle"${toggleChecked ? ' checked' : ''}`)}
+                                <label class="hz-form__inline">
+                                    <span>Inbetriebnahmedatum</span>
+                                    <input type="date" class="vc-input vc-input--sm custom-date-input" id="cyclesperDayCustomDatePicker" value="${cyclestart}">
                                 </label>
                             </div>
-                            <div style="margin-bottom: 8px;">
-                                <input type="radio" id="labelAir" name="tempLabel" value="air" ${radioState === 'air' ? 'checked' : ''}
-                                       style="cursor: pointer;">
-                                <label for="labelAir" style="color: #a0a0b0; cursor: pointer; display: inline;">
-                                    Lufteintrittstemperatur
-                                </label>
+                        `)}
+
+                        ${group('Kältekreislauf-Visualisierung', `
+                            <div class="hz-form__row">
+                                ${uiSwitch('Anzeigen', `id="showRefrigerantVisualToggle"${refrigerantToggleChecked ? ' checked' : ''}`)}
+                                ${uiSwitch('Sole statt Außenluft', `id="useOtherRefrigerantPictureToggle"${otherRefrigerantPicToggleChecked ? ' checked' : ''}`)}
                             </div>
-                            <div>
-                                <input type="radio" id="labelPrimary" name="tempLabel" value="primary" ${radioState === 'primary' ? 'checked' : ''}
-                                       style="cursor: pointer;">
-                                <label for="labelPrimary" style="color: #a0a0b0; cursor: pointer; display: inline;">
-                                    Primärkreisvorlauf
-                                </label>
+                        `)}
+
+                        ${group('Zeitpläne', `
+                            <div class="hz-form__row">
+                                ${uiSwitch('Warmwasser', `id="showDhwScheduleToggle"${dhwScheduleToggleChecked ? ' checked' : ''}`)}
+                                ${uiSwitch('Zirkulationspumpe', `id="showCirculationScheduleToggle"${circulationScheduleToggleChecked ? ' checked' : ''}`)}
                             </div>
-                        </div>
+                        `)}
                     </div>
-
-                    <div style="margin-bottom: 20px;">
-                        <label style="display: block; color: #fff; margin-bottom: 12px; font-weight: 600;">
-                            Spreizungs- / COP- berechnung
-                        </label>
-                        <div style="background: rgba(255,255,255,0.05); padding: 12px; border-radius: 6px;">
-                            <div style="margin-bottom: 8px;">
-                                <input type="radio" id="spreizungODU" name="spreizung" value="ODU" ${spreizungState === 'ODU' ? 'checked' : ''}
-                                       style="cursor: pointer;">
-                                <label for="spreizungWith" style="color: #a0a0b0; cursor: pointer; display: inline;">
-                                    ODU Sekundärkreis
-                                </label>
-                            </div>
-                            <div>
-                                <input type="radio" id="spreizungIDU" name="spreizung" value="IDU" ${spreizungState === 'IDU' ? 'checked' : ''}
-                                       style="cursor: pointer;">
-                                <label for="spreizungWithout" style="color: #a0a0b0; cursor: pointer; display: inline;">
-                                    IDU Heizkreis / Wärmeerzeuger
-                                </label>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div style="margin-bottom: 20px;">
-                        <label style="display: block; color: #fff; margin-bottom: 12px; font-weight: 600;">
-                            Durchschnittl. Takte
-                        </label>
-                        <div style="display: flex; align-items: center; gap: 15px; margin-bottom: 10px;">
-                            <label style="color: #a0a0b0; font-size: 16px;">Anzeigen:</label>
-                            <label style="position: relative; display: inline-block; width: 50px; height: 24px; cursor: pointer;">
-                                <input type="checkbox" id="showCyclesPerDayToggle" ${toggleChecked ? 'checked' : ''}
-                                       onchange="document.getElementById('showCyclesPerDayToggle').nextElementSibling.style.backgroundColor = this.checked ? '#667eea' : 'rgba(255,255,255,0.2)'; document.getElementById('showCyclesPerDayToggle').nextElementSibling.nextElementSibling.style.transform = this.checked ? 'translateX(26px)' : 'translateX(0)';"
-                                       style="opacity: 0; width: 0; height: 0;">
-                                <span style="position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: ${toggleChecked ? '#667eea' : 'rgba(255,255,255,0.2)'}; transition: .4s; border-radius: 24px; border: 1px solid rgba(255,255,255,0.1);"></span>
-                                <span style="position: absolute; height: 18px; width: 18px; left: 3px; bottom: 3px; background-color: white; transition: .4s; border-radius: 50%; transform: ${toggleChecked ? 'translateX(26px)' : 'translateX(0)'};"></span>
-                            </label>
-                        </div>
-                        <div style="display: inline-flex; align-items: center; gap: 8px; margin-left: 10px;">
-                            <label for="cyclesperDayCustomDatePicker" style="color: #a0a0b0; font-size: 16px; white-space: nowrap;">📅 Inbetriebnahmedatum:</label>
-                            <input type="date" id="cyclesperDayCustomDatePicker" class="custom-date-input" value="${cyclestart}" style="padding: 6px 10px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; color: #fff; font-size: 16px; cursor: pointer;">
-                        </div>
-                    </div>
-
-                    <div style="margin-bottom: 20px;">
-                        <label style="display: block; color: #fff; margin-bottom: 12px; font-weight: 600;">
-                            Kältekreislauf-Visualisierung
-                        </label>
-                        <div style="display: flex; align-items: center; gap: 15px;">
-                            <label style="color: #a0a0b0; font-size: 16px;">Anzeigen:</label>
-                            <label style="position: relative; display: inline-block; width: 50px; height: 24px; cursor: pointer;">
-                                <input type="checkbox" id="showRefrigerantVisualToggle" ${refrigerantToggleChecked ? 'checked' : ''}
-                                       onchange="document.getElementById('showRefrigerantVisualToggle').nextElementSibling.style.backgroundColor = this.checked ? '#667eea' : 'rgba(255,255,255,0.2)'; document.getElementById('showRefrigerantVisualToggle').nextElementSibling.nextElementSibling.style.transform = this.checked ? 'translateX(26px)' : 'translateX(0)';"
-                                       style="opacity: 0; width: 0; height: 0;">
-                                <span style="position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: ${refrigerantToggleChecked ? '#667eea' : 'rgba(255,255,255,0.2)'}; transition: .4s; border-radius: 24px; border: 1px solid rgba(255,255,255,0.1);"></span>
-                                <span style="position: absolute; height: 18px; width: 18px; left: 3px; bottom: 3px; background-color: white; transition: .4s; border-radius: 50%; transform: ${refrigerantToggleChecked ? 'translateX(26px)' : 'translateX(0)'};"></span>
-                            </label>
-                            <label style="color: #a0a0b0; font-size: 16px;">alternatives Bild:</label>
-                            <label style="position: relative; display: inline-block; width: 50px; height: 24px; cursor: pointer;">
-                                <input type="checkbox" id="useOtherRefrigerantPictureToggle" ${otherRefrigerantPicToggleChecked ? 'checked' : ''}
-                                       onchange="document.getElementById('useOtherRefrigerantPictureToggle').nextElementSibling.style.backgroundColor = this.checked ? '#667eea' : 'rgba(255,255,255,0.2)'; document.getElementById('useOtherRefrigerantPictureToggle').nextElementSibling.nextElementSibling.style.transform = this.checked ? 'translateX(26px)' : 'translateX(0)';"
-                                       style="opacity: 0; width: 0; height: 0;">
-                                <span style="position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: ${otherRefrigerantPicToggleChecked ? '#667eea' : 'rgba(255,255,255,0.2)'}; transition: .4s; border-radius: 24px; border: 1px solid rgba(255,255,255,0.1);"></span>
-                                <span style="position: absolute; height: 18px; width: 18px; left: 3px; bottom: 3px; background-color: white; transition: .4s; border-radius: 50%; transform: ${otherRefrigerantPicToggleChecked ? 'translateX(26px)' : 'translateX(0)'};"></span>
-                            </label>
-                        </div>
-                    </div>
-
-                    <div style="margin-bottom: 20px;">
-                        <label style="display: block; color: #fff; margin-bottom: 12px; font-weight: 600;">
-                            Zeitpläne
-                        </label>
-                        <div style="display: flex; align-items: center; gap: 15px; flex-wrap: wrap;">
-                            <label style="color: #a0a0b0; font-size: 16px;">Warmwasser:</label>
-                            ${settingsToggleHtml('showDhwScheduleToggle', dhwScheduleToggleChecked)}
-                            <label style="color: #a0a0b0; font-size: 16px;">Zirkulationspumpe:</label>
-                            ${settingsToggleHtml('showCirculationScheduleToggle', circulationScheduleToggleChecked)}
-                        </div>
-                    </div>
-
-                    <div style="display: flex; gap: 10px; margin-top: 30px;">
-                        <button onclick="saveDeviceSettings('${installationId}', '${deviceId}')"
-                                style="flex: 1; padding: 12px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600;">
-                            💾 Speichern
-                        </button>
-                        <button onclick="deleteDeviceSettings('${installationId}', '${deviceId}')"
-                                style="flex: 1; padding: 12px; background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 600;">
-                            🗑️ Löschen
-                        </button>
-                        <button onclick="closeDeviceSettingsModal()"
-                                style="padding: 12px 20px; background: rgba(255,255,255,0.05); color: white; border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; cursor: pointer; font-weight: 600;">
-                            Abbrechen
-                        </button>
-                    </div>
-                </div>
-            `;
-
-            document.body.appendChild(modal);
-            modal.id = 'deviceSettingsModal';
-
-            // Close on background click
-            modal.addEventListener('click', (e) => {
-                if (e.target === modal) {
-                    closeDeviceSettingsModal();
-                }
+                `,
+                foot: `
+                    <button type="button" class="vc-btn vc-btn--danger" onclick="deleteDeviceSettings('${installationId}', '${deviceId}')">
+                        ${uiIcon('trash')}<span>Löschen</span>
+                    </button>
+                    <button type="button" class="vc-btn is-push" data-dialog-close>Abbrechen</button>
+                    <button type="button" class="vc-btn vc-btn--primary" onclick="saveDeviceSettings('${installationId}', '${deviceId}')">
+                        ${uiIcon('check')}<span>Speichern</span>
+                    </button>
+                `
             });
         }
 
-        // On/off switch used in the device settings modal
-        function settingsToggleHtml(id, checked) {
-            return `
-                            <label style="position: relative; display: inline-block; width: 50px; height: 24px; cursor: pointer;">
-                                <input type="checkbox" id="${id}" ${checked ? 'checked' : ''}
-                                       onchange="this.nextElementSibling.style.backgroundColor = this.checked ? '#667eea' : 'rgba(255,255,255,0.2)'; this.nextElementSibling.nextElementSibling.style.transform = this.checked ? 'translateX(26px)' : 'translateX(0)';"
-                                       style="opacity: 0; width: 0; height: 0;">
-                                <span style="position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: ${checked ? '#667eea' : 'rgba(255,255,255,0.2)'}; transition: .4s; border-radius: 24px; border: 1px solid rgba(255,255,255,0.1);"></span>
-                                <span style="position: absolute; height: 18px; width: 18px; left: 3px; bottom: 3px; background-color: white; transition: .4s; border-radius: 50%; transform: ${checked ? 'translateX(26px)' : 'translateX(0)'};"></span>
-                            </label>`;
+        function closeDeviceSettingsModal() {
+            uiCloseDialog('deviceSettingsModal');
         }
 
-        function closeDeviceSettingsModal() {
-            const modal = document.getElementById('deviceSettingsModal');
-            if (modal) {
-                modal.remove();
+        // Error inside the settings dialog; without the dialog as a toast
+        function showDeviceSettingsError(message) {
+            const box = document.getElementById('deviceSettingsError');
+            if (!box) {
+                uiToast(message, 'error');
+                return;
             }
+            box.textContent = message;
+            box.hidden = false;
+            box.scrollIntoView({ block: 'nearest' });
         }
 
         async function saveDeviceSettings(installationId, deviceId) {
             const accountId = window.currentDeviceInfo?.accountId;
             if (!accountId) {
-                alert('Kein Account für dieses Gerät verfügbar');
+                showDeviceSettingsError('Kein Account für dieses Gerät verfügbar');
                 return;
             }
 
@@ -598,17 +438,17 @@
             const electricityPrice = parseFloat(document.getElementById('electricityPrice').value) || 0.30;
 
             if (rpmMin >= rpmMax && rpmMax !== 0) {
-                alert('Minimum muss kleiner als Maximum sein');
+                showDeviceSettingsError('Minimum muss kleiner als Maximum sein');
                 return;
             }
 
             if (powerCorrectionFactor <= 0 || powerCorrectionFactor > 10) {
-                alert('Korrekturfaktor muss zwischen 0.01 und 10.00 liegen');
+                showDeviceSettingsError('Korrekturfaktor muss zwischen 0.01 und 10.00 liegen');
                 return;
             }
 
             if (electricityPrice <= 0 || electricityPrice > 1) {
-                alert('Strompreis muss zwischen 0.01 und 1.00 €/kWh liegen');
+                showDeviceSettingsError('Strompreis muss zwischen 0.01 und 1.00 €/kWh liegen');
                 return;
             }
 
@@ -704,27 +544,30 @@
                     window.deviceSettingsCache[deviceKey].showDhwSchedule = showDhwSchedule;
                     window.deviceSettingsCache[deviceKey].showCirculationSchedule = showCirculationSchedule;
 
-                    alert('Einstellungen gespeichert!');
+                    uiToast('Einstellungen gespeichert', 'ok');
                     closeDeviceSettingsModal();
 
                     // Reload dashboard to show updated labels and percentages
                     loadDashboard();
                 } else {
-                    alert('Fehler beim Speichern: ' + data.error);
+                    showDeviceSettingsError('Fehler beim Speichern: ' + data.error);
                 }
             } catch (error) {
-                alert('Fehler beim Speichern: ' + error.message);
+                showDeviceSettingsError('Fehler beim Speichern: ' + error.message);
             }
         }
 
         async function deleteDeviceSettings(installationId, deviceId) {
-            if (!confirm('Einstellungen wirklich löschen?')) {
+            const confirmed = await uiConfirm('Einstellungen löschen?',
+                'Alle Einstellungen dieses Geräts werden entfernt, auch die gespeicherten Werte von Hybrid Pro Control.',
+                { ok: 'Löschen', danger: true });
+            if (!confirmed) {
                 return;
             }
 
             const accountId = window.currentDeviceInfo?.accountId;
             if (!accountId) {
-                alert('Kein Account für dieses Gerät verfügbar');
+                showDeviceSettingsError('Kein Account für dieses Gerät verfügbar');
                 return;
             }
 
@@ -746,16 +589,16 @@
                     const deviceKey = `${installationId}_${deviceId}`;
                     delete window.deviceSettingsCache[deviceKey];
 
-                    alert('Einstellungen gelöscht!');
+                    uiToast('Einstellungen gelöscht', 'ok');
                     closeDeviceSettingsModal();
 
                     // Reload dashboard
                     loadDashboard();
                 } else {
-                    alert('Fehler beim Löschen: ' + data.error);
+                    showDeviceSettingsError('Fehler beim Löschen: ' + data.error);
                 }
             } catch (error) {
-                alert('Fehler beim Löschen: ' + error.message);
+                showDeviceSettingsError('Fehler beim Löschen: ' + error.message);
             }
         }
 
@@ -805,12 +648,12 @@
                         loadDashboard(true); // Force refresh
                     }, 2000);
                 } else {
-                    alert('Fehler beim Ändern der Betriebsart: ' + data.error);
+                    uiToast('Fehler beim Ändern der Betriebsart: ' + data.error, 'error');
                     select.value = originalValue;
                     select.disabled = false;
                 }
             } catch (error) {
-                alert('Fehler beim Ändern der Betriebsart: ' + error.message);
+                uiToast('Fehler beim Ändern der Betriebsart: ' + error.message, 'error');
                 select.value = originalValue;
                 select.disabled = false;
             }
@@ -865,12 +708,12 @@
                         loadDashboard(true); // Force refresh
                     }, 2000);
                 } else {
-                    alert('Fehler beim Ändern der Temperatur: ' + data.error);
+                    uiToast('Fehler beim Ändern der Temperatur: ' + data.error, 'error');
                     select.value = originalValue;
                     select.disabled = false;
                 }
             } catch (error) {
-                alert('Fehler beim Ändern der Temperatur: ' + error.message);
+                uiToast('Fehler beim Ändern der Temperatur: ' + error.message, 'error');
                 select.value = originalValue;
                 select.disabled = false;
             }
@@ -924,12 +767,12 @@
                         loadDashboard(true); // Force refresh
                     }, 2000);
                 } else {
-                    alert('Fehler beim Ändern der Hysterese: ' + data.error);
+                    uiToast('Fehler beim Ändern der Hysterese: ' + data.error, 'error');
                     select.value = originalValue;
                     select.disabled = false;
                 }
             } catch (error) {
-                alert('Fehler beim Ändern der Hysterese: ' + error.message);
+                uiToast('Fehler beim Ändern der Hysterese: ' + error.message, 'error');
                 select.value = originalValue;
                 select.disabled = false;
             }
@@ -981,12 +824,12 @@
                         loadDashboard(true); // Force refresh
                     }, 2000);
                 } else {
-                    alert('Fehler beim Ändern der Temperatur 2: ' + data.error);
+                    uiToast('Fehler beim Ändern der Temperatur 2: ' + data.error, 'error');
                     select.value = originalValue;
                     select.disabled = false;
                 }
             } catch (error) {
-                alert('Fehler beim Ändern der Temperatur 2: ' + error.message);
+                uiToast('Fehler beim Ändern der Temperatur 2: ' + error.message, 'error');
                 select.value = originalValue;
                 select.disabled = false;
             }
@@ -999,7 +842,9 @@
 
         // DHW One Time Charge Function
         async function startOneTimeCharge() {
-            if (!confirm('Möchten Sie die einmalige Warmwassererwärmung wirklich starten?')) {
+            const confirmed = await uiConfirm('Einmalige Warmwassererwärmung starten?',
+                'Der Befehl geht sofort an die Heizung.', { ok: 'Starten' });
+            if (!confirmed) {
                 return;
             }
 
@@ -1034,16 +879,16 @@
                 const data = await response.json();
 
                 if (data.success) {
-                    alert('Einmalige Warmwassererwärmung wurde gestartet! ✓');
+                    uiToast('Einmalige Warmwassererwärmung gestartet', 'ok');
                     // Wait a bit then reload to show new status
                     setTimeout(() => {
                         loadDashboard(true); // Force refresh
                     }, 2000);
                 } else {
-                    alert('Fehler beim Starten: ' + data.error);
+                    uiToast('Fehler beim Starten: ' + data.error, 'error');
                 }
             } catch (error) {
-                alert('Fehler beim Starten: ' + error.message);
+                uiToast('Fehler beim Starten: ' + error.message, 'error');
             }
         }
 
@@ -1097,8 +942,8 @@
                 }
 
                 // Disable both selects while changing (if they exist)
-                const shiftSelect = document.getElementById('heatingCurveShiftSelect');
-                const slopeSelect = document.getElementById('heatingCurveSlopeSelect');
+                const shiftSelect = document.getElementById('heatingCurveShiftSelect_' + circuitId);
+                const slopeSelect = document.getElementById('heatingCurveSlopeSelect_' + circuitId);
                 if (shiftSelect) shiftSelect.disabled = true;
                 if (slopeSelect) slopeSelect.disabled = true;
 
@@ -1127,14 +972,14 @@
                         loadDashboard(true); // Force refresh
                     }, 2000);
                 } else {
-                    alert('Fehler beim Ändern der Heizkurve: ' + data.error);
+                    uiToast('Fehler beim Ändern der Heizkurve: ' + data.error, 'error');
                     if (shiftSelect) shiftSelect.disabled = false;
                     if (slopeSelect) slopeSelect.disabled = false;
                 }
             } catch (error) {
-                alert('Fehler beim Ändern der Heizkurve: ' + error.message);
-                const shiftSelect = document.getElementById('heatingCurveShiftSelect');
-                const slopeSelect = document.getElementById('heatingCurveSlopeSelect');
+                uiToast('Fehler beim Ändern der Heizkurve: ' + error.message, 'error');
+                const shiftSelect = document.getElementById('heatingCurveShiftSelect_' + circuitId);
+                const slopeSelect = document.getElementById('heatingCurveSlopeSelect_' + circuitId);
                 if (shiftSelect) shiftSelect.disabled = false;
                 if (slopeSelect) slopeSelect.disabled = false;
             }
@@ -1154,7 +999,7 @@
                 newValue = tempValue;
             }
 
-            const select = document.getElementById('supplyTempMaxSelect');
+            const select = document.getElementById('supplyTempMaxSelect_' + circuitId);
 
             try {
                 // Get current device info
@@ -1200,13 +1045,13 @@
                         loadDashboard(true); // Force refresh
                     }, 2000);
                 } else {
-                    alert('Fehler beim Ändern der Vorlauftemperaturbegrenzung: ' + data.error);
+                    uiToast('Fehler beim Ändern der Vorlauftemperaturbegrenzung: ' + data.error, 'error');
                     if (select) {
                         select.disabled = false;
                     }
                 }
             } catch (error) {
-                alert('Fehler beim Ändern der Vorlauftemperaturbegrenzung: ' + error.message);
+                uiToast('Fehler beim Ändern der Vorlauftemperaturbegrenzung: ' + error.message, 'error');
                 if (select) {
                     select.disabled = false;
                 }
@@ -1255,10 +1100,10 @@
                         loadDashboard(true); // Force refresh
                     }, 2000);
                 } else {
-                    alert('Fehler beim Ändern der Raumtemperatur: ' + data.error);
+                    uiToast('Fehler beim Ändern der Raumtemperatur: ' + data.error, 'error');
                 }
             } catch (error) {
-                alert('Fehler beim Ändern der Raumtemperatur: ' + error.message);
+                uiToast('Fehler beim Ändern der Raumtemperatur: ' + error.message, 'error');
             }
         }
 
@@ -1267,65 +1112,38 @@
         window.changeSupplyTempMax = changeSupplyTempMax;
         window.changeRoomTemp = changeRoomTemp;
 
-        // Tab switching function for consumption statistics
+        // Tabs of the meter cards (dashboard-render-consumption.js): a card may have periods
+        // (Tag, Woche, Monat, Jahr), each period a row of tabs with one pane each
         function switchStatTab(event, tabId) {
-            // Find the parent card to scope operations to current card only
-            const card = event.currentTarget.closest('.card');
+            const tab = event.currentTarget;
+            const card = tab.closest('.hz-meter');
 
-            // Hide all tab contents within this card only
-            const contents = card.querySelectorAll('.stat-tab-content');
-            contents.forEach(content => content.style.display = 'none');
+            // Hide all panes within this card only, unpress the tabs of this row
+            card.querySelectorAll('.hz-meter__pane').forEach(pane => pane.hidden = true);
+            tab.parentElement.querySelectorAll('.hz-meter__tab').forEach(other => other.setAttribute('aria-pressed', 'false'));
 
-            // Remove active class from all tabs in current period
-            const parentTabs = event.currentTarget.parentElement;
-            const tabs = parentTabs.querySelectorAll('.stat-tab');
-            tabs.forEach(tab => tab.classList.remove('active'));
-
-            // Show selected tab content
-            document.getElementById(tabId).style.display = 'block';
-
-            // Add active class to clicked tab
-            event.currentTarget.classList.add('active');
+            document.getElementById(tabId).hidden = false;
+            tab.setAttribute('aria-pressed', 'true');
         }
         window.switchStatTab = switchStatTab;
 
         function switchStatPeriod(event, periodId) {
-            // Find the parent card to scope operations to current card only
-            const card = event.currentTarget.closest('.card');
+            const button = event.currentTarget;
+            const card = button.closest('.hz-meter');
 
-            // Hide all period contents within this card only
-            const contents = card.querySelectorAll('.stat-period-content');
-            contents.forEach(content => content.style.display = 'none');
+            // Hide all periods within this card only
+            card.querySelectorAll('.hz-meter__period').forEach(period => period.hidden = true);
+            button.parentElement.querySelectorAll('.vc-seg__btn').forEach(other => other.setAttribute('aria-pressed', 'false'));
 
-            // Remove active class from period tabs
-            const parentTabs = event.currentTarget.parentElement;
-            const tabs = parentTabs.querySelectorAll('.stat-tab');
-            tabs.forEach(tab => tab.classList.remove('active'));
-
-            // Show selected period content
             const periodElement = document.getElementById(periodId);
-            periodElement.style.display = 'block';
+            periodElement.hidden = false;
+            button.setAttribute('aria-pressed', 'true');
 
-            // Add active class to clicked period tab
-            event.currentTarget.classList.add('active');
-
-            // Show first tab content in the new period and activate first tab
-            const firstTabContent = periodElement.querySelector('.stat-tab-content');
-            const allTabContents = periodElement.querySelectorAll('.stat-tab-content');
-            const subTabs = periodElement.querySelectorAll('.stat-tabs-scrollable .stat-tab');
-
-            // Hide all tab contents in this period
-            allTabContents.forEach(content => content.style.display = 'none');
-            // Remove active from all sub-tabs
-            subTabs.forEach(tab => tab.classList.remove('active'));
-
-            // Show first tab content and mark first tab as active
-            if (firstTabContent) {
-                firstTabContent.style.display = 'block';
-            }
-            if (subTabs.length > 0) {
-                subTabs[0].classList.add('active');
-            }
+            // The new period starts with its first tab
+            const panes = periodElement.querySelectorAll('.hz-meter__pane');
+            const tabs = periodElement.querySelectorAll('.hz-meter__tab');
+            panes.forEach((pane, i) => pane.hidden = i !== 0);
+            tabs.forEach((tab, i) => tab.setAttribute('aria-pressed', String(i === 0)));
         }
         window.switchStatPeriod = switchStatPeriod;
 
@@ -1343,7 +1161,7 @@
                 newMode = modeValue;
             }
 
-            const select = document.getElementById('heatingModeSelect');
+            const select = document.getElementById('heatingModeSelect_' + circuitId);
 
             try {
                 // Get current device info
@@ -1389,13 +1207,13 @@
                         loadDashboard(true); // Force refresh
                     }, 2000);
                 } else {
-                    alert('Fehler beim Ändern des Betriebsmodus: ' + data.error);
+                    uiToast('Fehler beim Ändern des Betriebsmodus: ' + data.error, 'error');
                     if (select) {
                         select.disabled = false;
                     }
                 }
             } catch (error) {
-                alert('Fehler beim Ändern des Betriebsmodus: ' + error.message);
+                uiToast('Fehler beim Ändern des Betriebsmodus: ' + error.message, 'error');
                 if (select) {
                     select.disabled = false;
                 }
@@ -1421,7 +1239,7 @@
                 // Disable button while changing
                 button.disabled = true;
                 const originalText = button.textContent;
-                button.textContent = '⏳ Wird geändert...';
+                button.textContent = 'Wird geändert …';
 
                 const response = await fetch('/api/fan-ring/toggle', {
                     method: 'POST',
@@ -1446,12 +1264,12 @@
                         loadDashboard(true); // Force refresh
                     }, 2000);
                 } else {
-                    alert('Fehler beim Umschalten der Ventilatorringheizung: ' + data.error);
+                    uiToast('Fehler beim Umschalten der Ventilatorringheizung: ' + data.error, 'error');
                     button.disabled = false;
                     button.textContent = originalText;
                 }
             } catch (error) {
-                alert('Fehler beim Umschalten der Ventilatorringheizung: ' + error.message);
+                uiToast('Fehler beim Umschalten der Ventilatorringheizung: ' + error.message, 'error');
                 button.disabled = false;
                 const originalText = event.target.dataset.originalText;
                 if (originalText) {
@@ -1468,7 +1286,7 @@
             // Get account from current device
             const accountId = window.currentDeviceInfo?.accountId;
             if (!accountId) {
-                alert('Kein Account für dieses Gerät verfügbar');
+                uiToast('Kein Account für dieses Gerät verfügbar', 'error');
                 return;
             }
 
@@ -1484,236 +1302,126 @@
                 gatewaySerial: gatewaySerial
             };
 
-            const modal = document.createElement('div');
-            modal.className = 'debug-modal';
-            modal.style.display = 'flex';
-            modal.style.zIndex = '10000';
+            const tab = (name, label, active) =>
+                `<button type="button" class="vc-seg__btn hybrid-tab-btn" aria-pressed="${active ? 'true' : 'false'}" onclick="switchHybridTab(event, '${name}')">${label}</button>`;
+            const price = (id, label, placeholder, required) => uiField(label, `
+                <span class="hz-unitfield">
+                    <input type="number" class="vc-input" id="${id}" name="${id}" step="0.001" min="0" placeholder="${placeholder}"${required ? ' required' : ''}>
+                    <span class="hz-unitfield__unit">EUR/kWh</span>
+                </span>`);
+            const factor = (id, label, placeholder, hint) => uiField(label, `
+                <span class="hz-unitfield">
+                    <input type="number" class="vc-input" id="${id}" name="${id}" step="0.01" min="0" placeholder="${placeholder}" required>
+                    <span class="hz-unitfield__unit">ohne Einheit</span>
+                </span>`, hint);
+            const strategy = (value, title, text) => `
+                <label class="vc-choice">
+                    <input type="radio" id="strategy-${value}" name="controlStrategy" value="${value}">
+                    <span><strong>${title}</strong><small>${text}</small></span>
+                </label>`;
 
-            // Create a temporary container for the form
-            const formContainer = document.createElement('div');
-            formContainer.innerHTML = `
-                <div style="background: white; padding: 30px; border-radius: 12px; max-width: 800px; width: 95%; max-height: 85vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,0.3);">
-                    <div id="hybridProControlContainer" style="display: block;">
-                        <!-- Form will be loaded here -->
+            closeHybridProControlModal();
+            uiDialog({
+                id: 'hybridProControlModal',
+                size: 'wide',
+                title: 'Hybrid Pro Control',
+                sub: 'Einstellungen für Hybrid-Wärmepumpensysteme',
+                body: `
+                    <div id="hybridProControlContainer" class="hz-form">
+                        <div id="hybridTabs" class="vc-seg hz-hybrid__tabs">
+                            ${tab('electricity', 'Stromtarife', true)}
+                            ${tab('strategy', 'Regelstrategie', false)}
+                            ${tab('energyFactors', 'Primärenergiefaktoren', false)}
+                            ${tab('fossil', 'Fossile Brennstoffe', false)}
+                        </div>
+
+                        <form id="hybridProControlForm" onsubmit="return false">
+                            <section id="electricity-tab" class="hz-form__group">
+                                <h3 class="hz-form__title">Elektrizitätstarife</h3>
+                                <p class="hz-form__note">Einheit: EUR/kWh</p>
+                                <div class="vc-fields">
+                                    ${price('electricityPriceLow', 'Niedertarif (Low)', 'z.B. 0.15', true)}
+                                    ${price('electricityPriceNormal', 'Normaltarif (Normal)', 'z.B. 0.28', true)}
+                                </div>
+                            </section>
+
+                            <section id="strategy-tab" class="hz-form__group" hidden>
+                                <h3 class="hz-form__title">Regelstrategie</h3>
+                                <p class="hz-form__note">Auswahl der Betriebsstrategie für das Hybrid-System</p>
+                                <div class="hz-form__options">
+                                    ${strategy('constant', 'Konstanttemperatur', 'Konstante Rücklauftemperatur unabhängig von Außentemperatur')}
+                                    ${strategy('ecological', 'Ökologisch', 'Maximaler Einsatz der Wärmepumpe für geringere CO₂-Emissionen')}
+                                    ${strategy('economic', 'Ökonomisch', 'Optimierung der Betriebskosten unter Berücksichtigung der Strompreise')}
+                                </div>
+                            </section>
+
+                            <section id="energyFactors-tab" class="hz-form__group" hidden>
+                                <h3 class="hz-form__title">Primärenergiefaktoren</h3>
+                                <p class="hz-form__note">Wertangaben für die Effizienzberechnung</p>
+                                <div class="vc-fields">
+                                    ${factor('heatPumpEnergyFactor', 'Primärenergiefaktor Wärmepumpe', 'z.B. 2.4', 'Typisch: 2.0 - 3.5 für moderne Wärmepumpen')}
+                                    ${factor('fossilEnergyFactor', 'Primärenergiefaktor Fossil (Kessel)', 'z.B. 1.1', 'Typisch: 1.0 - 1.3 für Gasheizungen')}
+                                </div>
+                            </section>
+
+                            <section id="fossil-tab" class="hz-form__group" hidden>
+                                <h3 class="hz-form__title">Energiekosten externer Wärmeerzeuger (Fossil)</h3>
+                                <p class="hz-form__note">Einheit: EUR/kWh (für Gas) oder EUR/Liter (für Öl)</p>
+                                <div class="vc-alert">
+                                    ${uiIcon('info')}<div><strong>Hinweis:</strong> Diese Werte sind optional und werden für erweiterte Kostenberechnungen verwendet.</div>
+                                </div>
+                                <div class="vc-fields">
+                                    ${price('fossilPriceLow', 'Niedertarif (Low)', 'z.B. 0.08', false)}
+                                    ${price('fossilPriceNormal', 'Normaltarif (Normal)', 'z.B. 0.10', false)}
+                                </div>
+                            </section>
+                        </form>
                     </div>
-                </div>
-            `;
-
-            modal.appendChild(formContainer);
-            document.body.appendChild(modal);
-            modal.id = 'hybridProControlModal';
-
-            // Close on background click
-            modal.addEventListener('click', (e) => {
-                if (e.target === modal) {
-                    closeHybridProControlModal();
-                }
+                `,
+                foot: `
+                    <div id="hybridProControlStatus" class="vc-status hz-hybrid__status" role="status"></div>
+                    <button type="button" class="vc-btn is-push" onclick="resetHybridProControl()">
+                        ${uiIcon('refresh')}<span>Zurücksetzen</span>
+                    </button>
+                    <button type="button" class="vc-btn vc-btn--primary" onclick="saveHybridProControlFromModal()">
+                        ${uiIcon('check')}<span>Einstellungen speichern</span>
+                    </button>
+                `
             });
 
-            // Create inline form
-            const container = document.getElementById('hybridProControlContainer');
-            if (container) {
-                container.innerHTML = `
-                    <div style="margin-bottom: 20px; border-bottom: 2px solid #ddd; padding-bottom: 10px;">
-                        <h2 style="margin: 0 0 5px 0; color: #333;">☀️ Hybrid Pro Control</h2>
-                        <p style="margin: 0; color: #666; font-size: 14px;">Einstellungen für Hybrid-Wärmepumpensysteme</p>
-                    </div>
-
-                    <div id="hybridTabs" style="display: flex; gap: 10px; margin-bottom: 20px; border-bottom: 1px solid #ddd; flex-wrap: wrap;">
-                        <button class="hybrid-tab-btn active" onclick="switchHybridTab(event, 'electricity')" style="padding: 10px 15px; border: none; background: #f5f5f5; cursor: pointer; border-radius: 4px 4px 0 0; color: #666; font-weight: 500; transition: all 0.3s ease;">💡 Stromtarife</button>
-                        <button class="hybrid-tab-btn" onclick="switchHybridTab(event, 'strategy')" style="padding: 10px 15px; border: none; background: #f5f5f5; cursor: pointer; border-radius: 4px 4px 0 0; color: #666; font-weight: 500; transition: all 0.3s ease;">⚙️ Regelstrategie</button>
-                        <button class="hybrid-tab-btn" onclick="switchHybridTab(event, 'energyFactors')" style="padding: 10px 15px; border: none; background: #f5f5f5; cursor: pointer; border-radius: 4px 4px 0 0; color: #666; font-weight: 500; transition: all 0.3s ease;">📊 Primärenergiefaktoren</button>
-                        <button class="hybrid-tab-btn" onclick="switchHybridTab(event, 'fossil')" style="padding: 10px 15px; border: none; background: #f5f5f5; cursor: pointer; border-radius: 4px 4px 0 0; color: #666; font-weight: 500; transition: all 0.3s ease;">🔥 Fossile Brennstoffe</button>
-                    </div>
-
-                    <form id="hybridProControlForm" style="margin-bottom: 20px;">
-                        <!-- Electricity Prices Tab -->
-                        <div id="electricity-tab" style="display: block; background: #f9f9f9; padding: 15px; border-radius: 4px; margin-bottom: 15px;">
-                            <h3 style="margin: 0 0 10px 0; color: #333;">Elektrizitätstarife</h3>
-                            <p style="margin: 0 0 15px 0; color: #888; font-size: 13px;">Einheit: EUR/kWh</p>
-
-                            <div style="margin-bottom: 15px;">
-                                <label style="display: block; margin-bottom: 5px; font-weight: 500; color: #333;">Niedertarif (Low) <span style="color: #2196F3; font-size: 12px;">ℹ️</span></label>
-                                <div style="display: flex; align-items: center; gap: 10px;">
-                                    <input type="number" id="electricityPriceLow" name="electricityPriceLow" step="0.001" min="0" placeholder="z.B. 0.15" required style="flex: 1; padding: 8px 10px; border: 1px solid #ddd; border-radius: 4px; font-size: 14px;">
-                                    <span style="white-space: nowrap; color: #666; font-size: 13px; padding: 8px 10px; background: #f0f0f0; border-radius: 4px;">EUR/kWh</span>
-                                </div>
-                            </div>
-
-                            <div style="margin-bottom: 15px;">
-                                <label style="display: block; margin-bottom: 5px; font-weight: 500; color: #333;">Normaltarif (Normal) <span style="color: #2196F3; font-size: 12px;">ℹ️</span></label>
-                                <div style="display: flex; align-items: center; gap: 10px;">
-                                    <input type="number" id="electricityPriceNormal" name="electricityPriceNormal" step="0.001" min="0" placeholder="z.B. 0.28" required style="flex: 1; padding: 8px 10px; border: 1px solid #ddd; border-radius: 4px; font-size: 14px;">
-                                    <span style="white-space: nowrap; color: #666; font-size: 13px; padding: 8px 10px; background: #f0f0f0; border-radius: 4px;">EUR/kWh</span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Control Strategy Tab -->
-                        <div id="strategy-tab" style="display: none; background: #f9f9f9; padding: 15px; border-radius: 4px; margin-bottom: 15px;">
-                            <h3 style="margin: 0 0 10px 0; color: #333;">Regelstrategie</h3>
-                            <p style="margin: 0 0 15px 0; color: #888; font-size: 13px;">Auswahl der Betriebsstrategie für das Hybrid-System</p>
-
-                            <div style="margin: 0;">
-                                <div style="display: flex; align-items: flex-start; gap: 10px; margin-bottom: 15px; padding: 12px; background: white; border: 1px solid #ddd; border-radius: 4px; cursor: pointer; transition: all 0.2s ease;">
-                                    <input type="radio" id="strategy-constant" name="controlStrategy" value="constant" style="cursor: pointer; accent-color: #4CAF50; margin-top: 2px;">
-                                    <label for="strategy-constant" style="margin: 0; cursor: pointer; flex: 1;"><strong>Konstanttemperatur</strong><br><span style="color: #666; font-size: 13px;">Konstante Rücklauftemperatur unabhängig von Außentemperatur</span></label>
-                                </div>
-
-                                <div style="display: flex; align-items: flex-start; gap: 10px; margin-bottom: 15px; padding: 12px; background: white; border: 1px solid #ddd; border-radius: 4px; cursor: pointer; transition: all 0.2s ease;">
-                                    <input type="radio" id="strategy-ecological" name="controlStrategy" value="ecological" style="cursor: pointer; accent-color: #4CAF50; margin-top: 2px;">
-                                    <label for="strategy-ecological" style="margin: 0; cursor: pointer; flex: 1;"><strong>Ökologisch</strong><br><span style="color: #666; font-size: 13px;">Maximaler Einsatz der Wärmepumpe für geringere CO₂-Emissionen</span></label>
-                                </div>
-
-                                <div style="display: flex; align-items: flex-start; gap: 10px; padding: 12px; background: white; border: 1px solid #ddd; border-radius: 4px; cursor: pointer; transition: all 0.2s ease;">
-                                    <input type="radio" id="strategy-economic" name="controlStrategy" value="economic" style="cursor: pointer; accent-color: #4CAF50; margin-top: 2px;">
-                                    <label for="strategy-economic" style="margin: 0; cursor: pointer; flex: 1;"><strong>Ökonomisch</strong><br><span style="color: #666; font-size: 13px;">Optimierung der Betriebskosten unter Berücksichtigung der Strompreise</span></label>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Energy Factors Tab -->
-                        <div id="energyFactors-tab" style="display: none; background: #f9f9f9; padding: 15px; border-radius: 4px; margin-bottom: 15px;">
-                            <h3 style="margin: 0 0 10px 0; color: #333;">Primärenergiefaktoren</h3>
-                            <p style="margin: 0 0 15px 0; color: #888; font-size: 13px;">Wertangaben für die Effizienzberechnung</p>
-
-                            <div style="margin-bottom: 15px;">
-                                <label style="display: block; margin-bottom: 5px; font-weight: 500; color: #333;">Primärenergiefaktor Wärmepumpe <span style="color: #2196F3; font-size: 12px;">ℹ️</span></label>
-                                <div style="display: flex; align-items: center; gap: 10px;">
-                                    <input type="number" id="heatPumpEnergyFactor" name="heatPumpEnergyFactor" step="0.01" min="0" placeholder="z.B. 2.4" required style="flex: 1; padding: 8px 10px; border: 1px solid #ddd; border-radius: 4px; font-size: 14px;">
-                                    <span style="white-space: nowrap; color: #666; font-size: 13px; padding: 8px 10px; background: #f0f0f0; border-radius: 4px;">(dimensionslos)</span>
-                                </div>
-                                <small style="display: block; margin-top: 4px; color: #999; font-size: 12px;">Typisch: 2.0 - 3.5 für moderne Wärmepumpen</small>
-                            </div>
-
-                            <div style="margin-bottom: 15px;">
-                                <label style="display: block; margin-bottom: 5px; font-weight: 500; color: #333;">Primärenergiefaktor Fossil (Kessel) <span style="color: #2196F3; font-size: 12px;">ℹ️</span></label>
-                                <div style="display: flex; align-items: center; gap: 10px;">
-                                    <input type="number" id="fossilEnergyFactor" name="fossilEnergyFactor" step="0.01" min="0" placeholder="z.B. 1.1" required style="flex: 1; padding: 8px 10px; border: 1px solid #ddd; border-radius: 4px; font-size: 14px;">
-                                    <span style="white-space: nowrap; color: #666; font-size: 13px; padding: 8px 10px; background: #f0f0f0; border-radius: 4px;">(dimensionslos)</span>
-                                </div>
-                                <small style="display: block; margin-top: 4px; color: #999; font-size: 12px;">Typisch: 1.0 - 1.3 für Gasheizungen</small>
-                            </div>
-                        </div>
-
-                        <!-- Fossil Fuels Tab -->
-                        <div id="fossil-tab" style="display: none; background: #f9f9f9; padding: 15px; border-radius: 4px; margin-bottom: 15px;">
-                            <h3 style="margin: 0 0 10px 0; color: #333;">Energiekosten externer Wärmeerzeuger (Fossil)</h3>
-                            <p style="margin: 0 0 15px 0; color: #888; font-size: 13px;">Einheit: EUR/kWh (für Gas) oder EUR/Liter (für Öl)</p>
-
-                            <div style="background: #e3f2fd; border-left: 4px solid #2196F3; padding: 12px; margin-bottom: 15px; border-radius: 4px; color: #1976d2; font-size: 13px;">
-                                💡 <strong>Hinweis:</strong> Diese Werte sind optional und werden für erweiterte Kostenberechnungen verwendet.
-                            </div>
-
-                            <div style="margin-bottom: 15px;">
-                                <label style="display: block; margin-bottom: 5px; font-weight: 500; color: #333;">Niedertarif (Low) <span style="color: #2196F3; font-size: 12px;">ℹ️</span></label>
-                                <div style="display: flex; align-items: center; gap: 10px;">
-                                    <input type="number" id="fossilPriceLow" name="fossilPriceLow" step="0.001" min="0" placeholder="z.B. 0.08" style="flex: 1; padding: 8px 10px; border: 1px solid #ddd; border-radius: 4px; font-size: 14px;">
-                                    <span style="white-space: nowrap; color: #666; font-size: 13px; padding: 8px 10px; background: #f0f0f0; border-radius: 4px;">EUR/kWh</span>
-                                </div>
-                            </div>
-
-                            <div style="margin-bottom: 15px;">
-                                <label style="display: block; margin-bottom: 5px; font-weight: 500; color: #333;">Normaltarif (Normal) <span style="color: #2196F3; font-size: 12px;">ℹ️</span></label>
-                                <div style="display: flex; align-items: center; gap: 10px;">
-                                    <input type="number" id="fossilPriceNormal" name="fossilPriceNormal" step="0.001" min="0" placeholder="z.B. 0.10" style="flex: 1; padding: 8px 10px; border: 1px solid #ddd; border-radius: 4px; font-size: 14px;">
-                                    <span style="white-space: nowrap; color: #666; font-size: 13px; padding: 8px 10px; background: #f0f0f0; border-radius: 4px;">EUR/kWh</span>
-                                </div>
-                            </div>
-                        </div>
-                    </form>
-
-                    <div style="display: flex; gap: 10px; align-items: center; margin-top: 20px; flex-wrap: wrap;">
-                        <button onclick="saveHybridProControlFromModal()" style="padding: 10px 20px; background: #4CAF50; color: white; border: none; border-radius: 4px; font-weight: 500; cursor: pointer;">💾 Einstellungen speichern</button>
-                        <button onclick="resetHybridProControl()" style="padding: 10px 20px; background: #f0f0f0; color: #333; border: 1px solid #ddd; border-radius: 4px; font-weight: 500; cursor: pointer;">🔄 Zurücksetzen</button>
-                        <div id="hybridProControlStatus" style="flex: 1; min-height: 20px; font-size: 13px; display: flex; align-items: center;"></div>
-                    </div>
-                `;
-
-                // Add close button
-                const closeBtn = document.createElement('button');
-                closeBtn.textContent = '✕';
-                closeBtn.style.cssText = `
-                    position: absolute;
-                    top: 10px;
-                    right: 10px;
-                    background: none;
-                    border: none;
-                    font-size: 24px;
-                    cursor: pointer;
-                    color: #666;
-                    z-index: 10001;
-                `;
-                closeBtn.onclick = closeHybridProControlModal;
-                formContainer.querySelector('div').appendChild(closeBtn);
-
-                // Load settings after a small delay to ensure DOM is ready
-                setTimeout(() => {
-                    loadHybridProControlSettings(installationId, deviceId, accountId);
-                }, 100);
-            }
+            loadHybridProControlSettings(installationId, deviceId, accountId);
         }
 
         function closeHybridProControlModal() {
-            const modal = document.getElementById('hybridProControlModal');
-            if (modal) {
-                modal.remove();
-            }
+            uiCloseDialog('hybridProControlModal');
         }
 
         // Switch between Hybrid Pro Control tabs
         function switchHybridTab(event, tabName) {
-            // Remove active class from all buttons
             document.querySelectorAll('#hybridTabs .hybrid-tab-btn').forEach(btn => {
-                btn.style.background = '#f5f5f5';
-                btn.style.color = '#666';
+                btn.setAttribute('aria-pressed', btn === event.currentTarget ? 'true' : 'false');
             });
 
-            // Hide all tab contents
             ['electricity', 'strategy', 'energyFactors', 'fossil'].forEach(tab => {
                 const tabEl = document.getElementById(tab + '-tab');
-                if (tabEl) tabEl.style.display = 'none';
+                if (tabEl) tabEl.hidden = tab !== tabName;
             });
-
-            // Activate clicked button
-            event.target.style.background = '#4CAF50';
-            event.target.style.color = 'white';
-
-            // Show clicked tab
-            const tabEl = document.getElementById(tabName + '-tab');
-            if (tabEl) tabEl.style.display = 'block';
         }
 
         // Load Hybrid Pro Control settings (from both API and saved settings)
         async function loadHybridProControlSettings(installationId, deviceId, accountId) {
             try {
-                // Get form elements (wait a bit to ensure they exist)
-                const elLow = document.getElementById('electricityPriceLow');
-                const elNorm = document.getElementById('electricityPriceNormal');
-                const hpFactor = document.getElementById('heatPumpEnergyFactor');
-                const fosFactor = document.getElementById('fossilEnergyFactor');
-                const fosPriceLow = document.getElementById('fossilPriceLow');
-                const fosPriceNorm = document.getElementById('fossilPriceNormal');
-
-                if (!elLow) {
-                    console.warn('Form elements not found, retrying in 300ms...');
-                    setTimeout(() => loadHybridProControlSettings(installationId, deviceId, accountId), 300);
-                    return;
-                }
-
-                // First, try to load saved settings from our API
-                console.log('Loading hybrid settings for:', {installationId, deviceId, accountId});
                 const params = new URLSearchParams({
                     accountId: accountId,
                     installationId: installationId,
                     deviceId: deviceId
                 });
 
+                // First, try to load saved settings from our API
                 let savedSettings = null;
                 try {
                     const response = await fetch(`/api/hybrid-pro-control/get?${params}`);
                     const data = await response.json();
-                    console.log('Saved settings response:', data);
                     if (data.success && data.settings) {
                         savedSettings = data.settings;
                     }
@@ -1721,71 +1429,43 @@
                     console.log('No saved settings found');
                 }
 
-                // Also get current API values from keyFeatures (which are in the dashboard)
+                // The dialog may have been closed in the meantime
+                const elLow = document.getElementById('electricityPriceLow');
+                if (!elLow) return;
+
+                // Current values of the heating system, as shown on the page
                 const kf = window.currentKeyFeatures || {};
-                console.log('Current API values from dashboard:', {
-                    hybridElectricityPriceLow: kf.hybridElectricityPriceLow,
-                    hybridElectricityPriceNormal: kf.hybridElectricityPriceNormal,
-                    hybridHeatPumpEnergyFactor: kf.hybridHeatPumpEnergyFactor,
-                    hybridFossilEnergyFactor: kf.hybridFossilEnergyFactor,
-                    hybridFossilPriceLow: kf.hybridFossilPriceLow,
-                    hybridFossilPriceNormal: kf.hybridFossilPriceNormal
-                });
 
                 // Helper to format number with up to 4 decimal places (but remove trailing zeros)
                 const formatDecimal = (val) => {
                     if (!val) return '';
                     const num = parseFloat(val);
-                    // Show up to 4 decimal places, but remove trailing zeros
                     return num.toFixed(4).replace(/\.?0+$/, '');
                 };
 
                 // Populate form: prefer saved settings, fallback to API values
-                if (savedSettings && savedSettings.electricityPriceLow) {
-                    elLow.value = formatDecimal(savedSettings.electricityPriceLow);
-                } else if (kf.hybridElectricityPriceLow?.value) {
-                    elLow.value = formatDecimal(kf.hybridElectricityPriceLow.value);
-                }
+                const fill = (id, savedKey, featureKey) => {
+                    const input = document.getElementById(id);
+                    if (savedSettings && savedSettings[savedKey]) {
+                        input.value = formatDecimal(savedSettings[savedKey]);
+                    } else if (kf[featureKey]?.value) {
+                        input.value = formatDecimal(kf[featureKey].value);
+                    }
+                };
 
-                if (savedSettings && savedSettings.electricityPriceNormal) {
-                    elNorm.value = formatDecimal(savedSettings.electricityPriceNormal);
-                } else if (kf.hybridElectricityPriceNormal?.value) {
-                    elNorm.value = formatDecimal(kf.hybridElectricityPriceNormal.value);
-                }
-
-                if (savedSettings && savedSettings.heatPumpEnergyFactor) {
-                    hpFactor.value = formatDecimal(savedSettings.heatPumpEnergyFactor);
-                } else if (kf.hybridHeatPumpEnergyFactor?.value) {
-                    hpFactor.value = formatDecimal(kf.hybridHeatPumpEnergyFactor.value);
-                }
-
-                if (savedSettings && savedSettings.fossilEnergyFactor) {
-                    fosFactor.value = formatDecimal(savedSettings.fossilEnergyFactor);
-                } else if (kf.hybridFossilEnergyFactor?.value) {
-                    fosFactor.value = formatDecimal(kf.hybridFossilEnergyFactor.value);
-                }
-
-                if (savedSettings && savedSettings.fossilPriceLow) {
-                    fosPriceLow.value = formatDecimal(savedSettings.fossilPriceLow);
-                } else if (kf.hybridFossilPriceLow?.value) {
-                    fosPriceLow.value = formatDecimal(kf.hybridFossilPriceLow.value);
-                }
-
-                if (savedSettings && savedSettings.fossilPriceNormal) {
-                    fosPriceNorm.value = formatDecimal(savedSettings.fossilPriceNormal);
-                } else if (kf.hybridFossilPriceNormal?.value) {
-                    fosPriceNorm.value = formatDecimal(kf.hybridFossilPriceNormal.value);
-                }
+                fill('electricityPriceLow', 'electricityPriceLow', 'hybridElectricityPriceLow');
+                fill('electricityPriceNormal', 'electricityPriceNormal', 'hybridElectricityPriceNormal');
+                fill('heatPumpEnergyFactor', 'heatPumpEnergyFactor', 'hybridHeatPumpEnergyFactor');
+                fill('fossilEnergyFactor', 'fossilEnergyFactor', 'hybridFossilEnergyFactor');
+                fill('fossilPriceLow', 'fossilPriceLow', 'hybridFossilPriceLow');
+                fill('fossilPriceNormal', 'fossilPriceNormal', 'hybridFossilPriceNormal');
 
                 if (savedSettings && savedSettings.controlStrategy) {
                     const strategyRadio = document.getElementById('strategy-' + savedSettings.controlStrategy);
                     if (strategyRadio) {
                         strategyRadio.checked = true;
-                        console.log('Selected strategy:', savedSettings.controlStrategy);
                     }
                 }
-
-                console.log('✅ Settings loaded and form populated');
             } catch (error) {
                 console.error('Error loading hybrid settings:', error);
             }
@@ -1796,7 +1476,7 @@
             if (hybridModalParams.installationId && hybridModalParams.deviceId && hybridModalParams.accountId) {
                 saveHybridProControl(hybridModalParams.installationId, hybridModalParams.deviceId, hybridModalParams.accountId);
             } else {
-                showHybridStatus('❌ Fehler: Keine Geräte-Informationen verfügbar', 'error');
+                showHybridStatus('Fehler: Keine Geräte-Informationen verfügbar', 'error');
             }
         }
 
@@ -1813,7 +1493,7 @@
 
             // Check if at least ONE field has been filled in
             if (!electricityLow && !electricityNormal && !strategy && !heatPumpFactor && !fossilFactor && !fossilPriceLow && !fossilPriceNorm) {
-                showHybridStatus('❌ Bitte füllen Sie mindestens ein Feld aus', 'error');
+                showHybridStatus('Bitte mindestens ein Feld ausfüllen', 'error');
                 return;
             }
 
@@ -1863,7 +1543,7 @@
                 settings: settings
             };
 
-            showHybridStatus('Speichern...', 'loading');
+            showHybridStatus('Speichern …', 'loading');
 
             try {
                 const response = await fetch('/api/hybrid-pro-control/set', {
@@ -1877,12 +1557,12 @@
                 const data = await response.json();
 
                 if (data.success) {
-                    showHybridStatus('✅ Einstellungen erfolgreich gespeichert', 'success');
+                    showHybridStatus('Einstellungen gespeichert', 'success');
                 } else {
-                    showHybridStatus('❌ Fehler: ' + (data.error || 'Unbekannter Fehler'), 'error');
+                    showHybridStatus('Fehler: ' + (data.error || 'Unbekannter Fehler'), 'error');
                 }
             } catch (error) {
-                showHybridStatus('❌ Fehler beim Speichern: ' + error.message, 'error');
+                showHybridStatus('Fehler beim Speichern: ' + error.message, 'error');
             }
         }
 
@@ -1922,10 +1602,8 @@
                 if (data.success && data.settings) {
                     // Store saved settings globally
                     window.savedHybridProControlSettings = data.settings;
-                    console.log('✅ Saved Hybrid Pro Control settings loaded:', data.settings);
                 } else {
                     window.savedHybridProControlSettings = null;
-                    console.log('No saved hybrid settings found');
                 }
             } catch (error) {
                 console.error('Error loading saved hybrid settings:', error);
@@ -1939,7 +1617,7 @@
             if (!statusDiv) return;
 
             statusDiv.textContent = message;
-            statusDiv.style.color = type === 'success' ? '#2e7d32' : type === 'error' ? '#c62828' : '#f57f17';
+            statusDiv.dataset.tone = type === 'success' ? 'ok' : type === 'error' ? 'error' : 'warn';
 
             if (type === 'success' || type === 'error') {
                 setTimeout(() => {

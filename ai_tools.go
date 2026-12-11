@@ -105,7 +105,7 @@ func aiTools() []aiTool {
 		{
 			Name: "list_devices",
 			Description: "Listet alle Accounts, Installationen und Geräte (Wärmepumpe, Gasheizung, Thermostate, Lüftung, ...) " +
-				"mit den IDs, die andere Tools benötigen, den Geräte-Einstellungen aus ViEventLog (z.B. Strompreis) " +
+				"mit den IDs, die andere Tools benötigen, den Geräte-Einstellungen aus ViCockpit (z.B. Strompreis) " +
 				"und dem in der Datenbank vorhandenen Datenzeitraum. Zuerst aufrufen.",
 			Parameters: aiSchema(map[string]interface{}{}),
 			Run:        aiToolListDevices,
@@ -119,7 +119,7 @@ func aiTools() []aiTool {
 		},
 		{
 			Name: "query_database",
-			Description: "Führt eine lesende SQL-Abfrage (SQLite-Dialekt, nur SELECT/WITH) auf der ViEventLog-Datenbank aus. " +
+			Description: "Führt eine lesende SQL-Abfrage (SQLite-Dialekt, nur SELECT/WITH) auf der ViCockpit-Datenbank aus. " +
 				"Aggregiere möglichst in SQL statt viele Rohzeilen zu laden. Ergebnis: columns + rows.",
 			Parameters: aiSchema(map[string]interface{}{
 				"sql":     map[string]interface{}{"type": "string", "description": "SQL-Abfrage"},
@@ -129,7 +129,7 @@ func aiTools() []aiTool {
 		},
 		{
 			Name: "get_consumption_stats",
-			Description: "Energiestatistik einer Wärmepumpe aus der Historie (wie im Dashboard): Strom kWh, Wärme kWh, COP, Laufzeit. " +
+			Description: "Energiestatistik einer Wärmepumpe aus der Historie (wie auf der Heizungsseite): Strom kWh, Wärme kWh, COP, Laufzeit. " +
 				"Optional Aufschlüsselung pro Tag oder pro Stunde (für einen einzelnen Tag).",
 			Parameters: aiSchema(aiWithDevice(map[string]interface{}{
 				"start":     map[string]interface{}{"type": "string", "description": "Start (YYYY-MM-DD, lokale Zeit, inklusive)"},

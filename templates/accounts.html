@@ -3,929 +3,363 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Account-Verwaltung - ViEventLog</title>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-            background: linear-gradient(135deg, #0f0f1e 0%, #1a1a2e 100%);
-            min-height: 100vh;
-            padding: 20px;
-        }
-
-        .container {
-            max-width: 1200px;
-            margin: 0 auto;
-        }
-
-        header {
-            background: linear-gradient(135deg, #1e1e2e 0%, #262637 100%);
-            border: 1px solid rgba(255,255,255,0.1);
-            border-radius: 10px;
-            padding: 20px 30px;
-            margin-bottom: 20px;
-            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-        }
-
-        h1 {
-            color: #fff;
-            font-size: 24px;
-        }
-
-        .nav-links {
-            display: flex;
-            gap: 15px;
-        }
-
-        .nav-links a {
-            color: #a0a0b0;
-            text-decoration: none;
-            padding: 8px 16px;
-            border-radius: 6px;
-            transition: all 0.2s;
-        }
-
-        .nav-links a:hover {
-            background: rgba(255,255,255,0.1);
-            color: #fff;
-        }
-
-        .section {
-            background: linear-gradient(135deg, #1e1e2e 0%, #262637 100%);
-            border: 1px solid rgba(255,255,255,0.1);
-            border-radius: 10px;
-            padding: 30px;
-            margin-bottom: 20px;
-            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-        }
-
-        h2 {
-            color: #fff;
-            font-size: 20px;
-            margin-bottom: 20px;
-        }
-
-        .form-group {
-            margin-bottom: 20px;
-        }
-
-        label {
-            display: block;
-            color: #e0e0e0;
-            font-size: 14px;
-            margin-bottom: 8px;
-            font-weight: 500;
-        }
-
-        input[type="text"],
-        input[type="email"],
-        input[type="password"] {
-            width: 100%;
-            padding: 12px;
-            border: 1px solid rgba(255,255,255,0.2);
-            border-radius: 6px;
-            font-size: 14px;
-            background: rgba(255,255,255,0.05);
-            color: #e0e0e0;
-        }
-
-        input:focus {
-            outline: none;
-            border-color: #667eea;
-            background: rgba(255,255,255,0.08);
-        }
-
-        button {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            border: 1px solid rgba(255,255,255,0.2);
-            padding: 12px 24px;
-            border-radius: 6px;
-            cursor: pointer;
-            font-size: 14px;
-            font-weight: 500;
-            transition: all 0.2s;
-            box-shadow: 0 2px 8px rgba(102, 126, 234, 0.3);
-        }
-
-        button:hover {
-            background: linear-gradient(135deg, #5a67d8 0%, #6b41a0 100%);
-            transform: translateY(-1px);
-            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
-        }
-
-        button:disabled {
-            background: rgba(255,255,255,0.1);
-            cursor: not-allowed;
-            border-color: rgba(255,255,255,0.1);
-            box-shadow: none;
-        }
-
-        .accounts-list {
-            display: grid;
-            gap: 15px;
-        }
-
-        .account-card {
-            background: rgba(0,0,0,0.2);
-            border: 1px solid rgba(255,255,255,0.1);
-            border-radius: 8px;
-            padding: 20px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-        }
-
-        .account-card.active {
-            border-color: #10b981;
-            background: rgba(16, 185, 129, 0.05);
-        }
-
-        .account-info {
-            flex: 1;
-        }
-
-        .account-name {
-            color: #fff;
-            font-size: 16px;
-            font-weight: 600;
-            margin-bottom: 5px;
-        }
-
-        .account-email {
-            color: #a0a0b0;
-            font-size: 14px;
-        }
-
-        .account-actions {
-            display: flex;
-            gap: 10px;
-            align-items: center;
-        }
-
-        .toggle-switch {
-            position: relative;
-            width: 50px;
-            height: 26px;
-        }
-
-        .toggle-switch input {
-            opacity: 0;
-            width: 0;
-            height: 0;
-        }
-
-        .toggle-slider {
-            position: absolute;
-            cursor: pointer;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background-color: rgba(255,255,255,0.2);
-            transition: .3s;
-            border-radius: 26px;
-        }
-
-        .toggle-slider:before {
-            position: absolute;
-            content: "";
-            height: 20px;
-            width: 20px;
-            left: 3px;
-            bottom: 3px;
-            background-color: white;
-            transition: .3s;
-            border-radius: 50%;
-        }
-
-        input:checked + .toggle-slider {
-            background-color: #10b981;
-        }
-
-        input:checked + .toggle-slider:before {
-            transform: translateX(24px);
-        }
-
-        .btn-delete {
-            background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
-            padding: 8px 16px;
-            font-size: 13px;
-        }
-
-        .btn-delete:hover {
-            background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%);
-        }
-
-        .message {
-            padding: 15px 20px;
-            border-radius: 6px;
-            margin-bottom: 20px;
-            font-size: 14px;
-        }
-
-        .message.success {
-            background: rgba(16, 185, 129, 0.1);
-            border: 1px solid rgba(16, 185, 129, 0.3);
-            color: #10b981;
-        }
-
-        .message.error {
-            background: rgba(239, 68, 68, 0.1);
-            border: 1px solid rgba(239, 68, 68, 0.3);
-            color: #ef4444;
-        }
-
-        .no-accounts {
-            text-align: center;
-            padding: 40px;
-            color: #a0a0b0;
-        }
-
-        .form-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 20px;
-        }
-
-        @media (max-width: 768px) {
-            .form-grid {
-                grid-template-columns: 1fr;
-            }
-
-            .account-card {
-                flex-direction: column;
-                align-items: flex-start;
-                gap: 15px;
-            }
-
-            .account-actions {
-                width: 100%;
-                justify-content: space-between;
-            }
-        }
-    </style>
+    <title>Konten &amp; Daten - ViCockpit</title>
+    {{template "vc-head" .}}
+    <link rel="stylesheet" href="/static/css/vc-ui.css">
+    <link rel="stylesheet" href="/static/css/vc-settings.css">
 </head>
-<body>
-    <div class="container">
-        <header>
-            <h1>Account-Verwaltung</h1>
-            <div class="nav-links">
-                <a href="/">← Zurück zur Übersicht</a>
+<body class="vc-body vc-page" data-vc-page="{{.Page}}">
+    {{template "vc-shell" .}}
+
+    <main class="vc-main">
+        <div class="vc-pagehead">
+            <div>
+                <div class="vc-eyebrow">Einstellungen</div>
+                <h1 class="vc-title">Konten &amp; Daten</h1>
+                <p class="vc-subtitle">ViCare-Konten, Ereignisarchiv und Datenaufzeichnung</p>
             </div>
-        </header>
-
-        <div id="messageContainer"></div>
-
-        <div class="section">
-            <h2>Neuen Account hinzufügen</h2>
-            <form id="addAccountForm">
-                <div class="form-grid">
-                    <div class="form-group">
-                        <label>Name (optional)</label>
-                        <input type="text" id="accountName" placeholder="z.B. Haupthaus">
-                    </div>
-                    <div class="form-group">
-                        <label>Email *</label>
-                        <input type="email" id="accountEmail" required placeholder="ihre-email@example.com">
-                    </div>
-                </div>
-                <div class="form-grid">
-                    <div class="form-group">
-                        <label>Passwort *</label>
-                        <input type="password" id="accountPassword" required>
-                    </div>
-                    <div class="form-group">
-                        <label>Client ID *</label>
-                        <input type="text" id="accountClientId" placeholder="z.B. ab123ef4567..." required>
-                    </div>
-                </div>
-                <button type="submit" id="addButton">Account hinzufügen</button>
-            </form>
-        </div>
-
-        <div class="section">
-            <h2>Event-Archivierung</h2>
-            <form id="archiveSettingsForm">
-                <div class="form-group" style="margin-bottom: 30px;">
-                    <label style="display: flex; align-items: flex-start; cursor: pointer; padding: 20px; background: rgba(255,255,255,0.03); border-radius: 8px; border: 1px solid rgba(255,255,255,0.1); transition: all 0.2s; gap: 20px; width: 100%;">
-                        <div class="toggle-switch" style="flex-shrink: 0;">
-                            <input type="checkbox" id="archiveEnabled">
-                            <span class="toggle-slider"></span>
-                        </div>
-                        <div style="flex: 1; min-width: 0;">
-                            <span style="color: #e0e0e0; font-size: 15px; font-weight: 500; display: block; margin-bottom: 6px;">Event-Archivierung aktivieren</span>
-                            <small style="color: #a0a0b0; display: block; font-size: 13px; line-height: 1.5;">
-                                Speichert Events in einer SQLite-Datenbank für längere Aufbewahrung
-                            </small>
-                        </div>
-                    </label>
-                </div>
-
-                <div id="archiveSettings" style="display: none;">
-                    <div class="form-grid">
-                        <div class="form-group">
-                            <label>Aufbewahrungsdauer (Tage)</label>
-                            <input type="number" id="retentionDays" min="1" max="3650" value="30" placeholder="30">
-                            <small style="color: #a0a0b0;">Wie lange Events gespeichert werden (z.B. 30, 365)</small>
-                        </div>
-                        <div class="form-group">
-                            <label>Refresh-Interval (Minuten)</label>
-                            <input type="number" id="refreshInterval" min="1" max="1440" value="60" placeholder="60" onchange="updateApiCallEstimation()">
-                            <small style="color: #a0a0b0;">Wie oft Events automatisch abgerufen werden</small>
-                        </div>
-                    </div>
-                    <div class="form-group">
-                        <label>Datenbank-Pfad</label>
-                        <input type="text" id="databasePath" placeholder="./viessmann_events.db">
-                        <small style="color: #a0a0b0;">Speicherort der SQLite-Datenbank</small>
-                    </div>
-
-                    <!-- API Call Estimation -->
-                    <div id="apiCallEstimation" style="margin-top: 20px; padding: 15px; background: rgba(102, 126, 234, 0.1); border: 1px solid rgba(102, 126, 234, 0.3); border-radius: 6px;">
-                        <div style="color: #e0e0e0; font-size: 13px;">
-                            <div style="font-weight: 500; margin-bottom: 8px; color: #a3b9ff;">📊 Geschätzte API-Nutzung</div>
-                            <div style="color: #c0c0d0;">
-                                Bei aktuellen Einstellungen (<span id="estRefreshInterval">60</span> Min. Interval):
-                            </div>
-                            <div style="margin-top: 8px; font-size: 14px;">
-                                <strong style="color: #fff;">~<span id="estMonthlyCalls">720</span> API-Calls</strong> pro Monat
-                                <span style="color: #a0a0b0; font-size: 12px;">(<span id="estDailyCalls">24</span> pro Tag)</span>
-                            </div>
-                            <div style="margin-top: 8px; font-size: 12px; color: #a0a0b0;">
-                                💡 1 API-Call pro Installation pro Refresh
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <button type="submit" id="saveArchiveButton">Einstellungen speichern</button>
-            </form>
-
-            <div id="archiveStats" style="margin-top: 20px; padding: 15px; background: rgba(0,0,0,0.2); border-radius: 6px; display: none;">
-                <div style="color: #e0e0e0; font-size: 14px;">
-                    <div style="margin-bottom: 8px;">
-                        <strong>Status:</strong> <span id="statsSchedulerStatus">-</span>
-                    </div>
-                    <div style="margin-bottom: 8px;">
-                        <strong>Gespeicherte Events:</strong> <span id="statsTotalEvents">-</span>
-                    </div>
-                    <div style="margin-bottom: 8px;">
-                        <strong>Ältestes Event:</strong> <span id="statsOldestEvent">-</span>
-                    </div>
-                    <div style="margin-bottom: 8px;">
-                        <strong>Datenbank-Pfad:</strong> <span id="statsDatabasePath">-</span>
-                    </div>
-                    <div style="margin-top: 12px; padding: 10px; background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 4px; color: #10b981; font-size: 13px;">
-                        ℹ️ Events werden automatisch archiviert beim Abrufen und alle <span id="refreshIntervalInfo">60</span> Minuten im Hintergrund
-                    </div>
-                </div>
-            </div>
-
-            <!-- Full Sync Button -->
-            <div style="margin-top: 20px; padding: 15px; background: rgba(102, 126, 234, 0.1); border: 1px solid rgba(102, 126, 234, 0.3); border-radius: 6px;">
-                <div style="color: #e0e0e0; font-size: 14px; margin-bottom: 12px;">
-                    <strong style="color: #a3b9ff;">🔄 Vollständige Synchronisation</strong>
-                    <div style="margin-top: 6px; font-size: 13px; color: #c0c0d0;">
-                        Holt ALLE verfügbaren Events von der Viessmann API und speichert sie in der Datenbank.
-                        Die API liefert typischerweise Events der letzten 10-15 Tage.
-                    </div>
-                    <div style="margin-top: 8px; padding: 8px; background: rgba(251, 191, 36, 0.1); border: 1px solid rgba(251, 191, 36, 0.3); border-radius: 4px; font-size: 12px; color: #fbbf24;">
-                        ⚠️ Hinweis: Die Viessmann API speichert Events nur für einen begrenzten Zeitraum (~14 Tage).
-                        Für längere Aufbewahrung nutzt die Archivierung automatisch die SQLite-Datenbank.
-                    </div>
-                </div>
-                <button onclick="startFullSync()" class="btn btn-primary" id="fullSyncBtn" style="width: 100%;">
-                    🔄 Vollständige Synchronisation starten
+            <div class="vc-pagehead__actions">
+                <span class="vc-stamp" id="stStamp"></span>
+                <button type="button" class="vc-btn" id="stRefresh" title="Konten und Kennzahlen neu laden">
+                    <svg class="vc-icon"><use href="#vc-i-refresh"/></svg><span>Aktualisieren</span>
                 </button>
             </div>
         </div>
 
-        <div class="section">
-            <h2>📊 Temperatur-Logging & Visualisierung</h2>
-            <form id="tempLogSettingsForm">
-                <div class="form-group" style="margin-bottom: 30px;">
-                    <label style="display: flex; align-items: flex-start; cursor: pointer; padding: 20px; background: rgba(255,255,255,0.03); border-radius: 8px; border: 1px solid rgba(255,255,255,0.1); transition: all 0.2s; gap: 20px; width: 100%;">
-                        <div class="toggle-switch" style="flex-shrink: 0;">
-                            <input type="checkbox" id="tempLogEnabled">
-                            <span class="toggle-slider"></span>
-                        </div>
-                        <div style="flex: 1; min-width: 0;">
-                            <span style="color: #e0e0e0; font-size: 15px; font-weight: 500; display: block; margin-bottom: 6px;">Temperatur-Logging aktivieren</span>
-                            <small style="color: #a0a0b0; display: block; font-size: 13px; line-height: 1.5;">
-                                Erfasst regelmäßig alle Temperatursensoren, Kompressor-Daten und Betriebszustände für historische Analyse und Visualisierung im Dashboard
-                            </small>
-                        </div>
-                    </label>
-                </div>
-
-                <div id="tempLogSettings" style="display: none;">
-                    <div class="form-grid">
-                        <div class="form-group">
-                            <label>Sample-Interval (Minuten)</label>
-                            <input type="number" id="tempSampleInterval" min="1" max="1440" value="5" placeholder="5" onchange="updateTempApiCallEstimation()">
-                            <small style="color: #a0a0b0;">Wie oft Temperaturdaten erfasst werden (Standard: 5 Min.)</small>
-                        </div>
-                        <div class="form-group">
-                            <label>Aufbewahrungsdauer (Tage)</label>
-                            <input type="number" id="tempRetentionDays" min="1" max="3650" value="90" placeholder="90">
-                            <small style="color: #a0a0b0;">Wie lange Temperaturdaten gespeichert werden (z.B. 90, 365)</small>
-                        </div>
-                    </div>
-
-                    <!-- API Call Estimation for Temperature Logging -->
-                    <div id="tempApiCallEstimation" style="margin-top: 20px; padding: 15px; background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.3); border-radius: 6px;">
-                        <div style="color: #e0e0e0; font-size: 13px;">
-                            <div style="font-weight: 500; margin-bottom: 8px; color: #fca5a5;">⚠️ API-Nutzung & Rate Limits</div>
-                            <div style="color: #c0c0d0;">
-                                Bei aktuellen Einstellungen (<span id="tempEstSampleInterval">5</span> Min. Interval):
-                            </div>
-                            <div style="margin-top: 8px; font-size: 14px;">
-                                <strong style="color: #fff;">~<span id="tempEstMonthlyCalls">8,640</span> API-Calls</strong> pro Monat
-                                <span style="color: #a0a0b0; font-size: 12px;">(<span id="tempEstDailyCalls">288</span> pro Tag, <span id="tempEst10MinCalls">12</span> pro 10 Min.)</span>
-                            </div>
-                            <div style="margin-top: 12px; padding: 10px; background: rgba(251, 191, 36, 0.1); border: 1px solid rgba(251, 191, 36, 0.3); border-radius: 4px; font-size: 12px; color: #fbbf24;">
-                                💡 Viessmann API Limits: <strong>120 Calls/10min</strong>, <strong>1450 Calls/24h</strong><br>
-                                Rate Limiting ist aktiv: Max. <strong>110/10min</strong>, <strong>1400/24h</strong> (mit Sicherheitspuffer)
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <button type="submit" id="saveTempLogButton">Einstellungen speichern</button>
-            </form>
-
-            <div id="tempLogStats" style="margin-top: 20px; padding: 15px; background: rgba(0,0,0,0.2); border-radius: 6px; display: none;">
-                <div style="color: #e0e0e0; font-size: 14px;">
-                    <div style="margin-bottom: 8px;">
-                        <strong>Scheduler-Status:</strong> <span id="tempStatsSchedulerStatus">-</span>
-                    </div>
-                    <div style="margin-bottom: 8px;">
-                        <strong>Gespeicherte Snapshots:</strong> <span id="tempStatsTotalSnapshots">-</span>
-                    </div>
-                    <div style="margin-bottom: 8px;">
-                        <strong>API-Nutzung (10 Min):</strong> <span id="tempStatsApiUsage10Min">-</span> / <span id="tempStatsApiLimit10Min">110</span>
-                    </div>
-                    <div style="margin-bottom: 8px;">
-                        <strong>API-Nutzung (24 Std):</strong> <span id="tempStatsApiUsage24Hr">-</span> / <span id="tempStatsApiLimit24Hr">1400</span>
-                    </div>
-                    <div style="margin-top: 12px; padding: 10px; background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 4px; color: #10b981; font-size: 13px;">
-                        ℹ️ Temperaturdaten werden automatisch alle <span id="tempSampleIntervalInfo">5</span> Minuten erfasst und im Dashboard visualisiert
-                    </div>
-                </div>
+        <!-- State at a glance; the details follow in the sections -->
+        <div class="vc-lamps" role="status" aria-label="Zustand von Konten und Aufzeichnung">
+            <div class="vc-lampbox" id="stLampAccounts" data-state="off">
+                <span class="vc-lamp"></span><span class="vc-label">Konten</span><span class="vc-lampbox__value">–</span>
+            </div>
+            <div class="vc-lampbox" id="stLampArchive" data-state="off">
+                <span class="vc-lamp"></span><span class="vc-label">Ereignisarchiv</span><span class="vc-lampbox__value">–</span>
+            </div>
+            <div class="vc-lampbox" id="stLampTempLog" data-state="off">
+                <span class="vc-lamp"></span><span class="vc-label">Datenaufzeichnung</span><span class="vc-lampbox__value">–</span>
+            </div>
+            <div class="vc-lampbox" id="stLampApi" data-state="off">
+                <span class="vc-lamp"></span><span class="vc-label">API-Kontingent</span><span class="vc-lampbox__value">–</span>
             </div>
         </div>
 
-        <div class="section">
-            <h2>Gespeicherte Accounts</h2>
-            <div id="accountsList">
-                <div class="no-accounts">Lade Accounts...</div>
+        <nav class="vc-anchors" id="stAnchors" aria-label="Abschnitte">
+            <a href="#konten">Konten</a>
+            <a href="#ereignisarchiv">Ereignisarchiv</a>
+            <a href="#datenaufzeichnung">Datenaufzeichnung</a>
+            <a href="#api-kontingent">API-Kontingent</a>
+        </nav>
+
+        <!-- Accounts -->
+        <section class="vc-section" id="konten">
+            <div class="vc-section__head">
+                <h2 class="vc-section__title">Konten</h2>
+                <span class="vc-section__hint">ViCare-Konten, deren Anlagen ViCockpit zeigt</span>
+                <div class="vc-section__actions">
+                    <button type="button" class="vc-btn vc-btn--primary" id="stAddOpen">
+                        <svg class="vc-icon"><use href="#vc-i-plus"/></svg><span>Konto hinzufügen</span>
+                    </button>
+                </div>
+            </div>
+            <div class="vc-card st-list">
+                <div class="vc-rows" id="accountsList" aria-live="polite">
+                    <div class="vc-row st-loading"><span class="vc-spinner"></span><span class="vc-row__sub">Lade Konten …</span></div>
+                </div>
+            </div>
+            <p class="st-footnote">Nur aktive Konten liefern Ereignisse und Geräte. Ein ausgeschaltetes Konto bleibt gespeichert.</p>
+        </section>
+
+        <!-- Event archive -->
+        <section class="vc-section" id="ereignisarchiv">
+            <div class="vc-section__head">
+                <h2 class="vc-section__title">Ereignisarchiv</h2>
+                <span class="vc-section__hint">Bewahrt Ereignisse länger auf, als Viessmann sie liefert</span>
+            </div>
+            <div class="st-split">
+                <form class="vc-card" id="archiveSettingsForm" novalidate>
+                    <label class="vc-switch vc-switch--text st-master">
+                        <input type="checkbox" id="archiveEnabled">
+                        <span class="vc-switch__track"></span>
+                        <span class="vc-switch__text">
+                            <strong>Ereignisse archivieren</strong>
+                            <small>Speichert Ereignisse in einer SQLite-Datenbank, damit sie länger verfügbar bleiben.</small>
+                        </span>
+                    </label>
+
+                    <div class="st-reveal" id="archiveSettings" hidden>
+                        <div class="vc-fields st-fields">
+                            <label class="vc-field">
+                                <span class="vc-field__label">Aufbewahrung (Tage)</span>
+                                <input class="vc-input" type="number" id="retentionDays" min="1" max="3650" value="30" placeholder="30" inputmode="numeric">
+                                <span class="vc-field__hint">Wie lange Ereignisse gespeichert bleiben, z.&nbsp;B. 30 oder 365</span>
+                            </label>
+                            <label class="vc-field">
+                                <span class="vc-field__label">Abrufintervall (Minuten)</span>
+                                <input class="vc-input" type="number" id="refreshInterval" min="1" max="1440" value="60" placeholder="60" inputmode="numeric">
+                                <span class="vc-field__hint">Wie oft Ereignisse automatisch abgerufen werden</span>
+                            </label>
+                            <label class="vc-field st-field--wide">
+                                <span class="vc-field__label">Datenbank-Pfad</span>
+                                <input class="vc-input vc-mono" type="text" id="databasePath" placeholder="./viessmann_events.db" spellcheck="false" autocomplete="off">
+                                <span class="vc-field__hint">Speicherort der SQLite-Datenbank. Die Datenaufzeichnung nutzt dieselbe Datei.</span>
+                            </label>
+                        </div>
+
+                        <div class="st-estimate" id="apiCallEstimation">
+                            <div class="vc-label">Geschätzte API-Nutzung</div>
+                            <div class="vc-readouts st-estimate__values">
+                                <div class="vc-readout vc-readout--sm">
+                                    <span class="vc-label">pro Monat</span>
+                                    <span class="vc-readout__value"><span id="estMonthlyCalls">720</span><span class="vc-readout__unit">Abrufe</span></span>
+                                </div>
+                                <div class="vc-readout vc-readout--sm">
+                                    <span class="vc-label">pro Tag</span>
+                                    <span class="vc-readout__value"><span id="estDailyCalls">24</span><span class="vc-readout__unit">Abrufe</span></span>
+                                </div>
+                            </div>
+                            <p class="st-estimate__note">Bei einem Abruf alle <span id="estRefreshInterval">60</span> Minuten. Ein Abruf je Anlage und Durchlauf.</p>
+                        </div>
+                    </div>
+
+                    <div class="st-formfoot">
+                        <button type="submit" class="vc-btn vc-btn--primary" id="saveArchiveButton">Einstellungen speichern</button>
+                        <span class="vc-chip" data-tone="warn" id="stArchiveDirty" hidden>Noch nicht gespeichert</span>
+                    </div>
+                </form>
+
+                <div class="st-side">
+                    <section class="vc-card" id="archiveStats">
+                        <div class="vc-card__head">
+                            <svg class="vc-icon"><use href="#vc-i-events"/></svg>
+                            <h3 class="vc-card__title">Stand</h3>
+                            <span class="vc-state st-state" id="statsSchedulerStatus"><span class="vc-lamp"></span><span>–</span></span>
+                        </div>
+                        <div class="vc-readouts">
+                            <div class="vc-readout">
+                                <span class="vc-label">Gespeicherte Ereignisse</span>
+                                <span class="vc-readout__value is-missing" id="statsTotalEvents">–</span>
+                            </div>
+                            <div class="vc-readout">
+                                <span class="vc-label">Ältestes Ereignis</span>
+                                <span class="vc-readout__value is-text is-missing" id="statsOldestEvent">–</span>
+                            </div>
+                        </div>
+                        <dl class="vc-kv">
+                            <div class="vc-kv__row st-kv--stack">
+                                <dt>Datenbank</dt>
+                                <dd class="st-path" id="statsDatabasePath">–</dd>
+                            </div>
+                        </dl>
+                        <p class="vc-card__note" id="stArchiveNote">
+                            Ereignisse werden beim Abrufen und alle <span id="refreshIntervalInfo">60</span> Minuten im Hintergrund archiviert.
+                        </p>
+                    </section>
+
+                    <section class="vc-card">
+                        <div class="vc-card__head">
+                            <svg class="vc-icon"><use href="#vc-i-download"/></svg>
+                            <h3 class="vc-card__title">Vollständige Synchronisation</h3>
+                        </div>
+                        <p class="vc-card__note">
+                            Holt alle verfügbaren Ereignisse von der Viessmann-API und speichert sie in der Datenbank.
+                            Die API liefert üblicherweise die Ereignisse der letzten 10 bis 15 Tage.
+                        </p>
+                        <div class="vc-alert st-alert" data-tone="warn">
+                            <svg class="vc-icon"><use href="#vc-i-alert"/></svg>
+                            <span>Viessmann hält Ereignisse nur begrenzt vor (etwa 14 Tage). Für längere Zeiträume sammelt das Archiv sie fortlaufend in der Datenbank.</span>
+                        </div>
+                        <button type="button" class="vc-btn vc-btn--block" id="fullSyncBtn">
+                            <svg class="vc-icon"><use href="#vc-i-refresh"/></svg><span>Vollständige Synchronisation starten</span>
+                        </button>
+                        <p class="vc-card__note" id="stFullSyncHint" hidden>Erst möglich, wenn das Ereignisarchiv eingeschaltet und gespeichert ist.</p>
+                    </section>
+                </div>
+            </div>
+        </section>
+
+        <!-- Recording of temperatures and operating data -->
+        <section class="vc-section" id="datenaufzeichnung">
+            <div class="vc-section__head">
+                <h2 class="vc-section__title">Datenaufzeichnung</h2>
+                <span class="vc-section__hint">Messwerte für die Verläufe und Diagramme im Bereich Heizung</span>
+            </div>
+            <div class="st-split">
+                <form class="vc-card" id="tempLogSettingsForm" novalidate>
+                    <label class="vc-switch vc-switch--text st-master">
+                        <input type="checkbox" id="tempLogEnabled">
+                        <span class="vc-switch__track"></span>
+                        <span class="vc-switch__text">
+                            <strong>Temperaturen und Betriebsdaten aufzeichnen</strong>
+                            <small>Erfasst regelmäßig alle Temperatursensoren, Verdichterdaten und Betriebszustände für die Auswertung über längere Zeit und die Diagramme im Bereich Heizung.</small>
+                        </span>
+                    </label>
+
+                    <div class="st-reveal" id="tempLogSettings" hidden>
+                        <div class="vc-fields st-fields">
+                            <label class="vc-field">
+                                <span class="vc-field__label">Aufzeichnungsintervall (Minuten)</span>
+                                <input class="vc-input" type="number" id="tempSampleInterval" min="1" max="1440" value="5" placeholder="5" inputmode="numeric">
+                                <span class="vc-field__hint">Wie oft Messwerte erfasst werden (Standard: 5 Minuten)</span>
+                            </label>
+                            <label class="vc-field">
+                                <span class="vc-field__label">Aufbewahrung (Tage)</span>
+                                <input class="vc-input" type="number" id="tempRetentionDays" min="1" max="3650" value="90" placeholder="90" inputmode="numeric">
+                                <span class="vc-field__hint">Wie lange Messwerte gespeichert bleiben, z.&nbsp;B. 90 oder 365</span>
+                            </label>
+                        </div>
+
+                        <div class="st-estimate" id="tempApiCallEstimation">
+                            <div class="vc-label">Geschätzte API-Nutzung</div>
+                            <div class="vc-readouts st-estimate__values">
+                                <div class="vc-readout vc-readout--sm">
+                                    <span class="vc-label">pro Monat</span>
+                                    <span class="vc-readout__value"><span id="tempEstMonthlyCalls">8.640</span><span class="vc-readout__unit">Abrufe</span></span>
+                                </div>
+                                <div class="vc-readout vc-readout--sm">
+                                    <span class="vc-label">pro Tag</span>
+                                    <span class="vc-readout__value"><span id="tempEstDailyCalls">288</span><span class="vc-readout__unit">Abrufe</span></span>
+                                </div>
+                                <div class="vc-readout vc-readout--sm">
+                                    <span class="vc-label">pro 10 Minuten</span>
+                                    <span class="vc-readout__value"><span id="tempEst10MinCalls">2</span><span class="vc-readout__unit">Abrufe</span></span>
+                                </div>
+                            </div>
+                            <p class="st-estimate__note">
+                                Bei einer Erfassung alle <span id="tempEstSampleInterval">5</span> Minuten. Ein Abruf je Anlage und Durchlauf.
+                                Die Grenzen stehen unter <a href="#api-kontingent">API-Kontingent</a>.
+                            </p>
+                        </div>
+
+                        <dl class="vc-kv">
+                            <div class="vc-kv__row st-kv--stack">
+                                <dt>Datenbank <small>(wird beim Ereignisarchiv festgelegt)</small></dt>
+                                <dd class="st-path" id="stTempDatabasePath">–</dd>
+                            </div>
+                        </dl>
+                    </div>
+
+                    <div class="st-formfoot">
+                        <button type="submit" class="vc-btn vc-btn--primary" id="saveTempLogButton">Einstellungen speichern</button>
+                        <span class="vc-chip" data-tone="warn" id="stTempLogDirty" hidden>Noch nicht gespeichert</span>
+                    </div>
+                </form>
+
+                <div class="st-side">
+                    <section class="vc-card" id="tempLogStats">
+                        <div class="vc-card__head">
+                            <svg class="vc-icon"><use href="#vc-i-chart"/></svg>
+                            <h3 class="vc-card__title">Stand</h3>
+                            <span class="vc-state st-state" id="tempStatsSchedulerStatus"><span class="vc-lamp"></span><span>–</span></span>
+                        </div>
+                        <div class="vc-readouts">
+                            <div class="vc-readout">
+                                <span class="vc-label">Gespeicherte Messungen</span>
+                                <span class="vc-readout__value is-missing" id="tempStatsTotalSnapshots">–</span>
+                            </div>
+                        </div>
+                        <p class="vc-card__note" id="stTempLogNote">
+                            Messwerte werden alle <span id="tempSampleIntervalInfo">5</span> Minuten erfasst und im Bereich Heizung dargestellt.
+                        </p>
+                    </section>
+                </div>
+            </div>
+        </section>
+
+        <!-- API quota -->
+        <section class="vc-section" id="api-kontingent">
+            <div class="vc-section__head">
+                <h2 class="vc-section__title">API-Kontingent</h2>
+                <span class="vc-section__hint">Abrufe von ViCockpit bei der Viessmann-API</span>
+            </div>
+            <div class="vc-card">
+                <div class="st-quota">
+                    <div class="st-quota__item">
+                        <div class="vc-readout">
+                            <span class="vc-label">Letzte 10 Minuten</span>
+                            <span class="vc-readout__value">
+                                <span id="tempStatsApiUsage10Min">–</span><span class="vc-readout__unit">von <span id="tempStatsApiLimit10Min">110</span> Abrufen</span>
+                            </span>
+                        </div>
+                        <div class="vc-meter" id="stMeter10Min" data-tone="accent" role="presentation"><span></span></div>
+                    </div>
+                    <div class="st-quota__item">
+                        <div class="vc-readout">
+                            <span class="vc-label">Letzte 24 Stunden</span>
+                            <span class="vc-readout__value">
+                                <span id="tempStatsApiUsage24Hr">–</span><span class="vc-readout__unit">von <span id="tempStatsApiLimit24Hr">1400</span> Abrufen</span>
+                            </span>
+                        </div>
+                        <div class="vc-meter" id="stMeter24Hr" data-tone="accent" role="presentation"><span></span></div>
+                    </div>
+                </div>
+                <p class="vc-card__note">
+                    Viessmann erlaubt 120 Abrufe in 10 Minuten und 1450 in 24 Stunden. ViCockpit bremst sich selbst bei
+                    <span id="stLimit10MinText">110</span> und <span id="stLimit24HrText">1400</span> Abrufen, damit ein Sicherheitsabstand bleibt.
+                </p>
+            </div>
+        </section>
+    </main>
+
+    <!-- Messages of all actions on this page -->
+
+    <!-- Add an account -->
+    <div class="vc-dialog" id="stAddDialog" role="dialog" aria-modal="true" aria-labelledby="stAddTitle" hidden>
+        <form class="vc-dialog__panel" id="addAccountForm">
+            <div class="vc-dialog__head">
+                <div>
+                    <h2 class="vc-dialog__title" id="stAddTitle">Konto hinzufügen</h2>
+                    <p class="vc-dialog__sub">Die Zugangsdaten werden vor dem Speichern bei Viessmann geprüft.</p>
+                </div>
+                <button type="button" class="vc-btn vc-btn--ghost vc-btn--icon vc-dialog__close" data-st-close aria-label="Schließen">
+                    <svg class="vc-icon"><use href="#vc-i-close"/></svg>
+                </button>
+            </div>
+            <div class="vc-dialog__body">
+                <div class="vc-alert" data-tone="error" id="stAddError" role="alert" hidden>
+                    <svg class="vc-icon"><use href="#vc-i-alert"/></svg><span></span>
+                </div>
+                <div class="vc-fields st-fields">
+                    <label class="vc-field">
+                        <span class="vc-field__label">Name (optional)</span>
+                        <input class="vc-input" type="text" id="accountName" placeholder="z. B. Haupthaus" autocomplete="off">
+                        <span class="vc-field__hint">Ohne Namen wird die E-Mail-Adresse angezeigt.</span>
+                    </label>
+                    <label class="vc-field">
+                        <span class="vc-field__label">E-Mail *</span>
+                        <input class="vc-input" type="email" id="accountEmail" required placeholder="name@example.com" autocomplete="username">
+                        <span class="vc-field__hint">E-Mail-Adresse des ViCare-Kontos</span>
+                    </label>
+                    <label class="vc-field">
+                        <span class="vc-field__label">Passwort *</span>
+                        <input class="vc-input" type="password" id="accountPassword" required autocomplete="current-password">
+                    </label>
+                    <label class="vc-field">
+                        <span class="vc-field__label">Client-ID *</span>
+                        <input class="vc-input vc-mono" type="text" id="accountClientId" required placeholder="z. B. ab123ef4567..." spellcheck="false" autocomplete="off">
+                        <span class="vc-field__hint">Aus dem Viessmann Developer Portal</span>
+                    </label>
+                </div>
+            </div>
+            <div class="vc-dialog__foot">
+                <button type="button" class="vc-btn vc-btn--ghost is-push" data-st-close>Abbrechen</button>
+                <button type="submit" class="vc-btn vc-btn--primary" id="addButton">Konto hinzufügen</button>
+            </div>
+        </form>
+    </div>
+
+    <!-- Confirmation of deleting an account and of the full synchronisation -->
+    <div class="vc-dialog" id="stConfirmDialog" role="alertdialog" aria-modal="true" aria-labelledby="stConfirmTitle" aria-describedby="stConfirmText" hidden>
+        <div class="vc-dialog__panel st-confirm">
+            <div class="vc-dialog__head">
+                <h2 class="vc-dialog__title" id="stConfirmTitle"></h2>
+            </div>
+            <div class="vc-dialog__body" id="stConfirmText"></div>
+            <div class="vc-dialog__foot">
+                <button type="button" class="vc-btn vc-btn--ghost is-push" id="stConfirmCancel">Abbrechen</button>
+                <button type="button" class="vc-btn" id="stConfirmOk"></button>
             </div>
         </div>
     </div>
 
-    <script>
-        async function loadAccounts() {
-            try {
-                const response = await fetch('/api/accounts');
-                if (!response.ok) throw new Error('Fehler beim Laden der Accounts');
-
-                const data = await response.json();
-                renderAccounts(data.accounts || []);
-            } catch (error) {
-                console.error('Error loading accounts:', error);
-                showMessage('Fehler beim Laden der Accounts: ' + error.message, 'error');
-            }
-        }
-
-        function renderAccounts(accounts) {
-            const container = document.getElementById('accountsList');
-
-            if (accounts.length === 0) {
-                container.innerHTML = '<div class="no-accounts">Keine Accounts gespeichert</div>';
-                return;
-            }
-
-            container.innerHTML = accounts.map(account => `
-                <div class="account-card ${account.active ? 'active' : ''}">
-                    <div class="account-info">
-                        <div class="account-name">${account.name || account.email}</div>
-                        <div class="account-email">${account.email}</div>
-                    </div>
-                    <div class="account-actions">
-                        <label class="toggle-switch">
-                            <input type="checkbox" ${account.active ? 'checked' : ''}
-                                   onchange="toggleAccount('${account.id}', this.checked)">
-                            <span class="toggle-slider"></span>
-                        </label>
-                        <button class="btn-delete" onclick="deleteAccount('${account.id}')">Löschen</button>
-                    </div>
-                </div>
-            `).join('');
-        }
-
-        async function toggleAccount(id, active) {
-            try {
-                const response = await fetch('/api/accounts/toggle', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ id, active })
-                });
-
-                const result = await response.json();
-                if (!result.success) throw new Error(result.error || 'Fehler beim Aktivieren/Deaktivieren');
-
-                showMessage(`Account wurde ${active ? 'aktiviert' : 'deaktiviert'}`, 'success');
-                loadAccounts();
-            } catch (error) {
-                console.error('Error toggling account:', error);
-                showMessage('Fehler: ' + error.message, 'error');
-                loadAccounts(); // Reload to reset toggle state
-            }
-        }
-
-        async function deleteAccount(id) {
-            if (!confirm('Möchten Sie diesen Account wirklich löschen?')) return;
-
-            try {
-                const response = await fetch('/api/accounts/delete', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ id })
-                });
-
-                const result = await response.json();
-                if (!result.success) throw new Error(result.error || 'Fehler beim Löschen');
-
-                showMessage('Account wurde gelöscht', 'success');
-                loadAccounts();
-            } catch (error) {
-                console.error('Error deleting account:', error);
-                showMessage('Fehler beim Löschen: ' + error.message, 'error');
-            }
-        }
-
-        document.getElementById('addAccountForm').addEventListener('submit', async (e) => {
-            e.preventDefault();
-
-            const button = document.getElementById('addButton');
-            button.disabled = true;
-            button.textContent = 'Füge hinzu...';
-
-            const accountData = {
-                name: document.getElementById('accountName').value,
-                email: document.getElementById('accountEmail').value,
-                password: document.getElementById('accountPassword').value,
-                clientId: document.getElementById('accountClientId').value,
-                active: true
-            };
-
-            try {
-                const response = await fetch('/api/accounts/add', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(accountData)
-                });
-
-                const result = await response.json();
-                if (!result.success) throw new Error(result.error || 'Fehler beim Hinzufügen');
-
-                showMessage('Account wurde erfolgreich hinzugefügt!', 'success');
-                document.getElementById('addAccountForm').reset();
-                loadAccounts();
-            } catch (error) {
-                console.error('Error adding account:', error);
-                showMessage('Fehler beim Hinzufügen: ' + error.message, 'error');
-            } finally {
-                button.disabled = false;
-                button.textContent = 'Account hinzufügen';
-            }
-        });
-
-        function showMessage(text, type) {
-            const container = document.getElementById('messageContainer');
-            const message = document.createElement('div');
-            message.className = `message ${type}`;
-            message.textContent = text;
-            container.innerHTML = '';
-            container.appendChild(message);
-
-            setTimeout(() => {
-                message.remove();
-            }, 5000);
-        }
-
-        async function startFullSync() {
-            const button = document.getElementById('fullSyncBtn');
-
-            if (!confirm('Möchten Sie eine vollständige Synchronisation starten?\n\nDies holt ALLE verfügbaren Events von der Viessmann API und speichert sie in der Datenbank.\n\nHinweis: Die API liefert typischerweise nur Events der letzten 10-15 Tage.\n\nDieser Vorgang läuft im Hintergrund.')) {
-                return;
-            }
-
-            try {
-                button.disabled = true;
-                button.textContent = '⏳ Synchronisation läuft...';
-
-                const response = await fetch('/api/accounts/fullsync', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ days: 365 })
-                });
-
-                const result = await response.json();
-                if (!result.success) throw new Error(result.error || 'Fehler beim Starten der Synchronisation');
-
-                showMessage('✓ Vollständige Synchronisation wurde gestartet und läuft im Hintergrund.\n\nÜberprüfen Sie die Server-Logs für den Fortschritt.', 'success');
-            } catch (error) {
-                console.error('Error starting full sync:', error);
-                showMessage('Fehler beim Starten der Synchronisation: ' + error.message, 'error');
-            } finally {
-                setTimeout(() => {
-                    button.disabled = false;
-                    button.textContent = '🔄 Vollständige Synchronisation';
-                }, 3000);
-            }
-        }
-
-        // Event Archive Settings
-        async function loadArchiveSettings() {
-            try {
-                const response = await fetch('/api/event-archive/settings');
-                if (!response.ok) throw new Error('Fehler beim Laden der Einstellungen');
-
-                const settings = await response.json();
-                document.getElementById('archiveEnabled').checked = settings.enabled || false;
-                document.getElementById('retentionDays').value = settings.retentionDays || 30;
-                document.getElementById('refreshInterval').value = settings.refreshInterval || 60;
-                document.getElementById('databasePath').value = settings.databasePath || './viessmann_events.db';
-
-                // Update refresh interval in info message
-                const refreshIntervalInfo = document.getElementById('refreshIntervalInfo');
-                if (refreshIntervalInfo) {
-                    refreshIntervalInfo.textContent = settings.refreshInterval || 60;
-                }
-
-                // Update API call estimation
-                updateApiCallEstimation();
-
-                // Toggle settings visibility
-                toggleArchiveSettings(settings.enabled);
-
-                // Load stats if enabled
-                if (settings.enabled) {
-                    loadArchiveStats();
-                }
-            } catch (error) {
-                console.error('Error loading archive settings:', error);
-            }
-        }
-
-        function toggleArchiveSettings(enabled) {
-            const settingsDiv = document.getElementById('archiveSettings');
-            const statsDiv = document.getElementById('archiveStats');
-            settingsDiv.style.display = enabled ? 'block' : 'none';
-            statsDiv.style.display = enabled ? 'block' : 'none';
-        }
-
-        document.getElementById('archiveEnabled').addEventListener('change', (e) => {
-            toggleArchiveSettings(e.target.checked);
-        });
-
-        document.getElementById('archiveSettingsForm').addEventListener('submit', async (e) => {
-            e.preventDefault();
-
-            const button = document.getElementById('saveArchiveButton');
-            button.disabled = true;
-            button.textContent = 'Speichere...';
-
-            const settings = {
-                enabled: document.getElementById('archiveEnabled').checked,
-                retentionDays: parseInt(document.getElementById('retentionDays').value),
-                refreshInterval: parseInt(document.getElementById('refreshInterval').value),
-                databasePath: document.getElementById('databasePath').value
-            };
-
-            try {
-                const response = await fetch('/api/event-archive/settings/set', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(settings)
-                });
-
-                const result = await response.json();
-                if (!result.success) throw new Error(result.error || 'Fehler beim Speichern');
-
-                showMessage('Archivierungs-Einstellungen wurden gespeichert!', 'success');
-
-                // Update refresh interval in info message
-                const refreshIntervalInfo = document.getElementById('refreshIntervalInfo');
-                if (refreshIntervalInfo) {
-                    refreshIntervalInfo.textContent = settings.refreshInterval;
-                }
-
-                // Update API call estimation
-                updateApiCallEstimation();
-
-                // Reload stats
-                if (settings.enabled) {
-                    setTimeout(() => loadArchiveStats(), 1000);
-                }
-            } catch (error) {
-                console.error('Error saving archive settings:', error);
-                showMessage('Fehler beim Speichern: ' + error.message, 'error');
-            } finally {
-                button.disabled = false;
-                button.textContent = 'Einstellungen speichern';
-            }
-        });
-
-        async function loadArchiveStats() {
-            try {
-                const response = await fetch('/api/event-archive/stats');
-                if (!response.ok) throw new Error('Fehler beim Laden der Statistiken');
-
-                const stats = await response.json();
-                document.getElementById('statsSchedulerStatus').textContent =
-                    stats.schedulerRunning ? '✓ Läuft' : '✗ Gestoppt';
-                document.getElementById('statsTotalEvents').textContent =
-                    stats.totalEvents || 0;
-                document.getElementById('statsOldestEvent').textContent =
-                    stats.oldestEvent ? new Date(stats.oldestEvent).toLocaleString('de-DE') : 'Keine Events';
-                document.getElementById('statsDatabasePath').textContent =
-                    stats.databasePath || '-';
-            } catch (error) {
-                console.error('Error loading archive stats:', error);
-            }
-        }
-
-        // Update API call estimation based on refresh interval
-        function updateApiCallEstimation() {
-            const refreshInterval = parseInt(document.getElementById('refreshInterval').value) || 60;
-
-            // Calculate calls per day and per month
-            // Assumes 1 API call per installation per refresh
-            const callsPerDay = Math.round((24 * 60) / refreshInterval);
-            const callsPerMonth = Math.round(callsPerDay * 30);
-
-            // Update UI
-            document.getElementById('estRefreshInterval').textContent = refreshInterval;
-            document.getElementById('estDailyCalls').textContent = callsPerDay;
-            document.getElementById('estMonthlyCalls').textContent = callsPerMonth;
-        }
-
-        // Temperature Logging Settings
-        async function loadTempLogSettings() {
-            try {
-                const response = await fetch('/api/temperature-log/settings');
-                if (!response.ok) throw new Error('Fehler beim Laden der Einstellungen');
-
-                const settings = await response.json();
-                document.getElementById('tempLogEnabled').checked = settings.enabled || false;
-                document.getElementById('tempSampleInterval').value = settings.sample_interval || 5;
-                document.getElementById('tempRetentionDays').value = settings.retention_days || 90;
-
-                // Update sample interval in info message
-                const tempSampleIntervalInfo = document.getElementById('tempSampleIntervalInfo');
-                if (tempSampleIntervalInfo) {
-                    tempSampleIntervalInfo.textContent = settings.sample_interval || 5;
-                }
-
-                // Update API call estimation
-                updateTempApiCallEstimation();
-
-                // Toggle settings visibility
-                toggleTempLogSettings(settings.enabled);
-
-                // Load stats if enabled
-                if (settings.enabled) {
-                    loadTempLogStats();
-                }
-            } catch (error) {
-                console.error('Error loading temperature log settings:', error);
-            }
-        }
-
-        function toggleTempLogSettings(enabled) {
-            const settingsDiv = document.getElementById('tempLogSettings');
-            const statsDiv = document.getElementById('tempLogStats');
-            settingsDiv.style.display = enabled ? 'block' : 'none';
-            statsDiv.style.display = enabled ? 'block' : 'none';
-        }
-
-        document.getElementById('tempLogEnabled').addEventListener('change', (e) => {
-            toggleTempLogSettings(e.target.checked);
-        });
-
-        document.getElementById('tempLogSettingsForm').addEventListener('submit', async (e) => {
-            e.preventDefault();
-
-            const button = document.getElementById('saveTempLogButton');
-            button.disabled = true;
-            button.textContent = 'Speichere...';
-
-            const settings = {
-                enabled: document.getElementById('tempLogEnabled').checked,
-                sample_interval: parseInt(document.getElementById('tempSampleInterval').value),
-                retention_days: parseInt(document.getElementById('tempRetentionDays').value),
-                database_path: document.getElementById('databasePath').value || './viessmann_events.db'
-            };
-
-            try {
-                const response = await fetch('/api/temperature-log/settings/set', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(settings)
-                });
-
-                const result = await response.json();
-                if (!result.success) throw new Error(result.error || 'Fehler beim Speichern');
-
-                showMessage('Temperatur-Logging-Einstellungen wurden gespeichert!', 'success');
-
-                // Update sample interval in info message
-                const tempSampleIntervalInfo = document.getElementById('tempSampleIntervalInfo');
-                if (tempSampleIntervalInfo) {
-                    tempSampleIntervalInfo.textContent = settings.sample_interval;
-                }
-
-                // Update API call estimation
-                updateTempApiCallEstimation();
-
-                // Reload stats
-                if (settings.enabled) {
-                    setTimeout(() => loadTempLogStats(), 1000);
-                }
-            } catch (error) {
-                console.error('Error saving temperature log settings:', error);
-                showMessage('Fehler beim Speichern: ' + error.message, 'error');
-            } finally {
-                button.disabled = false;
-                button.textContent = 'Einstellungen speichern';
-            }
-        });
-
-        async function loadTempLogStats() {
-            try {
-                const response = await fetch('/api/temperature-log/stats');
-                if (!response.ok) throw new Error('Fehler beim Laden der Statistiken');
-
-                const stats = await response.json();
-                document.getElementById('tempStatsSchedulerStatus').textContent =
-                    stats.scheduler_running ? '✓ Läuft' : '✗ Gestoppt';
-                document.getElementById('tempStatsTotalSnapshots').textContent =
-                    stats.total_snapshots || 0;
-                document.getElementById('tempStatsApiUsage10Min').textContent =
-                    stats.api_usage_10min || 0;
-                document.getElementById('tempStatsApiUsage24Hr').textContent =
-                    stats.api_usage_24hr || 0;
-                document.getElementById('tempStatsApiLimit10Min').textContent =
-                    stats.api_limit_10min || 110;
-                document.getElementById('tempStatsApiLimit24Hr').textContent =
-                    stats.api_limit_24hr || 1400;
-            } catch (error) {
-                console.error('Error loading temperature log stats:', error);
-            }
-        }
-
-        // Update temperature logging API call estimation
-        function updateTempApiCallEstimation() {
-            const sampleInterval = parseInt(document.getElementById('tempSampleInterval').value) || 5;
-
-            // Calculate calls per day and per month
-            // Assumes 1 API call per installation per sample
-            const callsPerDay = Math.round((24 * 60) / sampleInterval);
-            const callsPerMonth = Math.round(callsPerDay * 30);
-            const callsPer10Min = Math.round(10 / sampleInterval);
-
-            // Update UI
-            document.getElementById('tempEstSampleInterval').textContent = sampleInterval;
-            document.getElementById('tempEstDailyCalls').textContent = callsPerDay;
-            document.getElementById('tempEstMonthlyCalls').textContent = callsPerMonth.toLocaleString('de-DE');
-            document.getElementById('tempEst10MinCalls').textContent = callsPer10Min;
-        }
-
-        // Initial load
-        loadAccounts();
-        loadArchiveSettings();
-        loadTempLogSettings();
-
-        // Refresh stats every 30 seconds if enabled
-        setInterval(() => {
-            if (document.getElementById('archiveEnabled').checked) {
-                loadArchiveStats();
-            }
-            if (document.getElementById('tempLogEnabled').checked) {
-                loadTempLogStats();
-            }
-        }, 30000);
-    </script>
+    <script src="/static/js/vc-settings.js"></script>
 </body>
 </html>

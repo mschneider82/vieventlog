@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"sort"
 	"strconv"
 	"time"
 )
@@ -206,50 +207,27 @@ func isSupportedDashboardDeviceType(deviceType string) bool {
 	}
 }
 
+// sortDevices gives the devices of an installation a fixed order, heat pump first.
+// They are collected in a map, whose order changes from call to call.
+func sortDevices(devices []Device) {
+	sort.Slice(devices, func(i, j int) bool {
+		return deviceOrder{devices[i].DeviceType, devices[i].ModelID, devices[i].GatewaySerial, devices[i].DeviceID}.
+			before(deviceOrder{devices[j].DeviceType, devices[j].ModelID, devices[j].GatewaySerial, devices[j].DeviceID})
+	})
+}
+
+// sortInstallations orders installations by name, as /api/structure does
+func sortInstallations(installations []DevicesByInstallation) {
+	sort.Slice(installations, func(i, j int) bool {
+		if installations[i].Description != installations[j].Description {
+			return installations[i].Description < installations[j].Description
+		}
+		return installations[i].InstallationID < installations[j].InstallationID
+	})
+}
+
 func devicesHandler(w http.ResponseWriter, r *http.Request) {
-	// Get active accounts and ensure they're authenticated
-	activeAccounts, err := GetActiveAccounts()
-	if err == nil && len(activeAccounts) > 0 {
-		// Authenticate all active accounts to populate accountTokens
-		for _, account := range activeAccounts {
-			_, err := ensureAccountAuthenticated(account)
-			if err != nil {
-				log.Printf("Warning: Failed to authenticate account %s for devices: %v\n", account.Email, err)
-			}
-		}
-	} else if err == nil && len(activeAccounts) == 0 {
-		// Fallback to legacy system
-		if currentCreds != nil {
-			if err := ensureAuthenticated(); err != nil {
-				log.Printf("Warning: Failed to authenticate legacy credentials: %v\n", err)
-			}
-		}
-	}
-
-	// Build a unified installations map from all account tokens
-	// Track which account owns each installation
-	allInstallations := make(map[string]*Installation)
-	installationToAccount := make(map[string]string) // installationID -> accountID
-
-	accountsMutex.RLock()
-	for accountID, token := range accountTokens {
-		for id, installation := range token.Installations {
-			allInstallations[id] = installation
-			installationToAccount[id] = accountID
-		}
-	}
-	accountsMutex.RUnlock()
-
-	// Also include legacy installations
-	if installations != nil {
-		for id, installation := range installations {
-			if _, exists := allInstallations[id]; !exists {
-				allInstallations[id] = installation
-				// Legacy installations don't have an account ID
-				installationToAccount[id] = ""
-			}
-		}
-	}
+	allInstallations, installationToAccount := authenticatedInstallations()
 
 	// Group devices by installation - use gateway data (not events!)
 	devicesByInstallation := make(map[string]map[string]Device)
@@ -327,6 +305,7 @@ func devicesHandler(w http.ResponseWriter, r *http.Request) {
 		for _, device := range devices {
 			deviceList = append(deviceList, device)
 		}
+		sortDevices(deviceList)
 
 		response = append(response, DevicesByInstallation{
 			InstallationID: installID,
@@ -335,6 +314,7 @@ func devicesHandler(w http.ResponseWriter, r *http.Request) {
 			Devices:        deviceList,
 		})
 	}
+	sortInstallations(response)
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(response)
@@ -756,6 +736,7 @@ func vitochargeDevicesHandler(w http.ResponseWriter, r *http.Request) {
 		for _, device := range devices {
 			deviceList = append(deviceList, device)
 		}
+		sortDevices(deviceList)
 
 		response = append(response, DevicesByInstallation{
 			InstallationID: installID,
@@ -764,6 +745,7 @@ func vitochargeDevicesHandler(w http.ResponseWriter, r *http.Request) {
 			Devices:        deviceList,
 		})
 	}
+	sortInstallations(response)
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(response)

@@ -3,160 +3,354 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Skripte - ViEventLog</title>
-    <link rel="stylesheet" href="/static/css/assistant.css">
-    <link rel="stylesheet" href="/static/css/scripts.css">
+    <title>Automatisierung - ViCockpit</title>
+    {{template "vc-head" .}}
+    <link rel="stylesheet" href="/static/css/vc-ui.css">
+    <link rel="stylesheet" href="/static/css/vc-automation.css">
 </head>
-<body>
-    <div class="app">
-        <aside class="sidebar" id="sidebar">
-            <div class="sidebar-top">
-                <div class="row nav-links">
-                    <a href="/" class="back-link">← Events</a>
-                    <a href="/assistant" class="back-link">🤖 Assistent</a>
-                </div>
-                <button class="btn btn-primary btn-block" id="newScriptBtn">+ Neues Skript</button>
+<body class="vc-body vc-page" data-vc-page="{{.Page}}">
+    {{template "vc-shell" .}}
+
+    <!-- Icons that only this page needs (weather, documentation) -->
+    <svg class="vc-sprite" aria-hidden="true" focusable="false">
+        <symbol id="au-i-book" viewBox="0 0 24 24"><path d="M12 6.5c-2-1.3-4.5-1.6-7.5-1v13c3-.6 5.5-.3 7.5 1 2-1.3 4.5-1.6 7.5-1v-13c-3-.6-5.5-.3-7.5 1z"/><path d="M12 6.5v13"/></symbol>
+        <symbol id="au-i-cloud" viewBox="0 0 24 24"><path d="M7.5 18.5H17a3.5 3.5 0 0 0 .6-6.95A5.5 5.5 0 0 0 7 10.4a4.1 4.1 0 0 0 .5 8.1z"/></symbol>
+        <symbol id="au-i-cloud-sun" viewBox="0 0 24 24"><path d="M8.5 3v1.5M3.6 5.1l1.1 1.1M2 10h1.5M13.4 5.1l-1.1 1.1"/><path d="M5.6 11.3a3.3 3.3 0 0 1 5.6-3.2"/><path d="M9.5 19.5h8a3 3 0 0 0 .5-5.96 4.7 4.7 0 0 0-9-.84 3.45 3.45 0 0 0 .5 6.8z"/></symbol>
+        <symbol id="au-i-rain" viewBox="0 0 24 24"><path d="M7.5 15.5H17a3.5 3.5 0 0 0 .6-6.95A5.5 5.5 0 0 0 7 7.4a4.1 4.1 0 0 0 .5 8.1z"/><path d="M8.5 18.5l-1 2.5M12.5 18.5l-1 2.5M16.5 18.5l-1 2.5"/></symbol>
+        <symbol id="au-i-drizzle" viewBox="0 0 24 24"><path d="M7.5 15.5H17a3.5 3.5 0 0 0 .6-6.95A5.5 5.5 0 0 0 7 7.4a4.1 4.1 0 0 0 .5 8.1z"/><path d="M9.5 19v1.5M14.5 19v1.5"/></symbol>
+        <symbol id="au-i-storm" viewBox="0 0 24 24"><path d="M7.5 15.5H17a3.5 3.5 0 0 0 .6-6.95A5.5 5.5 0 0 0 7 7.4a4.1 4.1 0 0 0 .5 8.1z"/><path d="M12.8 13l-2.3 3.5h3L11.3 21"/></symbol>
+        <symbol id="au-i-snow" viewBox="0 0 24 24"><path d="M7.5 15.5H17a3.5 3.5 0 0 0 .6-6.95A5.5 5.5 0 0 0 7 7.4a4.1 4.1 0 0 0 .5 8.1z"/><path d="M8.5 19h.01M12 19h.01M15.5 19h.01M10.2 21.5h.01M13.8 21.5h.01"/></symbol>
+        <symbol id="au-i-fog" viewBox="0 0 24 24"><path d="M4 8.5h16M4 12.5h16M6.5 16.5h11"/></symbol>
+    </svg>
+
+    <main class="vc-main">
+        <div class="vc-pagehead">
+            <div>
+                <div class="vc-eyebrow">Werkzeuge</div>
+                <h1 class="vc-title">Automatisierung</h1>
+                <p class="vc-subtitle">Skripte lesen Werte deiner Anlage und schalten nach Zeitplan.</p>
             </div>
-            <div class="conv-section-title">Skripte</div>
-            <div class="conv-list" id="scriptList"></div>
-            <div class="sidebar-bottom">
-                <button class="btn btn-ghost btn-block" id="weatherBtn">🌤️ Wetter</button>
-                <button class="btn btn-ghost btn-block" id="docsBtn">📖 Dokumentation</button>
-                <div class="version">ViEventLog {{.Version}}</div>
+            <div class="vc-pagehead__actions au-actions">
+                <button type="button" class="vc-btn" id="weatherBtn" title="Wetterdaten für Skripte einrichten">
+                    <svg class="vc-icon"><use href="#au-i-cloud-sun"/></svg><span>Wetter</span>
+                </button>
+                <button type="button" class="vc-btn" id="docsBtn" title="Funktionen und Syntax der Skripte">
+                    <svg class="vc-icon"><use href="#au-i-book"/></svg><span>Dokumentation</span>
+                </button>
+                <a class="vc-btn" id="aiBtn" href="/assistant" title="Skript im Assistenten erstellen oder besprechen">
+                    <svg class="vc-icon"><use href="#vc-i-assistant"/></svg><span>Mit KI erstellen</span>
+                </a>
+                <button type="button" class="vc-btn vc-btn--primary" id="newScriptBtn">
+                    <svg class="vc-icon"><use href="#vc-i-plus"/></svg><span>Neues Skript</span>
+                </button>
             </div>
-        </aside>
+        </div>
 
-        <main class="chat">
-            <header class="chat-header">
-                <button class="btn btn-ghost sidebar-toggle" id="sidebarToggle" title="Skripte">☰</button>
-                <h1>⚙️ Automatisierung</h1>
-                <a class="btn btn-ghost" id="aiBtn" href="/assistant">🤖 Mit KI erstellen</a>
-            </header>
+        <div class="vc-lamps" id="auLamps" role="status" aria-label="Zustand der Skripte" hidden></div>
 
-            <div class="editor-wrap" id="editorWrap">
-                <div class="empty" id="emptyState">
-                    <h2>Skripte automatisieren deine Anlage</h2>
-                    <p>z.B. „Außentemperatur &gt; 18 °C → Warmwasser 50 °C“ oder „täglich um 17 Uhr Warmwasser bereiten“.</p>
-                    <div class="examples">
-                        <div class="example" data-template="outside">🌡️ Warmwasser nach Außentemperatur</div>
-                        <div class="example" data-template="charge">⏰ Täglich 17 Uhr Warmwasser bereiten</div>
-                        <div class="example" data-template="sun">☀️ Warmwasser bei Sonne (Wetter)</div>
-                        <div class="example" data-template="pv">🔌 PV-Überschuss → Warmwasser (evcc)</div>
-                        <div class="example" data-template="filter">🔧 Wartungshinweis Filter (Volumenstrom)</div>
-                        <div class="example" data-template="flowpump">⚠️ Warnung: Volumenstrom trotz Pumpenleistung niedrig</div>
-                        <div class="example" data-template="blank">📝 Leeres Skript</div>
+        <div id="scriptWarnings" class="script-warnings" hidden></div>
+
+        <div class="au-work is-empty" id="auWork">
+            <!-- Script list -->
+            <div class="vc-card au-list" id="sidebar">
+                <div class="vc-card__head">
+                    <svg class="vc-icon"><use href="#vc-i-scripts"/></svg>
+                    <h2 class="vc-card__title">Skripte</h2>
+                    <span class="vc-chip" id="scriptCount" hidden></span>
+                </div>
+                <div class="vc-rows au-items" id="scriptList"></div>
+            </div>
+
+            <div class="au-detail" id="editorWrap">
+                <!-- Start: what scripts are, and the templates a new script begins with -->
+                <div class="vc-card au-start" id="emptyState">
+                    <div class="au-start__lead">
+                        <h2 class="au-start__title">Skripte automatisieren deine Anlage</h2>
+                        <p class="au-start__text">z.B. „Außentemperatur &gt; 18 °C → Warmwasser 50 °C“ oder „täglich um 17 Uhr Warmwasser bereiten“.</p>
                     </div>
+
+                    <ol class="au-steps">
+                        <li class="au-step">
+                            <span class="au-step__no">1</span>
+                            <div>
+                                <strong>Vorlage wählen</strong>
+                                <span>Eine Vorlage öffnet den Editor mit einem fertigen Skript. Es ist noch nicht gespeichert und nicht aktiv.</span>
+                            </div>
+                        </li>
+                        <li class="au-step">
+                            <span class="au-step__no">2</span>
+                            <div>
+                                <strong>Testlauf ohne Aktionen</strong>
+                                <span>Der Testlauf rechnet mit den aktuellen Werten und zeigt, was das Skript tun würde. Geschaltet wird dabei nichts.</span>
+                            </div>
+                        </li>
+                        <li class="au-step">
+                            <span class="au-step__no">3</span>
+                            <div>
+                                <strong>Speichern und aktiv schalten</strong>
+                                <span>Ein aktives Skript läuft nach seinem Zeitplan im Hintergrund. Jeder Lauf mit Änderung oder Fehler steht im Protokoll.</span>
+                            </div>
+                        </li>
+                    </ol>
+
+                    <div>
+                        <div class="vc-label au-start__label">Vorlagen</div>
+                        <div class="au-templates">
+                            <button type="button" class="vc-pick" data-template="outside">
+                                <svg class="vc-icon"><use href="#vc-i-thermometer"/></svg>
+                                <span class="vc-pick__title">Warmwasser nach Außentemperatur</span>
+                                <span class="vc-pick__text">Über 18,5 °C Warmwasser 50 °C, unter 17,5 °C 53 °C. Rechnet mit dem Mittel der letzten 2 Stunden.</span>
+                                <span class="vc-pick__meta">alle 5 Minuten</span>
+                            </button>
+                            <button type="button" class="vc-pick" data-template="charge">
+                                <svg class="vc-icon"><use href="#vc-i-clock"/></svg>
+                                <span class="vc-pick__title">Täglich 17 Uhr Warmwasser bereiten</span>
+                                <span class="vc-pick__text">Startet jeden Tag um 17:00 eine einmalige Warmwasserbereitung.</span>
+                                <span class="vc-pick__meta">täglich 17:00</span>
+                            </button>
+                            <button type="button" class="vc-pick" data-template="sun">
+                                <svg class="vc-icon"><use href="#vc-i-sun"/></svg>
+                                <span class="vc-pick__title">Warmwasser bei Sonne (Wetter)</span>
+                                <span class="vc-pick__text">Bereitet mittags bei sonniger Vorhersage einmal am Tag Warmwasser, z.B. mit PV-Strom. Braucht die Wetterdaten.</span>
+                                <span class="vc-pick__meta">stündlich von 11 bis 14 Uhr</span>
+                            </button>
+                            <button type="button" class="vc-pick" data-template="pv">
+                                <svg class="vc-icon"><use href="#vc-i-energy"/></svg>
+                                <span class="vc-pick__title">PV-Überschuss → Warmwasser (evcc)</span>
+                                <span class="vc-pick__text">Bereitet Warmwasser, wenn evcc seit 30 Minuten mehr als 2 kW Einspeisung meldet.</span>
+                                <span class="vc-pick__meta">alle 5 Minuten</span>
+                            </button>
+                            <button type="button" class="vc-pick" data-template="filter">
+                                <svg class="vc-icon"><use href="#vc-i-filter"/></svg>
+                                <span class="vc-pick__title">Wartungshinweis Filter (Volumenstrom)</span>
+                                <span class="vc-pick__text">Setzt einen Hinweis, wenn der Volumenstrom gegenüber dem Referenzwert um 25 % gesunken ist.</span>
+                                <span class="vc-pick__meta">stündlich</span>
+                            </button>
+                            <button type="button" class="vc-pick" data-template="flowpump">
+                                <svg class="vc-icon"><use href="#vc-i-alert"/></svg>
+                                <span class="vc-pick__title">Warnung: Volumenstrom trotz Pumpenleistung niedrig</span>
+                                <span class="vc-pick__text">Setzt einen Hinweis, wenn der Volumenstrom trotz hoher Pumpenleistung zu niedrig ist.</span>
+                                <span class="vc-pick__meta">alle 15 Minuten</span>
+                            </button>
+                            <button type="button" class="vc-pick" data-template="blank">
+                                <svg class="vc-icon"><use href="#vc-i-edit"/></svg>
+                                <span class="vc-pick__title">Leeres Skript</span>
+                                <span class="vc-pick__text">Beginnt mit einer Zeile, die die Außentemperatur ins Log schreibt.</span>
+                                <span class="vc-pick__meta">alle 5 Minuten</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <p class="vc-card__note">
+                        Alle Funktionen stehen in der <a href="#" id="docsLinkStart">Dokumentation</a>.
+                        Ein Skript lässt sich auch im <a href="/assistant">Assistenten</a> beschreiben und von ihm schreiben.
+                    </p>
                 </div>
 
-                <form class="editor" id="editor" hidden autocomplete="off">
-                    <div class="editor-grid">
-                        <label class="field">Name<input class="input" id="fName" required></label>
-                        <label class="field">Gerät<select class="input" id="fDevice"></select></label>
-                        <label class="field full">Beschreibung<input class="input" id="fDescription" placeholder="optional"></label>
-                        <label class="field">Zeitplan (Cron)
-                            <div class="row">
-                                <input class="input mono" id="fSchedule" placeholder="*/5 * * * *">
-                                <select class="input preset" id="fPreset" title="Vorlagen">
-                                    <option value="">Vorlage …</option>
-                                    <option value="* * * * *">jede Minute</option>
-                                    <option value="*/5 * * * *">alle 5 Minuten</option>
-                                    <option value="*/15 * * * *">alle 15 Minuten</option>
-                                    <option value="0 * * * *">stündlich</option>
-                                    <option value="0 17 * * *">täglich 17:00</option>
-                                    <option value="0 6 * * 1-5">werktags 6:00</option>
-                                </select>
+                <div class="au-view" id="editorView" hidden>
+                    <form class="au-editor" id="editor" autocomplete="off">
+                        <!-- What the script is and when it runs -->
+                        <div class="vc-card">
+                            <div class="vc-card__head au-head">
+                                <button type="button" class="vc-btn vc-btn--sm au-head__list" id="sidebarToggle" title="Skripte">
+                                    <svg class="vc-icon"><use href="#vc-i-menu"/></svg><span>Skripte</span>
+                                </button>
+                                <span class="vc-lamp" id="edLamp"></span>
+                                <h2 class="vc-card__title au-head__title" id="edTitle">Neues Skript</h2>
+                                <span class="vc-chip" id="edState"></span>
+                                <div class="vc-card__actions">
+                                    <label class="vc-switch" title="Läuft automatisch nach Zeitplan">
+                                        <input type="checkbox" id="fEnabled">
+                                        <span class="vc-switch__track"></span>
+                                        <span>Aktiv <small class="au-head__hint">(läuft automatisch nach Zeitplan)</small></span>
+                                    </label>
+                                </div>
                             </div>
-                            <span class="hint" id="nextRuns"></span>
-                        </label>
-                        <label class="check enabled-check"><input type="checkbox" id="fEnabled"> Aktiv (läuft automatisch nach Zeitplan)</label>
-                    </div>
 
-                    <label class="field">Code (<a href="#" id="docsLink">Funktionen &amp; Syntax</a>)
-                        <textarea class="input mono code" id="fCode" spellcheck="false" rows="12"></textarea>
-                    </label>
-
-                    <div class="editor-actions">
-                        <button type="button" class="btn btn-ghost" id="testBtn">▶ Testlauf (ohne Aktionen)</button>
-                        <button type="submit" class="btn btn-primary" id="saveBtn">Speichern</button>
-                        <button type="button" class="btn btn-ghost" id="runBtn" title="Gespeicherte Version sofort mit Aktionen ausführen">⚡ Jetzt ausführen</button>
-                        <span class="status" id="editorStatus"></span>
-                        <button type="button" class="btn btn-ghost danger-text" id="deleteBtn">Löschen</button>
-                    </div>
-
-                    <div class="result" id="result" hidden></div>
-
-                    <details class="ai-panel" id="aiPanel">
-                        <summary>🤖 KI-Hilfe zu diesem Skript</summary>
-                        <div class="ai-body">
-                            <div class="ai-quick">
-                                <button type="button" class="btn btn-ghost btn-small" data-ask="explain">💡 Erklären</button>
-                                <button type="button" class="btn btn-ghost btn-small" data-ask="check">🔍 Prüfen &amp; testen</button>
-                                <button type="button" class="btn btn-ghost btn-small" data-ask="improve">✨ Verbessern</button>
-                                <select class="input ai-model" id="aiModel" title="Modell"></select>
+                            <div class="vc-alert" data-tone="error" id="edError" hidden>
+                                <svg class="vc-icon"><use href="#vc-i-alert"/></svg>
+                                <div><strong>Letzter Fehler</strong><div class="au-alert__text" id="edErrorText"></div></div>
                             </div>
-                            <div class="ai-messages md" id="aiMessages"></div>
-                            <div class="row ai-input">
-                                <input class="input" id="aiQuestion" placeholder="Frage oder Änderungswunsch, z.B. „nur am Wochenende“ …">
-                                <button type="button" class="btn btn-primary" id="aiSend">Fragen</button>
-                                <button type="button" class="btn btn-danger" id="aiStop" hidden>Stopp</button>
+
+                            <div class="vc-fields au-fields">
+                                <label class="vc-field">
+                                    <span class="vc-field__label">Name</span>
+                                    <input class="vc-input" id="fName" required>
+                                </label>
+                                <label class="vc-field">
+                                    <span class="vc-field__label">Gerät</span>
+                                    <select class="vc-select" id="fDevice"></select>
+                                </label>
+                                <label class="vc-field is-wide">
+                                    <span class="vc-field__label">Beschreibung</span>
+                                    <input class="vc-input" id="fDescription" placeholder="optional">
+                                </label>
+                                <div class="vc-field is-wide">
+                                    <label class="vc-field__label" for="fSchedule">Zeitplan (Cron)</label>
+                                    <div class="au-schedule">
+                                        <input class="vc-input vc-mono" id="fSchedule" placeholder="*/5 * * * *">
+                                        <select class="vc-select" id="fPreset" title="Vorlagen" aria-label="Vorlagen für den Zeitplan">
+                                            <option value="">Vorlage …</option>
+                                            <option value="* * * * *">jede Minute</option>
+                                            <option value="*/5 * * * *">alle 5 Minuten</option>
+                                            <option value="*/15 * * * *">alle 15 Minuten</option>
+                                            <option value="0 * * * *">stündlich</option>
+                                            <option value="0 17 * * *">täglich 17:00</option>
+                                            <option value="0 6 * * 1-5">werktags 6:00</option>
+                                        </select>
+                                    </div>
+                                    <span class="vc-field__hint">Fünf Felder: Minute, Stunde, Tag, Monat, Wochentag.</span>
+                                    <span class="vc-field__hint au-next" id="nextRuns"></span>
+                                </div>
                             </div>
                         </div>
-                    </details>
 
-                    <div class="runs-header">
-                        <h3>Protokoll</h3>
-                        <label class="check"><input type="checkbox" id="runsAll"> auch Läufe ohne Änderung</label>
+                        <!-- What the script does -->
+                        <div class="vc-card">
+                            <div class="vc-card__head">
+                                <svg class="vc-icon"><use href="#vc-i-scripts"/></svg>
+                                <label class="vc-card__title" for="fCode">Code</label>
+                                <a class="vc-card__link" href="#" id="docsLink">
+                                    <svg class="vc-icon"><use href="#au-i-book"/></svg>Funktionen &amp; Syntax
+                                </a>
+                            </div>
+                            <textarea class="vc-textarea au-code" id="fCode" spellcheck="false" rows="12"></textarea>
+
+                            <div class="au-bar">
+                                <button type="button" class="vc-btn" id="testBtn">
+                                    <svg class="vc-icon"><use href="#vc-i-play"/></svg><span>Testlauf (ohne Aktionen)</span>
+                                </button>
+                                <button type="submit" class="vc-btn vc-btn--primary" id="saveBtn">Speichern</button>
+                                <button type="button" class="vc-btn" id="runBtn" title="Gespeicherte Version sofort mit Aktionen ausführen">
+                                    <svg class="vc-icon"><use href="#vc-i-energy"/></svg><span>Jetzt ausführen</span>
+                                </button>
+                                <span class="vc-chip" data-tone="warn" id="dirtyChip" hidden>Ungespeicherte Änderungen</span>
+                                <span class="vc-status" id="editorStatus" role="status"></span>
+                                <button type="button" class="vc-btn vc-btn--danger is-push" id="deleteBtn">
+                                    <svg class="vc-icon"><use href="#vc-i-trash"/></svg><span>Löschen</span>
+                                </button>
+                            </div>
+                            <span class="vc-card__note" id="edMeta"></span>
+
+                            <div class="au-result" id="result" hidden></div>
+                        </div>
+                    </form>
+
+                    <!-- Read-only assistant with the script as context -->
+                    <div class="vc-card au-ai">
+                        <details id="aiPanel">
+                            <summary class="au-ai__summary">
+                                <svg class="vc-icon"><use href="#vc-i-assistant"/></svg>
+                                <span class="vc-card__title">KI-Hilfe zu diesem Skript</span>
+                                <span class="au-ai__hint">liest nur, ändert nichts</span>
+                                <svg class="vc-icon au-ai__chevron"><use href="#vc-i-chevron"/></svg>
+                            </summary>
+                            <div class="au-ai__body">
+                                <div class="au-ai__quick">
+                                    <button type="button" class="vc-btn vc-btn--sm" data-ask="explain">Erklären</button>
+                                    <button type="button" class="vc-btn vc-btn--sm" data-ask="check">Prüfen &amp; testen</button>
+                                    <button type="button" class="vc-btn vc-btn--sm" data-ask="improve">Verbessern</button>
+                                    <select class="vc-select vc-select--sm" id="aiModel" title="Modell" aria-label="Modell"></select>
+                                </div>
+                                <div class="au-ai__messages" id="aiMessages"></div>
+                                <div class="au-ai__ask">
+                                    <input class="vc-input" id="aiQuestion" placeholder="Frage oder Änderungswunsch, z.B. „nur am Wochenende“ …" aria-label="Frage an die KI-Hilfe">
+                                    <button type="button" class="vc-btn vc-btn--primary" id="aiSend">Fragen</button>
+                                    <button type="button" class="vc-btn vc-btn--danger" id="aiStop" hidden>
+                                        <svg class="vc-icon"><use href="#vc-i-stop"/></svg><span>Stopp</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </details>
                     </div>
-                    <div class="runs" id="runs"></div>
-                </form>
-            </div>
-        </main>
-    </div>
 
-    <div class="modal" id="docsModal" hidden>
-        <div class="modal-content docs-content">
-            <div class="modal-header">
-                <h2>Skript-Dokumentation</h2>
-                <button class="btn btn-ghost" data-close>✕</button>
+                    <!-- What happened so far -->
+                    <div class="vc-card">
+                        <div class="vc-card__head">
+                            <svg class="vc-icon"><use href="#vc-i-events"/></svg>
+                            <h3 class="vc-card__title">Protokoll</h3>
+                            <div class="vc-card__actions">
+                                <label class="vc-check"><input type="checkbox" id="runsAll"> auch Läufe ohne Änderung</label>
+                            </div>
+                        </div>
+                        <div class="au-runs" id="runs"></div>
+                    </div>
+                </div>
             </div>
-            <div class="modal-body md" id="docsBody">Lade …</div>
+        </div>
+
+        <p class="vc-footnote">ViCockpit {{.Version}}</p>
+    </main>
+
+    <div class="vc-dialog vc-dialog--full" id="docsModal" hidden>
+        <div class="vc-dialog__panel" role="dialog" aria-modal="true" aria-labelledby="docsTitle">
+            <div class="vc-dialog__head">
+                <div>
+                    <h2 class="vc-dialog__title" id="docsTitle">Skript-Dokumentation</h2>
+                    <p class="vc-dialog__sub">Grundlagen, Syntax, alle Funktionen und Beispiele</p>
+                </div>
+                <button type="button" class="vc-btn vc-btn--ghost vc-btn--icon vc-dialog__close" data-close title="Schließen" aria-label="Schließen">
+                    <svg class="vc-icon"><use href="#vc-i-close"/></svg>
+                </button>
+            </div>
+            <div class="vc-dialog__body">
+                <div class="vc-md au-docs" id="docsBody">Lade …</div>
+            </div>
         </div>
     </div>
 
-    <div class="modal" id="weatherModal" hidden>
-        <div class="modal-content">
-            <div class="modal-header">
-                <h2>🌤️ Wetter für Skripte</h2>
-                <button class="btn btn-ghost" data-close>✕</button>
+    <div class="vc-dialog vc-dialog--wide" id="weatherModal" hidden>
+        <div class="vc-dialog__panel" role="dialog" aria-modal="true" aria-labelledby="weatherTitle">
+            <div class="vc-dialog__head">
+                <div>
+                    <h2 class="vc-dialog__title" id="weatherTitle">Wetter für Skripte</h2>
+                    <p class="vc-dialog__sub">Aktuelles Wetter und Vorhersage von OpenWeatherMap</p>
+                </div>
+                <button type="button" class="vc-btn vc-btn--ghost vc-btn--icon vc-dialog__close" data-close title="Schließen" aria-label="Schließen">
+                    <svg class="vc-icon"><use href="#vc-i-close"/></svg>
+                </button>
             </div>
-            <div class="modal-body">
-                <section>
-                    <p class="hint">Wetterdaten von <a href="https://openweathermap.org/api" target="_blank" rel="noopener">OpenWeatherMap</a>
+            <div class="vc-dialog__body">
+                <section class="au-part">
+                    <p class="vc-hint">Wetterdaten von <a href="https://openweathermap.org/api" target="_blank" rel="noopener">OpenWeatherMap</a>
                         für Funktionen wie <code>sunny(3)</code>, <code>forecast("temp", 24, "avg")</code> oder <code>dayForecast(1)</code>.
                         Benötigt einen kostenlosen API-Key (Konto anlegen, unter „API keys“ kopieren). Neue Keys sind erst nach bis zu 2 Stunden aktiv.</p>
-                    <label class="field">API-Key<input type="password" class="input mono" id="wApiKey" autocomplete="off"></label>
-                    <div class="weather-grid">
-                        <label class="field">PLZ oder Ort<input class="input" id="wLocation" placeholder="z.B. 80331 oder München"></label>
-                        <label class="field">Land<input class="input" id="wCountry" placeholder="DE" maxlength="2"></label>
-                        <label class="field">Abruf alle … Minuten<input type="number" class="input" id="wRefresh" min="15" step="15"></label>
+                    <div class="vc-fields au-weather-fields">
+                        <label class="vc-field is-wide">
+                            <span class="vc-field__label">API-Key</span>
+                            <input type="password" class="vc-input vc-mono" id="wApiKey" autocomplete="off">
+                        </label>
+                        <label class="vc-field au-weather-fields__place">
+                            <span class="vc-field__label">PLZ oder Ort</span>
+                            <input class="vc-input" id="wLocation" placeholder="z.B. 80331 oder München">
+                        </label>
+                        <label class="vc-field">
+                            <span class="vc-field__label">Land</span>
+                            <input class="vc-input" id="wCountry" placeholder="DE" maxlength="2">
+                        </label>
+                        <label class="vc-field">
+                            <span class="vc-field__label">Abruf alle … Minuten</span>
+                            <input type="number" class="vc-input" id="wRefresh" min="15" step="15">
+                        </label>
                     </div>
-                    <p class="hint">ViEventLog ruft das Wetter im Hintergrund ab (2 API-Aufrufe je Abruf, bei 60 Minuten 48 pro Tag).
+                    <p class="vc-hint">ViCockpit ruft das Wetter im Hintergrund ab (2 API-Aufrufe je Abruf, bei 60 Minuten 48 pro Tag).
                         Skripte lesen nur aus diesem Cache und belasten die Wetter-API nicht, egal wie oft sie laufen.</p>
                 </section>
-                <section id="wDataSection" hidden>
-                    <h3 id="wTitle"></h3>
-                    <div id="wData"></div>
+                <section class="au-part" id="wDataSection" hidden>
+                    <h3 class="au-part__title" id="wTitle"></h3>
+                    <div class="au-weather" id="wData"></div>
                 </section>
             </div>
-            <div class="modal-footer">
-                <span class="status" id="wStatus"></span>
-                <button class="btn btn-ghost danger-text" id="wRemoveBtn" hidden>Entfernen</button>
-                <button class="btn btn-ghost" data-close>Schließen</button>
-                <button class="btn btn-primary" id="wSaveBtn">Speichern &amp; abrufen</button>
+            <div class="vc-dialog__foot">
+                <span class="vc-status" id="wStatus" role="status"></span>
+                <button type="button" class="vc-btn vc-btn--danger is-push" id="wRemoveBtn" hidden>Entfernen</button>
+                <button type="button" class="vc-btn au-foot__close" data-close>Schließen</button>
+                <button type="button" class="vc-btn vc-btn--primary" id="wSaveBtn">Speichern &amp; abrufen</button>
             </div>
         </div>
     </div>
 
+    <script src="/static/js/script-warnings.js"></script>
     <script src="/static/js/markdown.js"></script>
     <script src="/static/js/scripts.js"></script>
 </body>

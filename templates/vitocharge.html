@@ -3,49 +3,50 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Vitocharge - ViEventLog</title>
-    <link rel="stylesheet" href="/static/css/vitocharge.css">
+    <title>Energie - ViCockpit</title>
+    {{template "vc-head" .}}
+    <link rel="stylesheet" href="/static/css/vc-ui.css">
+    <link rel="stylesheet" href="/static/css/vc-energy.css">
 </head>
-<body>
-    <div class="container">
-        <header>
-            <div class="header-top">
-                <div>
-                    <h1>⚡ Vitocharge VX3</h1>
-                    <div class="breadcrumb">
-                        <a href="/">← Events</a>
-                        <span>/</span>
-                        <a href="/dashboard">Dashboard</a>
-                        <span>/</span>
-                        <span id="currentInstallation">Loading...</span>
-                    </div>
-                </div>
-                <div class="last-update">
-                    Letzte Aktualisierung: <span id="lastUpdate">-</span>
-                </div>
-            </div>
-        </header>
+<body class="vc-body vc-page" data-vc-page="{{.Page}}">
+    {{template "vc-shell" .}}
 
-        <div class="controls">
-            <div class="install-select">
-                <label>Installation:</label>
-                <select id="installationSelect">
-                    <option>Lade...</option>
-                </select>
+    <!-- Symbols of this page that the shared sprite does not have -->
+    <svg class="vc-sprite" aria-hidden="true" focusable="false">
+        <symbol id="en-i-solar" viewBox="0 0 24 24"><path d="M5.5 5.5h13l2 10h-17z"/><path d="M12 5.5v10M4.5 10.5h15M12 15.5v4M8.5 19.5h7"/></symbol>
+        <symbol id="en-i-grid" viewBox="0 0 24 24"><path d="M9 20.5l3-17 3 17"/><path d="M5 8h14M7 12.5h10M5 8v2M19 8v2M10 16.5h4"/></symbol>
+        <symbol id="en-i-inverter" viewBox="0 0 24 24"><rect x="4" y="4.5" width="16" height="15" rx="2"/><path d="M19 5.5L5 18.5"/><path d="M7 8h4M7 10.5h4"/><path d="M12.5 16c.75-1.6 1.75-1.6 2.5 0s1.75 1.6 2.5 0"/></symbol>
+        <symbol id="en-i-wallbox" viewBox="0 0 24 24"><rect x="4.5" y="3.5" width="9" height="17" rx="1.5"/><path d="M9.75 7.5l-2 3.5h2.5l-2 3.5"/><path d="M13.5 9.5h1.25a1.5 1.5 0 0 1 1.5 1.5v5.25a1.5 1.5 0 0 0 3 0V10l-2-2.5"/></symbol>
+    </svg>
+
+    <main class="vc-main">
+        <div class="vc-pagehead">
+            <div>
+                <div class="vc-eyebrow">Energie</div>
+                <h1 class="vc-title" id="currentInstallation">Energie</h1>
+                <p class="vc-subtitle" id="installationLocation"></p>
             </div>
-            <div style="display: flex; gap: 10px;">
-                <button id="refreshBtn">🔄 Aktualisieren</button>
-                <a href="/smartclimate" style="padding: 10px 20px; border: none; border-radius: 6px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; font-weight: 600; text-decoration: none; display: inline-block;">🏠 SmartClimate</a>
-                <a href="/vitovent" style="padding: 10px 20px; border: none; border-radius: 6px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; font-weight: 600; text-decoration: none; display: inline-block;">🌬️ Vitovent</a>
+            <div class="vc-pagehead__actions">
+                <span class="vc-stamp">Stand <span id="lastUpdate">–</span></span>
+                <button type="button" class="vc-btn" id="refreshBtn" title="Werte neu vom Gerät laden">
+                    <svg class="vc-icon"><use href="#vc-i-refresh"/></svg><span>Aktualisieren</span>
+                </button>
             </div>
         </div>
 
-        <div id="errorContainer"></div>
-        <div id="vitochargeContent" class="loading">
-            <div class="spinner"></div>
-            <p>Lade Vitocharge-Daten...</p>
+        <div class="vc-lamps" id="enLamps" role="status" aria-label="Zustand des Energiesystems" hidden></div>
+
+        <!-- Filled by vitocharge.js: energy flow, photovoltaics, battery, grid, wallbox, device -->
+        <div class="en-page">
+            <div id="vitochargeContent" class="en-grid">
+                <section class="vc-card en-full en-loading">
+                    <span class="vc-spinner"></span>
+                    <p>Energiedaten werden geladen …</p>
+                </section>
+            </div>
         </div>
-    </div>
+    </main>
+
 
     <script src="/static/js/vitocharge.js"></script>
 </body>

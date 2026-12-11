@@ -17,14 +17,34 @@ type TemplateData struct {
 	Version string
 	Commit  string
 	Date    string
+	// Page is the key of the active navigation entry (see templates/partials/shell.html)
+	Page string
+	// CredentialsInKeyring is false in builds without keyring (tag nokeyring): a login on
+	// the login page then lasts until the next restart only.
+	CredentialsInKeyring bool
 }
 
 // newTemplateData creates a new TemplateData with version information
 func newTemplateData() TemplateData {
 	return TemplateData{
-		Version: version,
-		Commit:  commit,
-		Date:    date,
+		Version:              version,
+		Commit:               commit,
+		Date:                 date,
+		CredentialsInKeyring: credentialsInKeyring,
+	}
+}
+
+// renderPage renders a page template together with the shared partials (head, navigation)
+func renderPage(w http.ResponseWriter, name, page string) {
+	tmpl, err := template.ParseFS(pagesFS, "templates/partials/*.html", "templates/"+name)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	data := newTemplateData()
+	data.Page = page
+	if err := tmpl.ExecuteTemplate(w, name, data); err != nil {
+		log.Printf("Error rendering %s: %v\n", name, err)
 	}
 }
 
@@ -32,82 +52,58 @@ func newTemplateData() TemplateData {
 // Page Handlers
 // ============================================================================
 
+// indexHandler serves the overview as start page. The event log, the start page
+// of earlier versions, is available at /events.
 func indexHandler(w http.ResponseWriter, r *http.Request) {
-	// Check if credentials are available
-	if currentCreds == nil {
+	if r.URL.Path != "/" {
+		http.NotFound(w, r)
+		return
+	}
+
+	// The login page is only needed while no ViCare access is known at all: neither the
+	// credentials of earlier versions nor an account of the account list
+	if currentCreds == nil && !hasAccounts() {
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 		return
 	}
 
-	tmpl, err := template.ParseFS(templatesFS, "templates/index.html")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	tmpl.Execute(w, newTemplateData())
+	renderPage(w, "overview.html", "overview")
+}
+
+func overviewPageHandler(w http.ResponseWriter, r *http.Request) {
+	renderPage(w, "overview.html", "overview")
+}
+
+func eventsPageHandler(w http.ResponseWriter, r *http.Request) {
+	renderPage(w, "index.html", "events")
 }
 
 func loginPageHandler(w http.ResponseWriter, r *http.Request) {
-	tmpl, err := template.ParseFS(templatesFS, "templates/login.html")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	tmpl.Execute(w, newTemplateData())
+	renderPage(w, "login.html", "login")
 }
 
 func dashboardPageHandler(w http.ResponseWriter, r *http.Request) {
-	tmpl, err := template.ParseFS(templatesFS, "templates/dashboard.html")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	tmpl.Execute(w, newTemplateData())
+	renderPage(w, "dashboard.html", "heating")
 }
 
 func assistantPageHandler(w http.ResponseWriter, r *http.Request) {
-	tmpl, err := template.ParseFS(templatesFS, "templates/assistant.html")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	tmpl.Execute(w, newTemplateData())
+	renderPage(w, "assistant.html", "assistant")
 }
 
 func accountsPageHandler(w http.ResponseWriter, r *http.Request) {
-	tmpl, err := template.ParseFS(templatesFS, "templates/accounts.html")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	tmpl.Execute(w, newTemplateData())
+	renderPage(w, "accounts.html", "accounts")
 }
 
 func smartClimatePageHandler(w http.ResponseWriter, r *http.Request) {
-	tmpl, err := template.ParseFS(templatesFS, "templates/smartclimate.html")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	tmpl.Execute(w, newTemplateData())
+	renderPage(w, "smartclimate.html", "rooms")
 }
 
 func vitochargePageHandler(w http.ResponseWriter, r *http.Request) {
-	tmpl, err := template.ParseFS(templatesFS, "templates/vitocharge.html")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	tmpl.Execute(w, newTemplateData())
+	renderPage(w, "vitocharge.html", "energy")
 }
 
 func apiTestPageHandler(w http.ResponseWriter, r *http.Request) {
-	tmpl, err := template.ParseFS(templatesFS, "templates/apitest.html")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	tmpl.Execute(w, newTemplateData())
+	renderPage(w, "apitest.html", "apitest")
 }
 
 // ============================================================================
@@ -157,10 +153,12 @@ func loginHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Save credentials to keyring
+	stored := false
 	if err := SaveCredentials(*testCreds); err != nil {
 		log.Printf("Warning: Failed to save credentials to keyring: %v\n", err)
 		// Continue anyway - credentials are valid
 	} else {
+		stored = true
 		log.Println("Credentials successfully saved to keyring")
 	}
 
@@ -176,6 +174,7 @@ func loginHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(LoginResponse{
 		Success: true,
+		Stored:  stored,
 	})
 }
 

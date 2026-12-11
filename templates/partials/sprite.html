@@ -1,0 +1,61 @@
+{{/* Shared icons, used as <svg class="vc-icon"><use href="#vc-i-NAME"/></svg>.
+     The navigation includes them; pages without navigation (login) include them directly. */}}
+{{define "vc-sprite"}}
+    <svg class="vc-sprite" aria-hidden="true" focusable="false">
+        <symbol id="vc-i-overview" viewBox="0 0 24 24"><path d="M4.5 15a7.5 7.5 0 1 1 15 0"/><path d="M12 15l3.5-4.5"/><path d="M4.5 19h15"/></symbol>
+        <symbol id="vc-i-heating" viewBox="0 0 24 24"><path d="M12 21a5.5 5.5 0 0 1-5.5-5.5c0-2.2 1.2-3.6 2.3-4.9.5 1.4 1.2 2.1 2 2.2-.3-3.3.9-6.2 3-8.3.3 3.2 3.7 5.4 3.7 11A5.5 5.5 0 0 1 12 21z"/></symbol>
+        <symbol id="vc-i-water" viewBox="0 0 24 24"><path d="M12 3.5c3 3.7 5.5 6.7 5.5 10a5.5 5.5 0 0 1-11 0c0-3.3 2.5-6.3 5.5-10z"/></symbol>
+        <symbol id="vc-i-rooms" viewBox="0 0 24 24"><path d="M4 11.5L12 4.5l8 7"/><path d="M6.5 10v9.5h11V10"/><path d="M10 19.5v-5h4v5"/></symbol>
+        <symbol id="vc-i-ventilation" viewBox="0 0 24 24"><path d="M3.5 9H13a2.75 2.75 0 1 0-2.75-2.75"/><path d="M3.5 13h13.75a2.75 2.75 0 1 1-2.75 2.75"/><path d="M3.5 17H9"/></symbol>
+        <symbol id="vc-i-energy" viewBox="0 0 24 24"><path d="M13 3.5L5.5 13.5H11l-1 7 7.5-10H12l1-7z"/></symbol>
+        <symbol id="vc-i-events" viewBox="0 0 24 24"><path d="M9 6.5h11M9 12h11M9 17.5h11"/><path d="M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/></symbol>
+        <symbol id="vc-i-scripts" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M7.5 10l2.5 2.25-2.5 2.25M12.5 14.5h4"/></symbol>
+        <symbol id="vc-i-assistant" viewBox="0 0 24 24"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-7l-4.5 3.5v-3.5H5A1.5 1.5 0 0 1 3.5 15V7A1.5 1.5 0 0 1 5 5.5z"/></symbol>
+        <symbol id="vc-i-accounts" viewBox="0 0 24 24"><path d="M4 7.5h8M16 7.5h4M4 16.5h4M12 16.5h8"/><circle cx="14" cy="7.5" r="2"/><circle cx="10" cy="16.5" r="2"/></symbol>
+        <symbol id="vc-i-apitest" viewBox="0 0 24 24"><path d="M9.5 3.5h5M10.5 3.5V9L5.3 18a1.7 1.7 0 0 0 1.5 2.5h10.4a1.7 1.7 0 0 0 1.5-2.5L13.5 9V3.5"/></symbol>
+        <symbol id="vc-i-gateway" viewBox="0 0 24 24"><rect x="4" y="13" width="16" height="6" rx="1.5"/><path d="M8 16h.01M12 13V8.5M9 6.5a4.2 4.2 0 0 1 6 0"/></symbol>
+        <symbol id="vc-i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+        <symbol id="vc-i-chevron" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></symbol>
+        <symbol id="vc-i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13.5 6.5L19 12l-5.5 5.5"/></symbol>
+        <symbol id="vc-i-chevron-left" viewBox="0 0 24 24"><path d="M14.5 7l-5 5 5 5"/></symbol>
+        <symbol id="vc-i-chevron-right" viewBox="0 0 24 24"><path d="M9.5 7l5 5-5 5"/></symbol>
+        <symbol id="vc-i-chevrons-left" viewBox="0 0 24 24"><path d="M11.5 7l-5 5 5 5M17.5 7l-5 5 5 5"/></symbol>
+        <symbol id="vc-i-chevrons-right" viewBox="0 0 24 24"><path d="M6.5 7l5 5-5 5M12.5 7l5 5-5 5"/></symbol>
+        <symbol id="vc-i-center" viewBox="0 0 24 24"><path d="M3.5 12h5.5M6.5 9.5L9 12l-2.5 2.5M20.5 12H15M17.5 9.5L15 12l2.5 2.5M12 5.5v13"/></symbol>
+        <symbol id="vc-i-expand" viewBox="0 0 24 24"><path d="M4 12h16M7 8.5L3.5 12 7 15.5M17 8.5l3.5 3.5-3.5 3.5"/></symbol>
+        <symbol id="vc-i-sidebar" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15"/></symbol>
+        <symbol id="vc-i-refresh" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 0 1 12.8-5.3L19.5 9"/><path d="M19.5 4.5V9H15"/><path d="M19.5 12a7.5 7.5 0 0 1-12.8 5.3L4.5 15"/><path d="M4.5 19.5V15H9"/></symbol>
+        <symbol id="vc-i-alert" viewBox="0 0 24 24"><path d="M12 4.5l8.5 15h-17z"/><path d="M12 10v4.5M12 17.5h.01"/></symbol>
+        <symbol id="vc-i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6L18 18M6 18l1.4-1.4M16.6 7.4L18 6"/></symbol>
+        <symbol id="vc-i-moon" viewBox="0 0 24 24"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/></symbol>
+        <symbol id="vc-i-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16M12 8.5h7M12 12h8M12 15.5h7"/></symbol>
+        <symbol id="vc-i-settings" viewBox="0 0 24 24"><path d="M6 4v6M6 14v6M12 4v2M12 10v10M18 4v9M18 17v3"/><circle cx="6" cy="12" r="2"/><circle cx="12" cy="8" r="2"/><circle cx="18" cy="15" r="2"/></symbol>
+        <symbol id="vc-i-edit" viewBox="0 0 24 24"><path d="M4.5 19.5l1-4L16 5a1.8 1.8 0 0 1 2.5 0l.5.5a1.8 1.8 0 0 1 0 2.5L8.5 18.5z"/><path d="M14.5 6.5l3 3"/></symbol>
+        <symbol id="vc-i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+        <symbol id="vc-i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+        <symbol id="vc-i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+        <symbol id="vc-i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5"/></symbol>
+        <symbol id="vc-i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M4.5 19.5h15"/></symbol>
+        <symbol id="vc-i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></symbol>
+        <symbol id="vc-i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></symbol>
+        <symbol id="vc-i-calendar" viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></symbol>
+        <symbol id="vc-i-pulse" viewBox="0 0 24 24"><path d="M3.5 12h4l2.5-6 4 12 2.5-6h4"/></symbol>
+        <symbol id="vc-i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></symbol>
+        <symbol id="vc-i-filter" viewBox="0 0 24 24"><path d="M4 5.5h16l-6 7.5v5l-4 2v-7z"/></symbol>
+        <symbol id="vc-i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.5h.01"/></symbol>
+        <symbol id="vc-i-play" viewBox="0 0 24 24"><path d="M7.5 5l11 7-11 7z"/></symbol>
+        <symbol id="vc-i-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/></symbol>
+        <symbol id="vc-i-send" viewBox="0 0 24 24"><path d="M20 4L3.5 10.5l6.5 3 3 6.5z"/><path d="M10 13.5L20 4"/></symbol>
+        <symbol id="vc-i-eye" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.5"/></symbol>
+        <symbol id="vc-i-thermometer" viewBox="0 0 24 24"><path d="M10 14.5V5.5a2 2 0 1 1 4 0v9a4 4 0 1 1-4 0z"/><path d="M12 17.5h.01"/></symbol>
+        <symbol id="vc-i-fan" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.5"/><path d="M12 10.5c-1-3-.5-6 2-6.5 2 0 2.5 3 0 5.5M13.5 12c3-1 6-.5 6.5 2 0 2-3 2.5-5.5 0M12 13.5c1 3 .5 6-2 6.5-2 0-2.5-3 0-5.5M10.5 12c-3 1-6 .5-6.5-2 0-2 3-2.5 5.5 0"/></symbol>
+        <symbol id="vc-i-battery" viewBox="0 0 24 24"><rect x="3.5" y="7.5" width="15" height="9" rx="2"/><path d="M21 10.5v3M7 10.5v3M10.5 10.5v3"/></symbol>
+        <symbol id="vc-i-chart" viewBox="0 0 24 24"><path d="M4.5 4.5v15h15"/><path d="M8 15l3.5-4 3 2.5 4.5-6"/></symbol>
+        <symbol id="vc-i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c1-3.5 3.8-5 7-5s6 1.5 7 5"/></symbol>
+        <symbol id="vc-i-lock" viewBox="0 0 24 24"><rect x="5.5" y="10.5" width="13" height="9" rx="2"/><path d="M8.5 10.5v-3a3.5 3.5 0 0 1 7 0v3"/></symbol>
+        <symbol id="vc-i-more" viewBox="0 0 24 24"><path d="M12 6h.01M12 12h.01M12 18h.01"/></symbol>
+        <symbol id="vc-i-wrench" viewBox="0 0 24 24"><path d="M14.5 6.5a4 4 0 0 0-5.2 5.2L4 17l3 3 5.3-5.3a4 4 0 0 0 5.2-5.2L15 12l-3-3z"/></symbol>
+        <symbol id="vc-i-wifi" viewBox="0 0 24 24"><path d="M4.5 10a11 11 0 0 1 15 0M7.5 13.2a6.5 6.5 0 0 1 9 0M10.3 16.3a2.5 2.5 0 0 1 3.4 0"/><path d="M12 19h.01"/></symbol>
+        <symbol id="vc-i-code" viewBox="0 0 24 24"><path d="M9.5 4.5c-2 0-2.5 1-2.5 2.5v2.5c0 1.5-1 2.5-2.5 2.5 1.5 0 2.5 1 2.5 2.5V17c0 1.5.5 2.5 2.5 2.5"/><path d="M14.5 4.5c2 0 2.5 1 2.5 2.5v2.5c0 1.5 1 2.5 2.5 2.5-1.5 0-2.5 1-2.5 2.5V17c0 1.5-.5 2.5-2.5 2.5"/></symbol>
+    </svg>
+{{end}}

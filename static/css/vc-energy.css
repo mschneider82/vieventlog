@@ -1,0 +1,318 @@
+/* ViCockpit energy page (/vitocharge). Page-specific rules, prefix en-.
+ *
+ * Components come from vc-ui.css, colours from vc-tokens.css. Measured values use the
+ * strong text colour. The domain colours appear only where they tell the kinds of
+ * energy apart: photovoltaics, battery (charging, discharging), grid and consumption.
+ */
+
+/* --- Layout: large cards left, small ones right ------------------------------------ */
+
+/* The columns follow the width of the content, which also depends on the navigation */
+.en-page { container: en-page / inline-size; }
+
+.en-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-4);
+}
+
+.en-col {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-width: 0;
+}
+
+.en-grid > .en-full { grid-column: 1 / -1; }
+
+.en-grid .vc-card { animation: vc-rise 0.35s var(--ease-standard) both; }
+
+/* Order of the cards once the columns dissolve on narrow windows */
+.en-grid [data-card="flow"] { order: 1; }
+.en-grid [data-card="pv"] { order: 2; }
+.en-grid [data-card="battery"] { order: 3; }
+.en-grid [data-card="grid"] { order: 4; }
+.en-grid [data-card="wallbox"] { order: 5; }
+.en-grid [data-card="modules"] { order: 6; }
+.en-grid [data-card="device"] { order: 7; }
+
+/* --- Energy flow: generation and storage left, consumption and grid right ------------- */
+
+.en-flowbox { container-type: inline-size; }
+
+.en-flow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(28px, 0.4fr) minmax(0, 0.95fr) minmax(28px, 0.4fr) minmax(0, 1fr);
+    grid-template-areas:
+        "side-a  .     .    .       side-b"
+        "pv      l-pv  core l-house house"
+        "battery l-bat core l-grid  grid";
+    gap: var(--space-2) 0;
+}
+
+.en-flow__side { padding: 0 2px; }
+.en-flow__side[data-side="a"] { grid-area: side-a; }
+.en-flow__side[data-side="b"] { grid-area: side-b; text-align: right; }
+
+.en-node,
+.en-core {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface-alt);
+}
+
+.en-node[data-node="pv"] { grid-area: pv; }
+.en-node[data-node="battery"] { grid-area: battery; }
+.en-node[data-node="house"] { grid-area: house; }
+.en-node[data-node="grid"] { grid-area: grid; }
+
+.en-node__label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.en-node__label .vc-icon { width: 18px; height: 18px; color: var(--color-text-muted); }
+
+.en-node__label .vc-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* The symbol carries the colour of its kind of energy, as the streams do */
+.en-node[data-node="pv"] .en-node__label .vc-icon { color: var(--color-pv); }
+.en-node[data-node="battery"] .en-node__label .vc-icon { color: var(--color-battery); }
+.en-node[data-node="house"] .en-node__label .vc-icon { color: var(--color-energy-power); }
+.en-node[data-node="grid"] .en-node__label .vc-icon { color: var(--color-grid); }
+
+.en-node__value {
+    font-size: var(--text-2xl);
+    font-weight: var(--weight-medium);
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+    color: var(--color-actual);
+    white-space: nowrap;
+}
+
+.en-node__value.is-missing { color: var(--color-text-disabled); }
+
+.en-node__unit {
+    margin-left: 3px;
+    font-size: 0.55em;
+    font-weight: var(--weight-normal);
+    letter-spacing: 0;
+    color: var(--color-text-muted);
+}
+
+.en-node__sub {
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+}
+
+.en-node__sub strong {
+    font-weight: var(--weight-semibold);
+    color: var(--color-actual);
+}
+
+/* A consumer inside the house that reports its own power: the wallbox */
+.en-node__part {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px var(--space-2);
+    margin-top: var(--space-2);
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--color-border-subtle);
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+}
+
+.en-node__part .vc-icon { width: 16px; height: 16px; }
+.en-node__part[data-active] .vc-icon { color: var(--color-charging); }
+
+.en-node__part strong {
+    margin-left: auto;
+    font-weight: var(--weight-semibold);
+    color: var(--color-actual);
+    white-space: nowrap;
+}
+
+/* The inverter sits between the direct current side and the house */
+.en-core {
+    grid-area: core;
+    align-items: center;
+    justify-content: center;
+    border-color: var(--color-border-strong);
+    background: var(--color-surface-sunken);
+    text-align: center;
+}
+
+.en-core > .vc-icon {
+    width: 24px;
+    height: 24px;
+    margin-bottom: var(--space-1);
+    color: var(--color-text-faint);
+}
+
+/* A stream between two tiles. data-flow: fwd (left to right, on narrow cards top to
+   bottom), rev (the other way) */
+.en-link[data-link="pv"] { grid-area: l-pv; }
+.en-link[data-link="battery"] { grid-area: l-bat; }
+.en-link[data-link="house"] { grid-area: l-house; }
+.en-link[data-link="grid"] { grid-area: l-grid; }
+
+/* A stream that carries power runs in the colour of its energy */
+.en-link[data-kind="pv"] { --flowlink-color: var(--color-pv); }
+.en-link[data-kind="charging"] { --flowlink-color: var(--color-charging); }
+.en-link[data-kind="discharging"] { --flowlink-color: var(--color-discharging); }
+.en-link[data-kind="house"] { --flowlink-color: var(--color-energy-power); }
+.en-link[data-kind="grid"] { --flowlink-color: var(--color-grid); }
+
+@keyframes en-stream-down { to { background-position: 0 12px; } }
+
+/* Narrow card: the inverter as a band in the middle, the streams run up and down */
+@container (max-width: 520px) {
+    .en-flow {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        grid-template-areas:
+            "pv      battery"
+            "l-pv    l-bat"
+            "core    core"
+            "l-house l-grid"
+            "house   grid";
+        gap: 0 var(--space-2);
+    }
+
+    .en-flow__side { display: none; }
+
+    .en-node,
+    .en-core { padding: var(--space-3); }
+
+    .en-node__value { font-size: var(--text-xl); }
+
+    .en-core {
+        flex-flow: row wrap;
+        gap: var(--space-1) var(--space-3);
+    }
+
+    .en-core > .vc-icon { margin-bottom: 0; }
+
+    .en-link { height: 34px; }
+
+    .en-link::before {
+        width: 2px;
+        height: 100%;
+    }
+
+    .en-link .vc-flowlink__head::before { transform: translateY(-2px) rotate(135deg); }
+    .en-link[data-flow="rev"] .vc-flowlink__head::before { transform: translateY(2px) rotate(315deg); }
+
+    .en-link[data-running]::before {
+        background: linear-gradient(180deg, currentColor 50%, transparent 50%) 0 0 / 100% 12px repeat-y;
+        animation-name: en-stream-down;
+    }
+}
+
+/* --- Cards: leading value, secondary values, table of strings or phases ----------------- */
+
+.en-lead .vc-meter,
+.en-lead .vc-tape { margin-top: var(--space-2); }
+
+.en-lead .vc-readout__sub { margin-top: var(--space-1); }
+
+.en-meter--pv > span { background: var(--color-pv); }
+
+.en-figures {
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--color-border-subtle);
+}
+
+/* State of charge: the fill is the battery, the mark the reserve for backup power */
+.en-soc .vc-tape { height: 10px; margin-bottom: var(--space-2); }
+.en-soc .vc-tape__fill { background: var(--color-battery); }
+
+.en-block {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--color-border-subtle);
+    container-type: inline-size;
+}
+
+/* Table with the quantities as rows and the strings or phases as columns */
+.en-matrix { table-layout: fixed; }
+.en-matrix col:first-child { width: 34%; }
+
+.en-matrix thead th { text-align: right; }
+.en-matrix thead th:first-child { text-align: left; }
+
+/* The table is flush with the other content of the card */
+.en-matrix th:first-child { padding-left: 0; }
+.en-matrix th:last-child,
+.en-matrix td:last-child { padding-right: 0; }
+.en-matrix thead .vc-state { justify-content: flex-end; }
+
+.en-matrix th[scope="row"] {
+    border-bottom: 1px solid var(--color-border-subtle);
+    color: var(--color-text-muted);
+    font-size: var(--text-md);
+    font-weight: var(--weight-normal);
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.en-matrix tr:last-child th[scope="row"] { border-bottom: 0; }
+
+.en-matrix th[scope="row"] small {
+    margin-left: var(--space-1);
+    font-size: var(--text-sm);
+    color: var(--color-text-faint);
+}
+
+.en-matrix td.is-missing { color: var(--color-text-disabled); }
+
+/* In a narrow table the columns are numbered only, the title of the block names them */
+@container (max-width: 480px) {
+    .en-matrix__long { display: none; }
+}
+
+/* --- Battery modules ---------------------------------------------------------------------- */
+
+.en-module .vc-row__sub { font-family: var(--font-mono); font-size: var(--text-xs); }
+
+/* --- Loading (empty and error: .vc-state in vc-ui.css) --------------------------------------------------------- */
+
+.en-loading { flex-direction: row; align-items: center; gap: var(--space-3); color: var(--color-text-muted); }
+
+/* --- Narrow windows ------------------------------------------------------------------------ */
+
+@container en-page (max-width: 900px) {
+    .en-grid { grid-template-columns: minmax(0, 1fr); }
+    .en-col { display: contents; }
+}
+
+@media (max-width: 700px) {
+    .vc-pagehead__actions { width: 100%; justify-content: space-between; }
+    #enLamps .vc-lampbox__value { white-space: normal; }
+    .en-matrix th:not(:first-child),
+    .en-matrix td:not(:last-child) { padding-left: var(--space-2); }
+    .en-matrix th:not(:last-child),
+    .en-matrix td:not(:last-child) { padding-right: var(--space-2); }
+    .en-matrix col:first-child { width: 38%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .en-grid .vc-card,
+    .en-link[data-running]::before { animation: none; }
+}

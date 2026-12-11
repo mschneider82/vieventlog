@@ -1,43 +1,79 @@
-# ViEventLog
+# ViCockpit
 
-Ein benutzerfreundlicher Web-Viewer zur Visualisierung und Analyse von Betriebszuständen und Events Ihrer Viessmann Heizungsanlage über die Viessmann Developer API.
+**Früher ViEventLog.** Ein Web-Cockpit für Viessmann-Heizungsanlagen über die Viessmann Developer API: Ereignisprotokoll, Live-Werte und Steuerung der Heizung, Verlauf und Verbrauch, Räume, Lüftung, PV und Batterie, Automatisierung mit Skripten und ein KI-Assistent. Hell und dunkel, am Rechner und am Telefon.
+
+> ViCockpit ist ein inoffizielles Community-Projekt und steht in keiner Verbindung zu Viessmann. ViCare und ViGuide sind Marken von Viessmann.
 
 ## Hintergrund
 
-Mit der [Abschaltung von ViGuide](https://community.viessmann.de/t5/Konnektivitaet/Bekanntmachung-Abschaltung-von-ViGuide-fuer-ViCare-Benutzer/td-p/433964) durch Viessmann verlieren Anlageneigentümer die bisherige Möglichkeit, das Event-Log ihrer Heizung einzusehen. ViEventLog bietet hier eine moderne Alternative und macht diese wichtigen Informationen wieder zugänglich.
+Mit der [Abschaltung von ViGuide](https://community.viessmann.de/t5/Konnektivitaet/Bekanntmachung-Abschaltung-von-ViGuide-fuer-ViCare-Benutzer/td-p/433964) durch Viessmann verlieren Anlageneigentümer die bisherige Möglichkeit, das Event-Log ihrer Heizung einzusehen. ViCockpit macht diese Informationen wieder zugänglich und zeigt dazu den Zustand der ganzen Anlage.
 
 **Entwicklungshinweis:** Dieses Projekt wurde mit Unterstützung von AI entwickelt und steht als Open-Source-Lösung für die Community zur Verfügung.
 
 **Tipp:** Wenn Sie sich für Verbraucherschutz-Tools interessieren, schauen Sie sich auch mein Projekt [RauchmelderApp.de](https://www.RauchmelderApp.de) an – eine kostenfreie Alternative zu teuren Ablesefirmen für die jährliche Rauchmelderwartung.
 
+## Neuer Name: aus ViEventLog wird ViCockpit
+
+**Warum?** ViEventLog begann als Ersatz für das Ereignisprotokoll von ViGuide. Inzwischen zeigt und steuert das Projekt die ganze Anlage: Heizkreise, Warmwasser und Zeitpläne, Verlauf und Verbrauch, Räume und Thermostate, Lüftung, PV, Batterie und Wallbox, eigene Skripte und einen KI-Assistenten. Der alte Name beschrieb davon nur noch einen kleinen Teil. Ein Cockpit zeigt alles Wichtige auf einen Blick und lässt eingreifen; genau das soll die neue Oberfläche leisten.
+
+**Was neu ist:** Die Oberfläche ist von Grund auf neu gebaut.
+
+- eine Navigation für alle Seiten, gegliedert nach Haus und Bereichen (Heizung, Räume, Lüftung, Energie)
+- eine Hauswahl, die jede Seite übernimmt und die sich ViCockpit merkt
+- eine **Übersicht** als Startseite mit dem Zustand des Hauses und den letzten Meldungen
+- die Heizung als eine Seite mit Abschnitten und Sprungmarken, Geräte eines Hybridsystems als Reiter
+- Hell, Dunkel oder Automatisch nach Systemeinstellung, auf jeder Seite gleich
+- eine eigene Ansicht für das Telefon
+- Hinweise aus Skripten auf jeder Seite
+- Bestätigungen und Fehler direkt auf der Seite statt in Browser-Dialogen
+
+**Was gleich bleibt:** Für bestehende Installationen ändert sich nichts. Programm, Paket, Docker-Image, Dienst und Pfade heißen weiter `vieventlog`; Umgebungsvariablen, Konfigurationsdateien und die Datenbank `viessmann_events.db` bleiben, wie sie sind. Die neue Version startet ohne Migration mit den vorhandenen Daten, Konten und Einstellungen. Alle Adressen (`/dashboard`, `/accounts`, `/scripts`, `/assistant`, alle `/api/…`-Endpunkte, `/mcp`) funktionieren wie bisher. Einzige Ausnahme: `/` zeigt jetzt die Übersicht, die Ereignisse liegen unter `/events`.
+
 ## Screenshots
 
-### Event-Ansicht mit Timeline und Filterung
-![ViEventLog Events](screenshot_events.png)
+Die Bilder zeigen erfundene Häuser und Adressen. Räume, Lüftung, Energie, Skripte und Assistent zeigen Beispieldaten.
 
-### Umfassendes Dashboard mit Live-Daten
-![ViEventLog Dashboard](screenshot_dashboard.jpg)
+### Übersicht
+![ViCockpit Übersicht](screenshot_overview.png)
 
-### Multi-Account-Verwaltung mit Event-Archivierung und Temperatur-Logging
-![ViEventLog Accounts](screenshot_accounts.png)
+### Heizung mit Live-Werten
+![ViCockpit Heizung](screenshot_dashboard.jpg)
 
-### Vitocharge VX3 - PV und Batteriespeicher
-![ViEventLog Vitocharge](screenshot_vitocharge.png)
+### Anlagenschema der Wärmepumpe
+![ViCockpit Anlagenschema](screenshot_dashboard_plant.png)
 
-### SmartClimate - Raumsteuerung
-![ViEventLog SmartClimate Räume](screenshot_smartclimate1.png)
+### Verlauf aus der Datenaufzeichnung
+![ViCockpit Verlauf](screenshot_dashboard_chart.png)
 
-### SmartClimate - Thermostate
-![ViEventLog SmartClimate Thermostate](screenshot_smartclimate2.png)
+### Ereignisse mit Zeitverlauf und Filtern
+![ViCockpit Ereignisse](screenshot_events.png)
 
-### Vitovent Lüftung
-![ViEventLog Lüftung](screenshot_lueftung.png)
+### Räume
+![ViCockpit Räume](screenshot_smartclimate1.png)
 
-### KI-Assistent - Fragen zu den eigenen Daten
-![ViEventLog KI-Assistent](screenshot_assistant_chat.png)
+### Räume: Thermostate
+![ViCockpit Thermostate](screenshot_smartclimate2.png)
 
-### Skripte - Automatisierung mit Testlauf und KI-Hilfe
-![ViEventLog Skripte](screenshot_scripts_editor.png)
+### Lüftung
+![ViCockpit Lüftung](screenshot_lueftung.png)
+
+### Energie: PV, Batterie und Wallbox
+![ViCockpit Energie](screenshot_vitocharge.png)
+
+### Automatisierung mit Skripten
+![ViCockpit Automatisierung](screenshot_scripts_editor.png)
+
+### Assistent: Fragen zu den eigenen Daten
+![ViCockpit Assistent](screenshot_assistant_chat.png)
+
+### Konten & Daten: Konten, Ereignisarchiv und Datenaufzeichnung
+![ViCockpit Konten & Daten](screenshot_accounts.png)
+
+### Hell
+![ViCockpit im hellen Design](screenshot_light.png)
+
+### Am Telefon
+![ViCockpit am Telefon](screenshot_phone.png)
 
 
 ## Lizenz
@@ -58,7 +94,7 @@ Jeder Benutzer muss einen eigenen Account im Viessmann Developer Portal erstelle
 
 ### Viessmann Developer Portal Account erstellen
 
-Bevor Sie den Event Viewer nutzen können, müssen Sie einen API-Client im Viessmann Developer Portal erstellen:
+Bevor Sie ViCockpit nutzen können, müssen Sie einen API-Client im Viessmann Developer Portal erstellen:
 
 1. **Anmelden beim Developer Portal**
    - Öffnen Sie https://app.developer.viessmann-climatesolutions.com
@@ -77,7 +113,7 @@ Bevor Sie den Event Viewer nutzen können, müssen Sie einen API-Client im Viess
 
 3. **Client ID notieren**
    - Nach der Erstellung wird Ihnen eine **Client ID** angezeigt
-   - Kopieren Sie diese Client ID - Sie benötigen sie für die Einrichtung des Event Viewers
+   - Kopieren Sie diese Client ID - Sie benötigen sie für die Einrichtung von ViCockpit
    - Die Client ID ist eine lange alphanumerische Zeichenfolge (z.B. `ab741319e11245de5f91d15ff4cac2c1`)
 
 ### Systemanforderungen
@@ -139,7 +175,7 @@ Nach dem Start öffnen Sie Ihren Browser und navigieren zur angezeigten URL. Der
 http://localhost:5000
 ```
 
-**macOS Hinweis zu Port 5000:** macOS belegt standardmäßig Port 5000 mit dem AirPlay Receiver. Falls dieser aktiv ist, versucht ViEventLog automatisch Port 5001. Sie sehen beim Start die korrekte URL (z.B. `http://localhost:5001`). Falls Sie Port 5000 bevorzugen, können Sie AirPlay Receiver in den Systemeinstellungen deaktivieren.
+**macOS Hinweis zu Port 5000:** macOS belegt standardmäßig Port 5000 mit dem AirPlay Receiver. Falls dieser aktiv ist, versucht ViCockpit automatisch Port 5001. Sie sehen beim Start die korrekte URL (z.B. `http://localhost:5001`). Falls Sie Port 5000 bevorzugen, können Sie AirPlay Receiver in den Systemeinstellungen deaktivieren.
 
 ### Option 2: Aus Quellcode kompilieren
 
@@ -381,7 +417,7 @@ Siehe [Docker-Deployment](#docker-deployment) für Details.
 
 ### Erste Schritte
 
-1. **ViEventLog starten**
+1. **ViCockpit starten** (die Programmdatei heißt weiterhin `vieventlog`)
    ```bash
    ./vieventlog
    ```
@@ -399,11 +435,15 @@ Siehe [Docker-Deployment](#docker-deployment) für Details.
 
 4. **Zugangsdaten werden gespeichert**
 
-   Nach erfolgreicher Anmeldung werden Ihre Zugangsdaten sicher im System-Keyring gespeichert. Sie müssen sich beim nächsten Start nicht erneut anmelden.
+   Nach erfolgreicher Anmeldung werden Ihre Zugangsdaten sicher im System-Keyring gespeichert. Sie müssen sich beim nächsten Start nicht erneut anmelden. Fassungen ohne Keyring (Docker-Image und APT-Paket) speichern die Anmeldung nicht: Dort gilt die Anmeldung bis zum Neustart; dauerhaft geht es über die Umgebungsvariablen `VICARE_EMAIL`, `VICARE_PASSWORD` und `VICARE_CLIENT_ID` oder über **Konten & Daten**. Die Anmeldeseite sagt, welche Fassung läuft.
+
+5. **Loslegen**
+
+   Danach öffnet sich die **Übersicht**. Links steht die Navigation (am Telefon über das Menü oben), darüber die Hauswahl. Weitere Konten fügen Sie unter **Konten & Daten** hinzu.
 
 ### Port ändern (optional)
 
-Standardmäßig läuft ViEventLog auf Port 5000. Sie können einen anderen Port verwenden:
+Standardmäßig läuft ViCockpit auf Port 5000. Sie können einen anderen Port verwenden:
 
 ```bash
 PORT=8080 ./vieventlog
@@ -412,7 +452,7 @@ PORT=8080 ./vieventlog
 **macOS und AirPlay Receiver:**
 
 Falls Port 5000 durch den AirPlay Receiver belegt ist:
-- **Automatisch:** ViEventLog versucht automatisch Port 5001 als Fallback
+- **Automatisch:** ViCockpit versucht automatisch Port 5001 als Fallback
 - **Manuell:** Mit `PORT=8080 ./vieventlog` einen anderen Port wählen
 - **AirPlay deaktivieren:** Systemeinstellungen → Allgemein → AirDrop und Handoff → "AirPlay Receiver" deaktivieren
 
@@ -607,40 +647,56 @@ docker-compose down && docker-compose up -d
 
 ## Features
 
+Die Navigation ist nach dem Haus gegliedert: **Übersicht**, **Heizung**, **Räume**, **Lüftung**, **Energie** und **Ereignisse**, dazu die Werkzeuge **Automatisierung** und **Assistent** und die Einstellungen **Konten & Daten** und **API-Test**. Räume, Lüftung und Energie erscheinen nur, wenn das Haus solche Geräte hat; über ihre Adresse sind sie immer erreichbar.
+
+### Übersicht
+
+Die Startseite zeigt den Zustand des gewählten Hauses auf einen Blick:
+
+- Lampen für Verdichter, Brenner und Störungen
+- Heizung mit Außen-, Vorlauf-, Rücklauf- und Puffertemperatur, Betriebsart und den Geräten des Hauses
+- Warmwasser mit Ist- und Sollwert
+- die letzten Meldungen, Räume und Kommunikation (Gateways mit Firmware)
+- Hinweise aus Skripten
+
+### Hauswahl, Hell und Dunkel, Telefon
+
+- Die **Hauswahl** oben links gilt für alle Seiten und wird gemerkt. Adressen mit `?installationId=` haben Vorrang.
+- **Hell**, **Dunkel** oder **Auto** (folgt dem System) unten links, auf jeder Seite gleich. Auch die Diagramme wechseln mit.
+- Am **Telefon** wird die Navigation zum Menü oben; Kacheln, Tabellen und Diagramme ordnen sich untereinander.
+- Die Navigation lässt sich zu einer schmalen Leiste **einklappen**.
+
 ### Multi-Account-Unterstützung
 
-Der Event Viewer unterstützt mehrere Viessmann-Accounts gleichzeitig. Dies ist nützlich, wenn Sie mehrere Heizungsanlagen mit unterschiedlichen ViCare-Accounts verwalten.
+ViCockpit unterstützt mehrere Viessmann-Accounts gleichzeitig. Dies ist nützlich, wenn Sie mehrere Heizungsanlagen mit unterschiedlichen ViCare-Accounts verwalten.
 
-**Account-Verwaltung aufrufen:**
-- Klicken Sie auf das Zahnrad-Symbol oben rechts in der Hauptansicht
-- Oder öffnen Sie direkt: `http://localhost:5000/accounts`
+**Konten verwalten:** **Konten & Daten** in der Navigation oder direkt `http://localhost:5000/accounts`
 
 **Funktionen:**
 - Mehrere Accounts hinzufügen
 - Accounts aktivieren/deaktivieren
-- Accounts bearbeiten oder löschen
+- Accounts löschen
 - Events von allen aktiven Accounts werden kombiniert angezeigt
 - Jedes Event zeigt den zugehörigen Account und Standort
+- Verbrauch des Viessmann-API-Kontingents unter **API-Kontingent**
 
 ### Event-Archivierung in SQLite
 
-ViEventLog kann Events dauerhaft in einer SQLite-Datenbank speichern, um eine langfristige Historie zu bewahren:
+ViCockpit kann Events dauerhaft in einer SQLite-Datenbank speichern, um eine langfristige Historie zu bewahren:
 
 **Funktionen:**
 - Automatische Speicherung aller Events in SQLite-Datenbank
 - Konfigurierbare Aufbewahrungsdauer (z.B. 90, 180, 365 Tage)
 - Intervall-basierte Synchronisation (z.B. alle 60 Minuten)
 - Automatische Bereinigung alter Events nach Ablauf der Aufbewahrungsfrist
-- Export-Funktion für archivierte Events
-- Vollständige API-Nutzung für Archivierung (keine Viessmann-API-Limits)
+- Vollständige Synchronisation auf Knopfdruck
+- Geschätzte API-Nutzung je Tag und Monat vor dem Speichern
 
-**Aktivierung:**
-- In der Account-Verwaltung kann die Event-Archivierung pro Account aktiviert werden
-- Konfiguration: Datenbankpfad, Aufbewahrungsdauer und Synchronisationsintervall
+**Aktivierung:** **Konten & Daten** → **Ereignisarchiv**: Datenbankpfad, Aufbewahrungsdauer und Abrufintervall
 
-### Temperatur-Logging und Visualisierung
+### Datenaufzeichnung (Temperatur-Logging) und Verlauf
 
-Das Temperatur-Logging erfasst regelmäßig wichtige Sensordaten für historische Analysen:
+Die Datenaufzeichnung erfasst regelmäßig wichtige Sensordaten für historische Analysen:
 
 **Erfasste Daten:**
 - Alle Temperatursensoren (Außen, Vorlauf, Rücklauf, Puffer, etc.)
@@ -648,96 +704,34 @@ Das Temperatur-Logging erfasst regelmäßig wichtige Sensordaten für historisch
 - Vorlauf-Solltemperaturen der Heizkreise
 - Interne Pumpe: Status und Leistung Soll/Ist in %
 - Effizienz-Kennzahlen (SCOP/SPF)
-- Weitere Sensoren (Volumenstrom, Druck, etc.)
+- Weitere Sensoren (Volumenstrom, Druck, Lüfter, etc.)
 
 **Funktionen:**
 - Konfigurierbare Abtastrate (z.B. alle 5 Minuten)
 - SQLite-basierte Speicherung für minimalen Speicherplatzverbrauch
-- Grafische Visualisierung im Dashboard als Zeitreihen-Diagramme
-- Export-Funktion für historische Daten
+- **Verlauf** auf der Seite Heizung: bis zu 58 Messreihen mit fester Farbe und Strichart, Zeiträume von 1 Stunde bis 90 Tage oder ein bestimmter Tag, Zoom, Blättern, Glättung; die gewählten Reihen werden gespeichert
+- **Verbrauch** auf der Seite Heizung: Strom, Wärme und Arbeitszahl je Tag, Woche, Monat oder Jahr mit Diagrammen und Tabelle
+- **Mini-Kurven** der letzten 24 Stunden unter den Werten auf Übersicht und Heizung; Zeigen zeigt Zeit und Wert, ein Klick öffnet den Verlauf mit genau dieser Reihe
 - Automatische Bereinigung alter Daten nach konfigurierbarer Zeit
 
-**Aktivierung:**
-- In der Account-Verwaltung kann das Temperatur-Logging aktiviert werden
-- Anpassbare Sample-Intervalle und Aufbewahrungsdauer
+**Aktivierung:** **Konten & Daten** → **Datenaufzeichnung**: Intervall und Aufbewahrungsdauer
 
-### Vitocharge VX3 - PV und Batteriespeicher
+### Heizung
 
-Vollständige Integration von Viessmann Vitocharge VX3 PV- und Batteriespeichersystemen:
-
-**Funktionen:**
-- Live-Anzeige des Energieflusses (PV-Produktion, Netzeinspeisung/-bezug, Batterie-Ladung/-Entladung)
-- Energiebilanz mit Visualisierung der Stromflüsse
-- Batterie-Status (Ladestand, Leistung)
-- Wechselrichter-Informationen
-- PV-Produktionsstatistiken
-- Eigenverbrauchsoptimierung
-
-**Zugriff:**
-- Über das Dashboard oder direkten Button in der Hauptansicht
-- Automatische Erkennung bei vorhandenem Vitocharge-System
-
-### SmartClimate - Raumsteuerung
-
-Integration der Viessmann SmartClimate Raumsteuerung mit Thermostaten:
-
-**Funktionen:**
-- Übersicht aller verbundenen Räume
-- Ist-Temperatur und Luftfeuchtigkeit pro Raum
-- Soll-Temperatur für Heizen und Kühlen
-- Steuerung der Raumtemperaturen über Thermostate
-- Visualisierung von Fußboden-Thermostaten
-- Anzeige der Verbindungsqualität (HKI - HomeKit Integration)
-- Raumsteuerung und weitere SmartClimate-Geräte
-
-**Zugriff:**
-- Über den SmartClimate-Button im Dashboard
-- Automatische Erkennung bei vorhandenen SmartClimate-Geräten
-
-### Vitovent Lüftung
-
-Dashboard für Viessmann Vitovent Lüftungsanlagen:
-
-**Anzeige:**
-- Betriebsmodus (Auto-Sensor, Konstant, Programm, Sensor+Programm)
-- Schnellwahl-Modi (Intensivlüftung, Geräuschreduziert, Temperatur-Abschaltung)
-- Temperaturen (Zuluft, Abluft, Fortluft, Außentemperatur, Wärmerückgewinnung)
-- Luftfeuchte (Zuluft, Abluft, Fortluft, Außenluft)
-- Luftmenge (Zu- und Abluft in m³/h, aktuelles Level)
-- Ventilatoren (Zuluft-/Fortluft-Ventilator mit Drehzahl und Laufzeit)
-- Filter-Status (Verschmutzungsgrad, verbleibende/Betriebszeit)
-- Bypass-Information (Betriebsstunden, Arbeitsweise, Position, Temperaturen)
-
-**Steuerung:**
-- Betriebsmodus ändern
-- Schnellwahl-Modi aktivieren/deaktivieren
-
-**Zugriff:**
-- Über den Vitovent-Button im Dashboard
-- Automatische Erkennung bei vorhandener Vitovent-Anlage
-
-### KI-Assistent
-
-Ein Chat unter `/assistant` beantwortet Fragen zu Ihren Daten (Live-Werte, Verbrauchshistorie, Ereignisprotokoll), rechnet Einsparungen aus, zeichnet Diagramme und ändert auf Wunsch Einstellungen (mit Bestätigung). Für Claude Desktop, Claude Code und andere MCP-Clients gibt es einen MCP-Server. Einrichtung und Benutzung: [KI-Assistent einrichten und benutzen](#ki-assistent-einrichten-und-benutzen).
-
-### Skripte (Automatisierung)
-
-Unter `/scripts` laufen eigene Regeln nach Zeitplan im Hintergrund, z.B. „über 18 °C Außentemperatur Warmwasser auf 50 °C“ oder „täglich um 17 Uhr Warmwasser bereiten“. Einrichtung und Benutzung: [Skripte: Automatisierung einrichten und benutzen](#skripte-automatisierung-einrichten-und-benutzen).
-
-### Dashboard-Ansicht
-
-Das Dashboard bietet eine übersichtliche Echtzeitansicht aller wichtigen Parameter Ihrer Heizungsanlage:
+Die Seite **Heizung** zeigt alle Werte eines Geräts mit Live-Daten. Hat ein Haus mehrere Geräte (z.B. Wärmepumpe und Gas-Brennwertgerät als Hybrid), stehen sie als Reiter oben. Sprungmarken führen zu den Abschnitten **Überblick**, **Wärmeerzeuger**, **Heizkreis**, **Warmwasser**, **Verlauf**, **Verbrauch** und **Gerät**.
 
 #### Anzeige und Überwachung
 
+- Lampenfeld mit Betrieb, Verdichter, Warmwasser und Zusatzheizung
 - Live-Anzeige von Temperaturen: Außentemperatur, Vorlauf, Rücklauf, Puffer, Primär- und Sekundärkreis
 - Kompressor-Status bei Wärmepumpen: Drehzahl, Leistung, Ein-/Auslasstemperatur
+- Anlagenschema der Wärmepumpe: Wärmequelle (Außenluft oder Sole), Kältekreis mit Verdichter, Ventilen und Wärmetauschern, Wasserseite mit Puffer und Warmwasser; Leitungen nach Temperatur gefärbt, Abtauen sichtbar, ein Klick auf einen Wert öffnet seinen Verlauf
 - Brenner-Status bei Gasheizungen: Modulation, Betriebszustand
-- Warmwasser-Informationen: Ist- und Soll-Temperatur, Betriebsmodus, Hysterese
-- Heizkreis-Status: Betriebsmodus, Betriebsprogramm, Heizkurve
+- Warmwasser-Informationen: Ist- und Soll-Temperatur, Betriebsmodus, Hysterese (als Band auf der Skala: wo die Erwärmung beginnt und endet)
+- Heizkreis-Status: Betriebsmodus, Betriebsprogramm, Heizkurve als Diagramm, Zeitpläne als Wochenansicht
 - Zusätzliche Sensoren: Volumenstrom, Druck, interne Pumpe, Lüfter
-- Effizienz-Kennzahlen: SCOP/SPF für Heizung und Warmwasser
-- Unterstützung mehrerer Geräte pro Installation (z.B. Wärmepumpe + Gasheizung)
+- Effizienz-Kennzahlen: Jahresarbeitszahl für Heizung und Warmwasser, berechnete Leistung und Arbeitszahl
+- Diagnose mit allen Rohdaten des Geräts
 - Automatische Anpassung der Anzeige je nach Gerätetyp (Vitocal, Vitodens, etc.)
 
 #### Interaktive Steuerung (nur Wärmepumpen)
@@ -755,26 +749,78 @@ Das Dashboard bietet eine übersichtliche Echtzeitansicht aller wichtigen Parame
   - Steigung: 0,2-3,5 in 0,1er Schritten
   - Niveau: -13 bis +40 in 1er Schritten
 - Vorlauftemperaturbegrenzung: 10-70°C in 1°C Schritten
+- Zeitpläne bearbeiten, mit Vorlagen und Kopieren auf andere Tage
 
-Alle Änderungen werden sofort an die Viessmann API übermittelt und das Dashboard aktualisiert sich nach 2 Sekunden automatisch, um die neuen Werte anzuzeigen.
+**Weitere Einstellungen:** Geräteeinstellungen (z.B. Strompreis für die Verbrauchsrechnung) und Hybrid Pro Control.
 
-Das Dashboard ist über den entsprechenden Button in der Hauptansicht erreichbar und aktualisiert sich automatisch.
+Alle Änderungen werden sofort an die Viessmann API übermittelt; die Seite lädt danach die neuen Werte.
 
-### Timeline-Visualisierung
+### Räume (SmartClimate)
 
-Die Timeline zeigt grafisch die Betriebszustände Ihrer Heizungsanlage über die Zeit:
+Integration der Viessmann SmartClimate Raumsteuerung mit Thermostaten:
 
-- Farbcodierte Zustände: Heizen, Warmwasser, Vorlauf, Nachlauf, Aus
+**Funktionen:**
+- Übersicht aller verbundenen Räume
+- Ist-Temperatur und Luftfeuchtigkeit pro Raum, CO₂ bei Klimasensoren
+- Soll-Temperatur für Heizen und Kühlen
+- Steuerung der Raumtemperaturen über Thermostate
+- Heizkörper- und Fußboden-Thermostate, Klimasensoren, Zentrale und Funknetz
+- Lampen für offene Fenster, Kondensationsgefahr, schwache Batterien und schwachen Funk
+- Räume und Geräte umbenennen
+
+**Zugriff:** **Räume** in der Navigation (`/smartclimate`)
+
+### Lüftung (Vitovent, VitoAir)
+
+**Anzeige:**
+- Betriebsmodus (Auto-Sensor, Konstant, Programm, Sensor+Programm)
+- Schnellwahl-Modi (Intensivlüftung, Geräuschreduziert, Temperatur-Abschaltung)
+- Luftführung mit Temperaturen und Luftfeuchte (Zuluft, Abluft, Fortluft, Außenluft) und Wärmerückgewinnung
+- Luftmenge (Zu- und Abluft in m³/h, aktuelles Level)
+- Ventilatoren (Zuluft-/Fortluft-Ventilator mit Drehzahl und Laufzeit)
+- Filter-Status (Verschmutzungsgrad, verbleibende/Betriebszeit)
+- Bypass-Information (Betriebsstunden, Arbeitsweise, Position, Temperaturen)
+
+**Steuerung:**
+- Betriebsmodus ändern
+- Schnellwahl-Modi aktivieren/deaktivieren
+
+**Zugriff:** **Lüftung** in der Navigation (`/vitovent`)
+
+### Energie (Vitocharge VX3, PV, Batterie, Wallbox)
+
+Vollständige Integration von Viessmann Vitocharge VX3 PV- und Batteriespeichersystemen:
+
+**Funktionen:**
+- Live-Anzeige des Energieflusses (PV-Produktion, Netzeinspeisung/-bezug, Batterie-Ladung/-Entladung, Hausverbrauch, Wallbox)
+- Batterie-Status (Ladestand, Leistung, Kapazität, Notstromreserve)
+- Wechselrichter-Informationen
+- PV-Produktionsstatistiken je String
+- Wallbox mit Ladeleistung und Ladevorgang
+
+**Zugriff:** **Energie** in der Navigation (`/vitocharge`)
+
+### Ereignisse
+
+Die Seite **Ereignisse** (`/events`) zeigt das Ereignisprotokoll aller Anlagen.
+
+#### Zeitverlauf
+
+- Betriebszustände je Gerät als farbige Balken, gruppiert nach Haus: Heizen, Warmwasser-Bereitung, Kühlen, Abtauen, Frostschutz, Vorlauf, Nachlauf, Aus, Ventilposition und mehr; jede Art lässt sich einzeln ausblenden
 - Anzeige von Dauer und Start-/Ende-Zeiten
 - Berücksichtigung von Ventilstellungen (Heizen vs. Warmwasser-Bereitung)
+- Ein Ausschnitt im Diagramm gilt auch für die Liste; das Diagramm lässt sich als Bild speichern
 
-### Event-Liste mit Filterung
+#### Liste mit Filterung
 
 - Chronologische Sortierung (neueste zuerst)
-- Filterung nach Installation/Gerät
-- Filterung nach Event-Typ (Status-Codes/Fehler-Codes/Aktive Events)
-- Freitext-Suche über alle Event-Felder
-- Zeitraum-Filter: 24 Stunden bis alle Events
+- Filterung nach Haus oder Gerät
+- Filterung nach Art (Status, Störungen, aktive Meldungen)
+- Freitext-Suche über Code, Text und Rohdaten
+- Zeitraum-Filter: 6 Stunden bis 1 Jahr
+- Automatisches Aktualisieren
+- Export der gefilterten Ereignisse mit Rohdaten als JSON-Datei
+- Filter als Link teilbar: `/events?days=7&type=fault&q=F.454` (dazu `device=` und `installationId=`)
 
 ### Deutsche Error-Code-Übersetzung
 
@@ -784,6 +830,18 @@ Automatische Übersetzung von Viessmann Status- und Fehler-Codes:
 - **F-Codes (Fehler)**: Störungen wie Sensorfehler, Druckprobleme
 - Automatische Kategorisierung und Schweregrad-Erkennung
 
+### Automatisierung (Skripte)
+
+Unter **Automatisierung** (`/scripts`) laufen eigene Regeln nach Zeitplan im Hintergrund, z.B. „über 18 °C Außentemperatur Warmwasser auf 50 °C“ oder „täglich um 17 Uhr Warmwasser bereiten“. Einrichtung und Benutzung: [Skripte: Automatisierung einrichten und benutzen](#skripte-automatisierung-einrichten-und-benutzen).
+
+### Assistent (KI)
+
+Ein Chat unter **Assistent** (`/assistant`) beantwortet Fragen zu Ihren Daten (Live-Werte, Verbrauchshistorie, Ereignisprotokoll), rechnet Einsparungen aus, zeichnet Diagramme und ändert auf Wunsch Einstellungen (mit Bestätigung). Für Claude Desktop, Claude Code und andere MCP-Clients gibt es einen MCP-Server. Einrichtung und Benutzung: [KI-Assistent einrichten und benutzen](#ki-assistent-einrichten-und-benutzen).
+
+### API-Test
+
+Unter **API-Test** (`/apitest`) lassen sich beliebige Anfragen an die Viessmann-API mit einem gespeicherten Konto oder eigenen Zugangsdaten senden und die Antwort ansehen, z.B. um neue Features eines Geräts zu finden.
+
 ### Sichere Credential-Speicherung
 
 Ihre Zugangsdaten werden sicher im System-Keyring gespeichert, nicht auf der Festplatte:
@@ -791,6 +849,8 @@ Ihre Zugangsdaten werden sicher im System-Keyring gespeichert, nicht auf der Fes
 - **Linux**: libsecret / gnome-keyring
 - **macOS**: Keychain
 - **Windows**: Credential Manager
+
+Docker-Image und APT-Paket kommen ohne Keyring aus; dort stehen die Zugangsdaten in Umgebungsvariablen oder in der Kontenliste.
 
 ### Event-Caching und Performance
 
@@ -801,7 +861,7 @@ Ihre Zugangsdaten werden sicher im System-Keyring gespeichert, nicht auf der Fes
 
 ## KI-Assistent einrichten und benutzen
 
-Der KI-Assistent unter `/assistant` (Link „🤖 KI-Assistent“ auf der Startseite und im Dashboard) beantwortet Fragen zu Ihrer Anlage in normaler Sprache, zum Beispiel:
+Der KI-Assistent (**Assistent** in der Navigation, `/assistant`) beantwortet Fragen zu Ihrer Anlage in normaler Sprache, zum Beispiel:
 
 - „Wie oft hat meine Wärmepumpe in den letzten 14 Tagen pro Tag getaktet, und welche Einstellungen könnten wir ändern, um weniger Takte zu haben?“
 - „Wie viel Energie würde ich voraussichtlich sparen, wenn ich das Warmwasser 1 °C kühler einstelle?“
@@ -823,14 +883,14 @@ Dafür hat der Assistent Werkzeuge: Er liest die Geräteliste und Live-Werte aus
   | Ollama (lokal) | `http://localhost:11434/v1` | Kein API-Key nötig; kleine Modelle rufen Werkzeuge oft unzuverlässig auf |
   | LM Studio (lokal) | `http://localhost:1234/v1` | |
 
-- Für Fragen zur Historie: aktiviertes **Temperatur-Logging** und/oder **Event-Archivierung** (siehe Account-Verwaltung). Ohne Historie kann der Assistent nur Live-Werte auswerten.
+- Für Fragen zur Historie: aktivierte **Datenaufzeichnung** und/oder aktiviertes **Ereignisarchiv** (unter **Konten & Daten**). Ohne Historie kann der Assistent nur Live-Werte auswerten.
 
 > **Datenschutz:** Für die Antworten werden Ihre Fragen und die dafür abgerufenen Daten (Messwerte, Ereignisse, Geräte-IDs) an den gewählten KI-Anbieter gesendet. Wer das nicht möchte, nutzt ein lokales Modell (Ollama, LM Studio).
 
 ### Einrichtung
 
-1. `/assistant` öffnen. Beim ersten Aufruf öffnen sich die **Einstellungen** automatisch (sonst unten links „⚙️ Einstellungen“).
-2. **„+ Anbieter hinzufügen“**: Name, Base-URL und API-Key eintragen und **Speichern**.
+1. **Assistent** öffnen. Beim ersten Aufruf öffnen sich die **Einstellungen** automatisch (sonst oben rechts „Einstellungen“).
+2. **„Anbieter hinzufügen“**: Name, Base-URL und API-Key eintragen und **Speichern**.
 3. Mit **„Modelle laden“** die Modelle des Anbieters abrufen und gewünschte Modelle hinzufügen (oder Modell-IDs direkt eintragen, eine pro Zeile, z.B. `anthropic/claude-sonnet-5`).
 4. **Standardmodell** wählen, **Speichern**. Im Chat lässt sich das Modell oben rechts jederzeit wechseln.
 
@@ -842,27 +902,27 @@ Weitere Einstellungen:
 |---|---|
 | Unterhaltungen speichern | Chats werden in der SQLite-Datenbank gespeichert und erscheinen links in der Liste. Ohne Haken bleiben sie nur bis zum Neuladen der Seite. |
 | Einstellungen ändern erlauben | Der Assistent darf Einstellungen ändern (Warmwasser, Heizkurve, Betriebsart, Zeitprogramme, Skripte, …). **Jede Änderung muss im Chat bestätigt werden.** Ohne Haken gibt er nur Empfehlungen. |
-| Ohne Bestätigung ausführen („YOLO-Modus“) | Änderungen werden sofort ausgeführt, ohne Rückfrage. Oben rechts erscheint dann ein rotes „⚡ Schreiben ohne Bestätigung“. Nur aktivieren, wenn Sie dem Modell vertrauen. |
+| Ohne Bestätigung ausführen („YOLO-Modus“) | Änderungen werden sofort ausgeführt, ohne Rückfrage. Über dem Chat erscheint dann ein rotes „Schreiben ohne Bestätigung“. Nur aktivieren, wenn Sie dem Modell vertrauen. |
 | Zusätzliche Hinweise | Wird jeder Unterhaltung mitgegeben, z.B. Strompreis, Hausgröße, Heizungsart. |
 
 API-Keys werden nie an den Browser zurückgegeben; leer gelassen bleibt der gespeicherte Key erhalten.
 
 ### Benutzung
 
-- Frage eingeben und mit **Enter** senden (**Shift+Enter** für eine neue Zeile). Die Antwort erscheint live. Mit **Stopp** lässt sie sich abbrechen.
-- Auf der Startseite des Chats stehen Beispielfragen zum Anklicken.
-- **„🔧 …“-Zeilen** zeigen, welche Werkzeuge der Assistent benutzt hat. Aufklappen zeigt Argumente (z.B. die SQL-Abfrage) und Ergebnis.
-- **Einstellungen ändern:** Bittet man den Assistenten um eine Änderung, liest er zuerst den aktuellen Wert und schlägt die Änderung vor. Unter der Nachricht erscheint eine gelbe Karte mit **„Ausführen“** / **„Ablehnen“**. Erst nach „Ausführen“ wird die Änderung an die Viessmann-Cloud gesendet.
+- Frage eingeben und mit **Enter** senden (**Umschalt+Enter** für eine neue Zeile). Die Antwort erscheint live. Mit **Stopp** lässt sie sich abbrechen.
+- In einem neuen Chat stehen Beispielfragen zum Anklicken. **„Neuer Chat“** beginnt eine neue Unterhaltung; gespeicherte Unterhaltungen stehen links.
+- **Werkzeugzeilen** im Chat zeigen, welche Werkzeuge der Assistent benutzt hat. Aufklappen zeigt Argumente (z.B. die SQL-Abfrage) und Ergebnis.
+- **Einstellungen ändern:** Bittet man den Assistenten um eine Änderung, liest er zuerst den aktuellen Wert und schlägt die Änderung vor. Unter der Nachricht erscheint eine Karte mit **„Ausführen“** / **„Ablehnen“**. Erst nach „Ausführen“ wird die Änderung an die Viessmann-Cloud gesendet.
 
 ![Bestätigung einer Änderung](screenshot_assistant_confirm.png)
 
 ### MCP-Server für Claude Desktop, Claude Code & Co.
 
-Wer lieber seinen eigenen KI-Client verwendet, kann dieselben Werkzeuge über das [Model Context Protocol](https://modelcontextprotocol.io) nutzen. Dafür ist kein KI-Anbieter in ViEventLog nötig.
+Wer lieber seinen eigenen KI-Client verwendet, kann dieselben Werkzeuge über das [Model Context Protocol](https://modelcontextprotocol.io) nutzen. Dafür ist kein KI-Anbieter in ViCockpit nötig.
 
 1. In den Assistent-Einstellungen **„MCP-Endpunkt /mcp aktivieren“** anhaken und speichern. Es wird ein Token erzeugt.
 2. Optional **„Schreibende Tools auch per MCP anbieten“**. Die Bestätigung übernimmt dann der MCP-Client.
-3. Den passenden Befehl aus den Einstellungen kopieren:
+3. Den passenden Befehl aus den Einstellungen kopieren (der Servername `vieventlog` bleibt aus Kompatibilitätsgründen):
 
    **Claude Code:**
    ```bash
@@ -883,11 +943,11 @@ Wer lieber seinen eigenen KI-Client verwendet, kann dieselben Werkzeuge über da
    }
    ```
 
-Der MCP-Endpunkt ist durch sein eigenes Token geschützt und unabhängig von `BASIC_AUTH_USER`/`BASIC_AUTH_PASSWORD`. Mit „↻“ in den Einstellungen lässt sich das Token neu erzeugen; das alte wird dann ungültig.
+Der MCP-Endpunkt ist durch sein eigenes Token geschützt und unabhängig von `BASIC_AUTH_USER`/`BASIC_AUTH_PASSWORD`. Mit „Neues Token“ in den Einstellungen lässt sich das Token neu erzeugen; das alte wird dann ungültig.
 
 ## Skripte: Automatisierung einrichten und benutzen
 
-Skripte sind kleine Regeln, die ViEventLog nach einem Zeitplan im Hintergrund ausführt, zum Beispiel:
+Skripte sind kleine Regeln, die ViCockpit nach einem Zeitplan im Hintergrund ausführt, zum Beispiel:
 
 - über 18 °C Außentemperatur Warmwasser auf 50 °C, darunter auf 53 °C
 - täglich um 17 Uhr eine Warmwasserbereitung starten
@@ -908,17 +968,17 @@ if t > 18.5 {
 }
 ```
 
-![Skript-Editor mit Testlauf und KI-Hilfe](screenshot_scripts_editor.png)
+![Skript-Editor mit Testlauf](screenshot_scripts_editor.png)
 
 ### Voraussetzungen
 
-- **Temperatur-Logging aktivieren** (Account-Verwaltung). Skripte lesen ihre Werte aus dem Live-Daten-Cache und der Temperatur-Historie statt selbst die Viessmann-API abzufragen. Mit aktivem Logging verursachen Skripte für das Lesen keine zusätzlichen API-Aufrufe, auch wenn sie jede Minute laufen. Ohne Logging holt ein Skript die Werte selbst, höchstens einmal pro Gerät alle 30 Minuten.
+- **Datenaufzeichnung aktivieren** (**Konten & Daten** → **Datenaufzeichnung**). Skripte lesen ihre Werte aus dem Live-Daten-Cache und der Temperatur-Historie statt selbst die Viessmann-API abzufragen. Mit aktiver Datenaufzeichnung verursachen Skripte für das Lesen keine zusätzlichen API-Aufrufe, auch wenn sie jede Minute laufen. Ohne Datenaufzeichnung holt ein Skript die Werte selbst, höchstens einmal pro Gerät alle 30 Minuten.
 - Für `history(...)` (z.B. Mittelwerte) wird die Temperatur-Historie benötigt.
 
 ### Ein Skript anlegen
 
-1. `/scripts` öffnen (Link „⚙️ Skripte“ auf der Startseite, im Dashboard oder im Assistenten).
-2. Eine **Vorlage** wählen (Warmwasser nach Außentemperatur, Warmwasser um 17 Uhr, Warmwasser bei Sonne, PV-Überschuss aus evcc, Wartungshinweis Filter, Warnung Volumenstrom) oder ein leeres Skript.
+1. **Automatisierung** in der Navigation öffnen (`/scripts`).
+2. **„Neues Skript“** und eine **Vorlage** wählen (Warmwasser nach Außentemperatur, Täglich 17 Uhr Warmwasser bereiten, Warmwasser bei Sonne, PV-Überschuss → Warmwasser (evcc), Wartungshinweis Filter, Warnung Volumenstrom) oder **„Leeres Skript“**.
 3. **Gerät** auswählen. Alle Funktionen im Skript beziehen sich auf dieses Gerät.
 4. **Zeitplan** im Cron-Format eintragen oder aus „Vorlage …“ wählen:
 
@@ -931,10 +991,10 @@ if t > 18.5 {
    | `@every 10m` | alle 10 Minuten |
 
    Unter dem Feld stehen die nächsten Ausführungszeiten.
-5. Code anpassen und **„▶ Testlauf (ohne Aktionen)“** klicken. Das Skript läuft mit echten Werten, ändert aber nichts. Das Ergebnis zeigt, welche Aktionen **ausgeführt würden**, die Log-Ausgaben und das Ergebnis.
-6. **Aktiv** anhaken und **Speichern**. Ab jetzt läuft das Skript nach Zeitplan.
+5. Code anpassen und **„Testlauf (ohne Aktionen)“** klicken. Das Skript läuft mit echten Werten, ändert aber nichts. Das Ergebnis zeigt, welche Aktionen **ausgeführt würden**, die Log-Ausgaben und das Ergebnis.
+6. **Aktiv** einschalten und **Speichern**. Ab jetzt läuft das Skript nach Zeitplan.
 
-Mit **„⚡ Jetzt ausführen“** wird die gespeicherte Version sofort ausgeführt, inklusive Aktionen. Im **Protokoll** stehen alle Läufe mit Fehlern oder ausgeführten Änderungen (mit Haken auch alle anderen).
+Mit **„Jetzt ausführen“** wird die gespeicherte Version sofort ausgeführt, inklusive Aktionen. Im **Protokoll** stehen alle Läufe mit Fehlern oder ausgeführten Änderungen (mit „auch Läufe ohne Änderung“ auch alle anderen).
 
 ### Wie Aktionen ausgeführt werden
 
@@ -947,9 +1007,9 @@ Mit **„⚡ Jetzt ausführen“** wird die gespeicherte Version sofort ausgefü
 Skripte können die Wettervorhersage nutzen, z.B. `sunny(3)` („wird es die nächsten 3 Stunden sonnig?“), `sunnyBetween("15:00", "17:00")` („wird es heute zwischen 15 und 17 Uhr sonnig?“, auch schon früh morgens abfragbar), `forecast("temp", 24, "avg")` (Mittel der nächsten 24 Stunden), `rainy(6)` oder `dayForecast(1).max` (Höchstwert morgen). Die Daten kommen von [OpenWeatherMap](https://openweathermap.org/api) (kostenloser Plan).
 
 1. Auf [openweathermap.org](https://openweathermap.org/api) ein kostenloses Konto anlegen und unter „API keys“ den Key kopieren. Neue Keys sind erst nach bis zu 2 Stunden aktiv.
-2. Auf der Skript-Seite links unten **„🌤️ Wetter“** öffnen, API-Key, **PLZ oder Ort** und **Land** (z.B. `DE`) eintragen und **„Speichern & abrufen“** klicken. Der Dialog zeigt dann das aktuelle Wetter und die Vorhersage für die nächsten Tage.
+2. Auf der Seite **Automatisierung** oben **„Wetter“** öffnen, API-Key, **PLZ oder Ort** und **Land** (z.B. `DE`) eintragen und **„Speichern & abrufen“** klicken. Der Dialog zeigt dann das aktuelle Wetter und die Vorhersage für die nächsten Tage.
 
-ViEventLog ruft das Wetter im Hintergrund ab (Standard stündlich, je Abruf 2 API-Aufrufe, also 48 pro Tag). Skripte und der KI-Assistent (Tool `get_weather`) lesen nur aus diesem Cache und verursachen keine weiteren Aufrufe, auch wenn sie jede Minute laufen.
+ViCockpit ruft das Wetter im Hintergrund ab (Standard stündlich, je Abruf 2 API-Aufrufe, also 48 pro Tag). Skripte und der KI-Assistent (Tool `get_weather`) lesen nur aus diesem Cache und verursachen keine weiteren Aufrufe, auch wenn sie jede Minute laufen.
 
 ```
 // Mittags bei Sonne einmal täglich Warmwasser bereiten (Zeitplan 0 11-14 * * *)
@@ -989,14 +1049,14 @@ Docker: Dateien für `readFile` z.B. per Volume einbinden: `./sensoren:/config/s
 
 ### Eigene Warn- und Wartungshinweise
 
-Skripte können eigene Hinweise dauerhaft oberhalb von Event-Log und Dashboard anzeigen, z.B. wenn der Volumenstrom schleichend sinkt, weil sich der Filter der Außeneinheit zusetzt. Die Überwachungslogik steckt im Skript, ViEventLog speichert und zeigt die Hinweise an, auch nach einem Neustart.
+Skripte können eigene Hinweise dauerhaft oben auf jeder Seite anzeigen, z.B. wenn der Volumenstrom schleichend sinkt, weil sich der Filter der Außeneinheit zusetzt. Die Überwachungslogik steckt im Skript, ViCockpit speichert und zeigt die Hinweise an, auch nach einem Neustart.
 
 - `setWarning(id, message, level)` zeigt einen Hinweis an oder aktualisiert ihn. Mit derselben `id` bleibt es bei einem Hinweis, auch wenn das Skript jede Stunde läuft. `level`: `"info"`, `"maintenance"` (Wartung), `"warning"` (Standard) oder `"error"` (Störung).
 - `clearWarning(id)` entfernt den Hinweis wieder, sobald die Werte normal sind.
 - Mit **✕** im Banner lässt sich ein Hinweis ausblenden. Er erscheint erst wieder, wenn das Skript ihn entfernt und später erneut setzt.
 
 ```
-// Wartungshinweis Filter (Zeitplan 0 * * * *, benötigt Temperatur-Logging)
+// Wartungshinweis Filter (Zeitplan 0 * * * *, benötigt Datenaufzeichnung)
 let ref = 1400; // Volumenstrom in l/h bei sauberem Filter
 let flow = history("volumetric_flow", 1440, "max");
 let drop = flow == nil ? 0 : (1 - flow / ref) * 100;
@@ -1010,24 +1070,24 @@ if drop >= 25 {
 }
 ```
 
-Die Vorlage **„🔧 Wartungshinweis Filter“** auf der Skript-Seite enthält dieses Beispiel.
+Die Vorlage **„Wartungshinweis Filter (Volumenstrom)“** enthält dieses Beispiel.
 
 ### KI-Hilfe im Editor
 
-Im Bereich **„🤖 KI-Hilfe zu diesem Skript“** (benötigt einen eingerichteten KI-Anbieter, siehe oben):
+Im Bereich **„KI-Hilfe zu diesem Skript“** unter dem Editor (benötigt einen eingerichteten KI-Anbieter, siehe oben):
 
-- **💡 Erklären** – beschreibt in einfachen Worten, was das Skript macht, wann es läuft und was es ändert
-- **🔍 Prüfen & testen** – sucht Fehler und Risiken und macht einen Testlauf
-- **✨ Verbessern** – schlägt eine robustere Version vor
+- **Erklären** – beschreibt in einfachen Worten, was das Skript macht, wann es läuft und was es ändert
+- **Prüfen & testen** – sucht Fehler und Risiken und macht einen Testlauf
+- **Verbessern** – schlägt eine robustere Version vor
 - eigene Fragen oder Änderungswünsche, z.B. „nur am Wochenende“
 
-Vorgeschlagener Code lässt sich mit **„↳ In Editor übernehmen“** übernehmen. Die KI-Hilfe kann nichts speichern oder ausführen; das bleibt Ihnen überlassen.
+Vorgeschlagener Code lässt sich mit **„In Editor übernehmen“** übernehmen. Die KI-Hilfe kann nichts speichern oder ausführen; das bleibt Ihnen überlassen.
 
-Alternativ schreibt der KI-Assistent ganze Skripte: „Erstelle ein Skript, das bei über 18 °C Außentemperatur das Warmwasser auf 50 °C stellt.“ Er liest die Dokumentation, testet das Skript und speichert es nach Ihrer Bestätigung.
+Alternativ schreibt der KI-Assistent ganze Skripte (Knopf **„Mit KI erstellen“** oben auf der Seite): „Erstelle ein Skript, das bei über 18 °C Außentemperatur das Warmwasser auf 50 °C stellt.“ Er liest die Dokumentation, testet das Skript und speichert es nach Ihrer Bestätigung.
 
 ### Dokumentation aller Funktionen
 
-Alle Funktionen (Werte, Wetter, Externe Daten, Zeit, Variablen, Hinweise, Aktionen), die Syntax und weitere Beispiele stehen in [docs/SCRIPTS.md](docs/SCRIPTS.md) und im Editor unter **„📖 Dokumentation“**.
+Alle Funktionen (Werte, Wetter, Externe Daten, Zeit, Variablen, Hinweise, Aktionen), die Syntax und weitere Beispiele stehen in [docs/SCRIPTS.md](docs/SCRIPTS.md) und auf der Seite **Automatisierung** unter **„Dokumentation“**.
 
 ![Skript-Dokumentation](screenshot_scripts_docs.png)
 
@@ -1035,12 +1095,18 @@ Alle Funktionen (Werte, Wetter, Externe Daten, Zeit, Variablen, Hinweise, Aktion
 
 ### Hauptseiten
 
-- `GET /` - Web UI (Event-Viewer)
-- `GET /login` - Login-Seite
-- `GET /accounts` - Account-Verwaltung
-- `GET /dashboard` - Dashboard-Ansicht mit Live-Daten
-- `GET /assistant` - KI-Assistent
-- `GET /scripts` - Skripte (Automatisierung)
+- `GET /` - Übersicht (Startseite; bis zur Umbenennung lag hier das Ereignisprotokoll)
+- `GET /overview` - Übersicht
+- `GET /events` - Ereignisse
+- `GET /dashboard` - Heizung mit Live-Daten
+- `GET /smartclimate` - Räume
+- `GET /vitovent` - Lüftung
+- `GET /vitocharge` - Energie
+- `GET /scripts` - Automatisierung (Skripte)
+- `GET /assistant` - Assistent (KI)
+- `GET /accounts` - Konten & Daten
+- `GET /apitest` - API-Test
+- `GET /login` - Anmeldung
 
 ### API
 
@@ -1048,9 +1114,10 @@ Alle Funktionen (Werte, Wetter, Externe Daten, Zeit, Variablen, Hinweise, Aktion
 - `GET /api/events?days=7` - Events abrufen (Parameter: 1, 7, 14, 30 oder 365 für "Alle")
 - `GET /api/status` - Verbindungsstatus und Account-Info
 - `GET /api/devices` - Geräteliste gruppiert nach Installation
-- `GET /api/features?installationId=XXX&gatewaySerial=YYY&deviceId=0&refresh=true` - Feature-Daten für Dashboard
+- `GET /api/structure` - Häuser mit Bereichen (Heizung, Räume, Lüftung, Energie) und Geräten, für Navigation und Übersicht
+- `GET /api/features?installationId=XXX&gatewaySerial=YYY&deviceId=0&refresh=true` - Feature-Daten für Heizung und Übersicht
 
-#### Account-Verwaltung
+#### Konten (Account-Verwaltung)
 - `GET /api/accounts` - Liste aller gespeicherten Accounts
 - `POST /api/accounts/add` - Account hinzufügen
   ```json
@@ -1085,6 +1152,7 @@ Alle Funktionen (Werte, Wetter, Externe Daten, Zeit, Variablen, Hinweise, Aktion
     "clientId": "ihre-client-id"
   }
   ```
+  Antwort: `{"success": true, "stored": true}`; `stored` fehlt, wenn die Zugangsdaten nicht dauerhaft gespeichert wurden (Fassung ohne Keyring).
 - `GET /api/credentials/check` - Prüft, ob gespeicherte Credentials vorhanden sind
 
 #### Gerätesteuerung
@@ -1204,7 +1272,7 @@ Alle Steuerungs-Endpoints invalidieren automatisch den Feature-Cache und geben b
 ### Architektur
 
 - **Backend**: Go mit integriertem HTTP-Server
-- **Frontend**: Vanilla JavaScript, keine externen Frameworks
+- **Frontend**: Vanilla JavaScript ohne Framework und ohne Build-Schritt; gemeinsames CSS mit hellem und dunklem Design; Diagramme mit ECharts und D3
 - **Templates**: Embedded HTML-Templates (keine externen Dateien erforderlich)
 - **Storage**: System-Keyring für Credentials, Memory-Cache für Events und Tokens
 
@@ -1230,9 +1298,9 @@ Alle Steuerungs-Endpoints invalidieren automatisch den Feature-Cache und geben b
 
 ### Events werden nicht angezeigt
 
-- Überprüfen Sie, ob mindestens ein Account aktiviert ist (Account-Verwaltung)
+- Überprüfen Sie, ob mindestens ein Account aktiviert ist (**Konten & Daten**)
 - Stellen Sie sicher, dass Ihre Viessmann-Anlage Events generiert hat
-- Prüfen Sie den Zeitraum-Filter (Standard: "Alle")
+- Prüfen Sie den Zeitraum-Filter auf der Seite **Ereignisse** (Standard: 24 Stunden)
 
 ### Keyring-Fehler unter Linux
 
@@ -1305,10 +1373,6 @@ Contributions sind willkommen! Bitte beachten Sie:
 **Hinweis:** Diese Software wurde größtenteils mit AI-Unterstützung entwickelt.
 
 Bei Fragen, Problemen oder Anregungen öffnen Sie bitte ein Issue auf GitHub. Wir freuen uns über Bug-Reports und Feature-Vorschläge!
-
-## Danksagung
-
-Die Kältekreislauf-Visualisierung im Dashboard verwendet Grafiken aus dem Projekt [iob.vis.vitocal250](https://github.com/MyHomeMyData/iob.vis.vitocal250) von MyHomeMyData. Vielen Dank für die ausgezeichnete Visualisierung des Viessmann Wärmepumpen-Kältekreislaufs!
 
 ## Haftungsausschluss
 

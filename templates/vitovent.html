@@ -3,49 +3,46 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Vitovent Lüftung - ViEventLog</title>
-    <link rel="stylesheet" href="/static/css/vitovent.css">
+    <title>Lüftung - ViCockpit</title>
+    {{template "vc-head" .}}
+    <link rel="stylesheet" href="/static/css/vc-ui.css">
+    <link rel="stylesheet" href="/static/css/vc-ventilation.css">
 </head>
-<body>
-    <div class="container">
-        <header>
-            <div class="header-top">
-                <div>
-                    <h1>🌬️ Vitovent Lüftung</h1>
-                    <div class="breadcrumb">
-                        <a href="/">← Events</a>
-                        <span>/</span>
-                        <a href="/dashboard">Dashboard</a>
-                        <span>/</span>
-                        <span id="currentInstallation">Loading...</span>
-                    </div>
-                </div>
-                <div class="last-update">
-                    Letzte Aktualisierung: <span id="lastUpdate">-</span>
-                </div>
-            </div>
-        </header>
+<body class="vc-body vc-page" data-vc-page="{{.Page}}">
+    {{template "vc-shell" .}}
 
-        <div class="controls">
-            <div class="install-select">
-                <label>Installation:</label>
-                <select id="installationSelect">
-                    <option>Lade...</option>
-                </select>
+    <!-- Symbols of this page that the shared sprite does not have -->
+    <svg class="vc-sprite" aria-hidden="true" focusable="false">
+        <symbol id="vt-i-exchanger" viewBox="0 0 24 24"><path d="M12 3.5l8.5 8.5-8.5 8.5L3.5 12z"/><path d="M7.75 7.75l8.5 8.5M16.25 7.75l-8.5 8.5"/></symbol>
+        <symbol id="vt-i-bypass" viewBox="0 0 24 24"><rect x="8" y="11.5" width="8" height="6" rx="1"/><path d="M3.5 14.5H8M16 14.5h4.5"/><path d="M5.5 14.5v-5a3 3 0 0 1 3-3h7a3 3 0 0 1 3 3v5"/></symbol>
+    </svg>
+
+    <main class="vc-main">
+        <div class="vc-pagehead">
+            <div>
+                <div class="vc-eyebrow">Lüftung</div>
+                <h1 class="vc-title" id="currentInstallation">Lüftung</h1>
+                <p class="vc-subtitle" id="installationLocation"></p>
             </div>
-            <div class="button-group">
-                <button id="refreshBtn">🔄 Aktualisieren</button>
-                <a href="/smartclimate" class="nav-link">🏠 SmartClimate</a>
-                <a href="/vitocharge" class="nav-link">⚡ Vitocharge VX3</a>
+            <div class="vc-pagehead__actions">
+                <span class="vc-stamp">Stand <span id="lastUpdate">–</span></span>
+                <button type="button" class="vc-btn" id="refreshBtn" title="Werte neu vom Gerät laden">
+                    <svg class="vc-icon"><use href="#vc-i-refresh"/></svg><span>Aktualisieren</span>
+                </button>
             </div>
         </div>
 
-        <div id="errorContainer"></div>
-        <div id="vitoventContent" class="loading">
-            <div class="spinner"></div>
-            <p>Lade Vitovent-System...</p>
+        <div class="vc-lamps" id="vtLamps" role="status" aria-label="Betriebszustand" hidden></div>
+
+        <!-- Filled by vitovent.js: operation, air routing, fans, filter, bypass -->
+        <div id="vitoventContent" class="vt-grid">
+            <section class="vc-card vt-full vt-loading">
+                <span class="vc-spinner"></span>
+                <p>Lüftung wird geladen …</p>
+            </section>
         </div>
-    </div>
+    </main>
+
 
     <script src="/static/js/vitovent.js"></script>
 </body>

@@ -4,6 +4,7 @@ import (
 	"context"
 	"embed"
 	"fmt"
+	"io/fs"
 	"log"
 	"net"
 	"net/http"
@@ -22,6 +23,13 @@ var templatesFS embed.FS
 
 //go:embed static/*
 var staticFS embed.FS
+
+// Pages and static files are served from the binary. For development they can be read
+// from the source directory instead (VICOCKPIT_DEV_DIR), so changes show without a rebuild.
+var (
+	pagesFS  fs.FS = templatesFS
+	assetsFS fs.FS = staticFS
+)
 
 const (
 	// Viessmann API constants
@@ -111,8 +119,16 @@ func main() {
 	// Try to load credentials from keyring first
 	loadStoredCredentials()
 
+	if dir := os.Getenv("VICOCKPIT_DEV_DIR"); dir != "" {
+		log.Printf("Development mode: templates and static files are read from %s", dir)
+		pagesFS = os.DirFS(dir)
+		assetsFS = os.DirFS(dir)
+	}
+
 	// Setup HTTP handlers
 	http.HandleFunc("/", indexHandler)
+	http.HandleFunc("/overview", overviewPageHandler)
+	http.HandleFunc("/events", eventsPageHandler)
 	http.HandleFunc("/login", loginPageHandler)
 	http.HandleFunc("/accounts", accountsPageHandler)
 	http.HandleFunc("/dashboard", dashboardPageHandler)
@@ -124,7 +140,7 @@ func main() {
 	http.HandleFunc("/scripts", scriptsPageHandler)
 
 	// Static files handler
-	http.Handle("/static/", http.FileServer(http.FS(staticFS)))
+	http.Handle("/static/", http.FileServer(http.FS(assetsFS)))
 
 	// Legacy API endpoints
 	http.HandleFunc("/api/login", loginHandler)
@@ -174,6 +190,7 @@ func main() {
 	http.HandleFunc("/api/events", eventsHandler)
 	http.HandleFunc("/api/status", statusHandler)
 	http.HandleFunc("/api/devices", devicesHandler)
+	http.HandleFunc("/api/structure", structureHandler)
 	http.HandleFunc("/api/features", featuresHandler)
 
 	// SmartClimate endpoints
@@ -297,7 +314,7 @@ func main() {
 
 	// Run server in goroutine
 	go func() {
-		log.Printf("Starting Event Viewer")
+		log.Printf("Starting ViCockpit")
 		log.Printf("Open your browser at: %s", userURL)
 		log.Printf("Press Ctrl+C to stop gracefully")
 

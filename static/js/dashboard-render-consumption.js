@@ -1,6 +1,7 @@
 /**
  * dashboard-render-consumption.js
- * Renders a detailed consumption tile with statistics and charts
+ * Consumption of a device: figures and charts calculated from the recorded data,
+ * and the meter values the device reports itself
  */
 
 // Cache for consumption data
@@ -8,6 +9,15 @@ let consumptionCache = {};
 let consumptionChartInstance = null;
 let consumptionPeriodChartInstance = null;
 let currentConsumptionView = "daily"; // "daily" | "monthly"
+let consumptionBreakdownOpen = false; // The table below the charts starts collapsed
+
+// What the user last looked at, so that a reload of the values does not jump back to "Heute"
+let consumptionSelection = { device: null, period: 'today', from: null, to: null };
+
+const CONSUMPTION_PERIODS = [
+    ['today', 'Heute'], ['yesterday', 'Gestern'], ['week', '7 Tage'],
+    ['month', 'Monat'], ['last30days', '30 Tage'], ['year', 'Jahr']
+];
 
 /**
  * Hilfsfunktion: Breakdown nach Zeitraum filtern
@@ -31,8 +41,8 @@ function updateToggleButtons() {
 
     if (!btnDaily || !btnMonthly) return;
 
-    btnDaily.classList.toggle("active", currentConsumptionView === "daily");
-    btnMonthly.classList.toggle("active", currentConsumptionView === "monthly");
+    btnDaily.setAttribute("aria-pressed", String(currentConsumptionView === "daily"));
+    btnMonthly.setAttribute("aria-pressed", String(currentConsumptionView === "monthly"));
 }
 
 function updateConsumptionToggleVisibility(period, fromDate = null, toDate = null) {
@@ -41,27 +51,24 @@ function updateConsumptionToggleVisibility(period, fromDate = null, toDate = nul
 
     // Heute / Gestern → Toggle aus
     if (period === "today" || period === "yesterday") {
-        toggle.style.display = "none";
+        toggle.hidden = true;
         return;
     }
 
-    // Date-Range aktiv?
+    // Date-Range aktiv? 1 Tag → HOURLY → Toggle aus, > 1 Tag → Toggle an
     if (fromDate && toDate) {
-        const isSingleDay = isSameDay(fromDate, toDate);
-
-        // 1 Tag → HOURLY → Toggle aus
-        if (isSingleDay) {
-            toggle.style.display = "none";
-            return;
-        }
-
-        // > 1 Tag → Toggle an
-        toggle.style.display = "flex";
+        toggle.hidden = isSameDay(fromDate, toDate);
         return;
     }
 
     // Standard: Toggle an
-    toggle.style.display = "flex";
+    toggle.hidden = false;
+}
+
+// Marks the pressed period button; none is pressed while a date range is chosen
+function markConsumptionPeriod(period) {
+    document.querySelectorAll('#consumption-stats-section [data-period]').forEach(btn =>
+        btn.setAttribute('aria-pressed', String(btn.dataset.period === period)));
 }
 
 /**
@@ -97,99 +104,90 @@ async function renderConsumptionTile(deviceInfo, features) {
         console.error('Failed to check electricity data:', err);
     }
 
-    const dashboardContent = document.getElementById('dashboardContent');
+    const dashboardContent = document.getElementById('consumptionMount');
     if (!dashboardContent) return;
+
+    // Another device was selected while the checks above were running
+    if (window.currentDeviceInfo !== deviceInfo) return;
+
+    // The selection belongs to a device: another device starts with today
+    const device = `${installationId}|${gatewaySerial}|${deviceId}`;
+    if (consumptionSelection.device !== device) {
+        consumptionSelection = { device, period: 'today', from: null, to: null };
+        currentConsumptionView = "daily";
+    }
+    const { period: startPeriod, from: startFrom, to: startTo } = consumptionSelection;
 
     // Check if consumption tile already exists
     let consumptionSection = document.getElementById('consumption-stats-section');
     if (consumptionSection) {
         // Already exists, just refresh data
-        await loadConsumptionData(deviceInfo, 'today');
+        await loadConsumptionData(deviceInfo, startPeriod, null, startFrom, startTo);
         return;
     }
+
+    // Charts of a section that has been removed meanwhile
+    if (consumptionChartInstance) { consumptionChartInstance.dispose(); consumptionChartInstance = null; }
+    if (consumptionPeriodChartInstance) { consumptionPeriodChartInstance.dispose(); consumptionPeriodChartInstance = null; }
 
     // Create consumption section
     consumptionSection = document.createElement('div');
     consumptionSection.id = 'consumption-stats-section';
-    consumptionSection.className = 'temperature-chart-container'; // Use same class as temperature chart
+    consumptionSection.className = 'vc-card hz-usage';
     consumptionSection.innerHTML = `
-        <div class="chart-header">
-            <h2>⚡ Verbrauchsstatistiken
-                <span style="font-size: 11px; color: #666; margin-left: 10px; font-family: monospace;"> (berechnet)</span>
-            </h2>
-            <div class="chart-controls">
-                <div class="time-range-selector">
-                    <button class="time-btn active" data-period="today">Heute</button>
-                    <button class="time-btn" data-period="yesterday">Gestern</button>
-                    <button class="time-btn" data-period="week">7 Tage</button>
-                    <button class="time-btn" data-period="month">Monat</button>
-                    <button class="time-btn" data-period="last30days">30 Tage</button>
-                    <button class="time-btn" data-period="year">Jahr</button>
+        <div class="vc-card__head">
+            ${uiIcon('chart')}
+            <h3 class="vc-card__title">Berechneter Verbrauch</h3>
+            <span class="vc-card__note">aus der Datenaufzeichnung</span>
+        </div>
 
-                    <div style="display: inline-flex; align-items: center; gap: 8px; margin-left: 10px;">
-                        <label style="color: #a0a0b0; font-size: 13px;">📅 Zeitraum:</label>
-                        <input type="date" id="customDateFrom" class="custom-date-input"
-                               style="padding: 6px 10px; background: rgba(255,255,255,0.05);
-                               border: 1px solid rgba(255,255,255,0.1); border-radius: 6px;
-                               color: #fff; font-size: 13px; cursor: pointer;">
-                        <span style="color:#a0a0b0;font-size:13px;">bis</span>
-                        <input type="date" id="customDateTo" class="custom-date-input"
-                               style="padding: 6px 10px; background: rgba(255,255,255,0.05);
-                               border: 1px solid rgba(255,255,255,0.1); border-radius: 6px;
-                               color: #fff; font-size: 13px; cursor: pointer;">
+        <div class="hz-usage__bar">
+            <div class="vc-seg" role="group" aria-label="Zeitraum">
+                ${CONSUMPTION_PERIODS.map(([period, text]) => `
+                    <button type="button" class="vc-seg__btn" data-period="${period}"
+                            aria-pressed="${!startFrom && period === startPeriod}">${text}</button>`).join('')}
+            </div>
+            <div class="hz-usage__range">
+                <span class="vc-label">Zeitraum</span>
+                <input type="date" id="customDateFrom" class="vc-input vc-input--sm" aria-label="Zeitraum von" value="${startFrom || ''}">
+                <span>bis</span>
+                <input type="date" id="customDateTo" class="vc-input vc-input--sm" aria-label="Zeitraum bis" value="${startTo || ''}">
+            </div>
+        </div>
+
+        <!-- Main figures -->
+        <div class="hz-usage__figures" id="consumptionStatsGrid">${consumptionLoadingHtml()}</div>
+
+        <div class="hz-usage__charts">
+            <!-- Course over the period -->
+            <div class="hz-usage__chartbox">
+                <div class="hz-usage__charthead">
+                    <h4 class="hz-usage__charttitle" id="consumptionChartTitle">Tagesverlauf</h4>
+                    <div class="vc-seg" id="consumptionViewToggle" role="group" aria-label="Auflösung" hidden>
+                        <button type="button" id="toggleDaily" class="vc-seg__btn" aria-pressed="true">Tag</button>
+                        <button type="button" id="toggleMonthly" class="vc-seg__btn" aria-pressed="false">Monat</button>
                     </div>
                 </div>
+                <div id="consumptionChart" class="hz-usage__chart"></div>
             </div>
-        </div>
 
-        <!-- Main Statistics Cards -->
-        <div class="consumption-stats-grid" id="consumptionStatsGrid">
-            <div class="spinner"></div>
-            <p style="color: #a0a0b0; text-align: center; margin-top: 10px;">Lade Verbrauchsdaten...</p>
-        </div>
-
-        <!-- Charts Container -->
-        <div class="consumption-charts">
-            <!-- Period Overview Chart -->
-            <div class="consumption-chart-wrapper" style="position: relative;">
-                <h3 id="consumptionChartTitle" style="color: #e0e0e0; font-size: 16px; margin-bottom: 15px;">Tagesverlauf</h3>
-
-                <div id="consumptionViewToggle"
-                     class="view-toggle"
-                     style="display:none; position:absolute; top:0; right:10px;">
-                    <button id="toggleDaily" class="toggle-btn active">Tag</button>
-                    <button id="toggleMonthly" class="toggle-btn">Monat</button>
+            <!-- Share of electricity and heat -->
+            <div class="hz-usage__chartbox">
+                <div class="hz-usage__charthead">
+                    <h4 class="hz-usage__charttitle" id="consumptionPeriodChartTitle">Energieverteilung</h4>
                 </div>
-
-                <div id="consumptionChart" style="width: 100%; height: 400px;"></div>
-            </div>
-
-            <!-- Comparison Chart -->
-            <div class="consumption-chart-wrapper">
-                <h3 id="consumptionPeriodChartTitle" style="color: #e0e0e0; font-size: 16px; margin-bottom: 15px;">Energieverteilung</h3>
-                <div id="consumptionPeriodChart" style="width: 100%; height: 400px;"></div>
+                <div id="consumptionPeriodChart" class="hz-usage__chart"></div>
             </div>
         </div>
 
-        <!-- Detailed Breakdown Table -->
-        <div class="consumption-breakdown" id="consumptionBreakdown">
-            <!-- Will be populated dynamically -->
-        </div>
+        <!-- Table of the hours, days or months -->
+        <div id="consumptionBreakdown"></div>
     `;
 
-    // Consumption statistics cards (API-data) moved from dashboard-render-engine
-    const keyFeatures = extractKeyFeatures(features);
-    consumptionSection.innerHTML += `<div class="card">${renderConsumptionStatistics(keyFeatures)}</div>`;
-
-    // Insert after temperature chart section or at the end
-    const tempChartSection = document.getElementById('temperature-chart-section');
-    if (tempChartSection && tempChartSection.nextSibling) {
-        dashboardContent.insertBefore(consumptionSection, tempChartSection.nextSibling);
-    } else if (tempChartSection) {
-        tempChartSection.parentNode.insertBefore(consumptionSection, tempChartSection.nextElementSibling);
-    } else {
-        dashboardContent.appendChild(consumptionSection);
-    }
+    // The meter values of the device (API data) are rendered by the engine into #consumptionMeters,
+    // so they are also shown without recorded power data
+    dashboardContent.appendChild(consumptionSection);
+    setDashboardSection('verbrauch', true);
 
     const btnDaily = document.getElementById("toggleDaily");
     const btnMonthly = document.getElementById("toggleMonthly");
@@ -202,7 +200,7 @@ async function renderConsumptionTile(deviceInfo, features) {
         });
 
         btnMonthly.addEventListener("click", () => {
-            // ❗ Monatsansicht bei 1-Tages-Range blockieren
+            // Monatsansicht bei 1-Tages-Range blockieren
             if (window.lastConsumptionFrom && window.lastConsumptionTo) {
                 const from = window.lastConsumptionFrom;
                 const to   = window.lastConsumptionTo;
@@ -216,9 +214,10 @@ async function renderConsumptionTile(deviceInfo, features) {
             rerenderConsumption();
         });
     }
+    updateToggleButtons();
 
     // Set up period selector buttons
-    const periodButtons = consumptionSection.querySelectorAll('.time-btn');
+    const periodButtons = consumptionSection.querySelectorAll('[data-period]');
     const dateFromInput = consumptionSection.querySelector('#customDateFrom');
     const dateToInput   = consumptionSection.querySelector('#customDateTo');
 
@@ -226,8 +225,7 @@ async function renderConsumptionTile(deviceInfo, features) {
         btn.addEventListener("click", () => {
             const selectedPeriod = btn.dataset.period;
 
-            periodButtons.forEach(b => b.classList.remove("active"));
-            btn.classList.add("active");
+            markConsumptionPeriod(selectedPeriod);
 
             // Date-Range zurücksetzen
             if (dateFromInput) dateFromInput.value = "";
@@ -270,7 +268,7 @@ async function renderConsumptionTile(deviceInfo, features) {
                 dateToInput.value = from;
             }
 
-            periodButtons.forEach(b => b.classList.remove('active'));
+            markConsumptionPeriod(null);
 
             // Auto-View setzen
             autoSelectViewForRange(from, from);
@@ -287,7 +285,7 @@ async function renderConsumptionTile(deviceInfo, features) {
 
             if (!from || !to) return;
 
-            periodButtons.forEach(b => b.classList.remove('active'));
+            markConsumptionPeriod(null);
 
             // Auto-View setzen
             autoSelectViewForRange(from, to);
@@ -296,8 +294,12 @@ async function renderConsumptionTile(deviceInfo, features) {
         });
     }
 
-    // Load initial data (today)
-    await loadConsumptionData(deviceInfo, 'today');
+    // Load initial data: today, or what was shown before the values were reloaded
+    await loadConsumptionData(deviceInfo, startPeriod, null, startFrom, startTo);
+}
+
+function consumptionLoadingHtml() {
+    return `<div class="hz-usage__loading"><span class="vc-spinner"></span><span>Lade Verbrauchsdaten …</span></div>`;
 }
 
 /**
@@ -314,24 +316,16 @@ function applyPowerCorrectionFactor(stats, deviceInfo) {
         const settings = window.deviceSettingsCache[deviceKey];
         if (settings && settings.powerCorrectionFactor) {
             correctionFactor = settings.powerCorrectionFactor;
-            console.log(`[Consumption] Applying correction factor: ${correctionFactor} for device ${deviceKey}`);
-        } else {
-            console.log(`[Consumption] No correction factor found for device ${deviceKey}`, settings);
         }
-    } else {
-        console.log('[Consumption] deviceSettingsCache not available');
     }
 
     // If no correction needed, return original stats
     if (correctionFactor === 1.0) {
-        console.log('[Consumption] No correction applied (factor = 1.0)');
         return stats;
     }
 
     // Create a deep copy to avoid modifying the original
     const corrected = JSON.parse(JSON.stringify(stats));
-
-    console.log(`[Consumption] Original electricity: ${stats.electricity_kwh.toFixed(2)} kWh, COP: ${stats.avg_cop.toFixed(2)}`);
 
     // Apply correction to main stats
     corrected.electricity_kwh *= correctionFactor;
@@ -341,30 +335,20 @@ function applyPowerCorrectionFactor(stats, deviceInfo) {
         corrected.avg_cop = corrected.thermal_kwh / corrected.electricity_kwh;
     }
 
-    console.log(`[Consumption] Corrected electricity: ${corrected.electricity_kwh.toFixed(2)} kWh, COP: ${corrected.avg_cop.toFixed(2)}`);
+    const correctPoint = point => ({
+        ...point,
+        electricity_kwh: point.electricity_kwh * correctionFactor,
+        avg_cop: point.electricity_kwh * correctionFactor > 0
+            ? point.thermal_kwh / (point.electricity_kwh * correctionFactor)
+            : 0
+    });
 
-    // Apply correction to hourly breakdown
+    // Apply correction to hourly and daily breakdown
     if (corrected.hourly_breakdown) {
-        corrected.hourly_breakdown = corrected.hourly_breakdown.map(point => ({
-            ...point,
-            electricity_kwh: point.electricity_kwh * correctionFactor,
-            avg_cop: point.electricity_kwh * correctionFactor > 0
-                ? point.thermal_kwh / (point.electricity_kwh * correctionFactor)
-                : 0
-        }));
-        console.log(`[Consumption] Corrected ${corrected.hourly_breakdown.length} hourly data points`);
+        corrected.hourly_breakdown = corrected.hourly_breakdown.map(correctPoint);
     }
-
-    // Apply correction to daily breakdown
     if (corrected.daily_breakdown) {
-        corrected.daily_breakdown = corrected.daily_breakdown.map(point => ({
-            ...point,
-            electricity_kwh: point.electricity_kwh * correctionFactor,
-            avg_cop: point.electricity_kwh * correctionFactor > 0
-                ? point.thermal_kwh / (point.electricity_kwh * correctionFactor)
-                : 0
-        }));
-        console.log(`[Consumption] Corrected ${corrected.daily_breakdown.length} daily data points`);
+        corrected.daily_breakdown = corrected.daily_breakdown.map(correctPoint);
     }
 
     return corrected;
@@ -374,7 +358,7 @@ function applyPowerCorrectionFactor(stats, deviceInfo) {
  * Load consumption data for a specific period
  */
 async function loadConsumptionData(deviceInfo, period, customDate = null, fromDate = null, toDate = null) {
-    const { installationId, gatewaySerial, deviceId, accountId } = deviceInfo;
+    const { installationId, gatewaySerial, deviceId } = deviceInfo;
 
     let cacheKey = `${installationId}_${deviceId}_${period}`;
     if (fromDate && toDate) {
@@ -389,7 +373,7 @@ async function loadConsumptionData(deviceInfo, period, customDate = null, fromDa
         window.lastDeviceInfo = deviceInfo;
 
         if (statsGrid) {
-            statsGrid.innerHTML = '<div class="spinner"></div><p style="color: #a0a0b0; text-align: center; margin-top: 10px;">Lade Verbrauchsdaten...</p>';
+            statsGrid.innerHTML = consumptionLoadingHtml();
         }
 
         // Build API URL
@@ -405,13 +389,11 @@ async function loadConsumptionData(deviceInfo, period, customDate = null, fromDa
             apiUrl += `&date=${encodeURIComponent(customDate)}`;
         }
 
-        // Fetch data from API
         // Neuer Zeitraum: from/to
         if (fromDate && toDate) {
             apiUrl += `&from=${encodeURIComponent(fromDate)}&to=${encodeURIComponent(toDate)}`;
         }
 
-        // FIX: doppelte fetch-Zeile entfernt
         const response = await fetch(apiUrl);
 
         if (!response.ok) {
@@ -436,6 +418,10 @@ async function loadConsumptionData(deviceInfo, period, customDate = null, fromDa
         window.lastConsumptionCustomDate = customDate;
         window.lastConsumptionFrom = fromDate;
         window.lastConsumptionTo = toDate;
+        consumptionSelection = {
+            device: `${installationId}|${gatewaySerial}|${deviceId}`,
+            period, from: fromDate, to: toDate
+        };
 
         // Nur YEAR setzt die View
         if (period === "year") {
@@ -452,13 +438,24 @@ async function loadConsumptionData(deviceInfo, period, customDate = null, fromDa
         const statsGrid = document.getElementById('consumptionStatsGrid');
         if (statsGrid) {
             statsGrid.innerHTML = `
-                <div style="grid-column: 1/-1; background: rgba(220, 53, 69, 0.1); color: #f8d7da; padding: 15px; border-radius: 8px; border: 1px solid rgba(220, 53, 69, 0.3);">
-                    <strong>Fehler beim Laden der Verbrauchsdaten:</strong><br>
-                    ${err.message}
+                <div class="vc-alert" data-tone="error">
+                    ${uiIcon('alert')}
+                    <div><strong>Fehler beim Laden der Verbrauchsdaten:</strong> ${escapeHtml(err.message)}</div>
                 </div>
             `;
         }
     }
+}
+
+// Number with a decimal comma
+function formatConsumptionNumber(value, decimals = 2) {
+    return Number(value || 0).toLocaleString('de-DE', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+}
+
+function formatConsumptionRuntime(hoursValue) {
+    const h = Math.floor(hoursValue);
+    const m = Math.round((hoursValue - h) * 60);
+    return `${h} h ${m} min`;
 }
 
 /**
@@ -468,16 +465,10 @@ function renderConsumptionStats(stats, period, deviceInfo, customDate = null) {
     const statsGrid = document.getElementById('consumptionStatsGrid');
     if (!statsGrid) return;
 
-    const formatKWh = (kwh) => {
-        if (kwh >= 1000) return `${(kwh / 1000).toFixed(2)} MWh`;
-        return `${kwh.toFixed(2)} kWh`;
-    };
-
-    const formatHours = (hours) => {
-        const h = Math.floor(hours);
-        const m = Math.round((hours - h) * 60);
-        return `${h}h ${m}m`;
-    };
+    // Value and unit: from 1000 kWh on as MWh
+    const energy = (kwh) => kwh >= 1000
+        ? [formatConsumptionNumber(kwh / 1000), 'MWh']
+        : [formatConsumptionNumber(kwh), 'kWh'];
 
     // Get electricity price from device settings cache (fallback to 0.30 if not found)
     let electricityPrice = 0.30; // Default
@@ -494,65 +485,35 @@ function renderConsumptionStats(stats, period, deviceInfo, customDate = null) {
     // Calculate efficiency
     const efficiency = stats.thermal_kwh > 0 ? (stats.thermal_kwh / stats.electricity_kwh) : 0;
 
-    // Determine COP color class
-    let copColorClass = 'stat-normal';
-    if (stats.avg_cop >= 4) copColorClass = 'stat-success';
-    else if (stats.avg_cop >= 3) copColorClass = 'stat-warning';
-    else if (stats.avg_cop > 0) copColorClass = 'stat-error';
+    // The lamp of the coefficient of performance: 4 and more good, 3 and more medium, below that poor
+    let copLamp = '';
+    if (stats.avg_cop >= 4) copLamp = 'on';
+    else if (stats.avg_cop >= 3) copLamp = 'warn';
+    else if (stats.avg_cop > 0) copLamp = 'alarm';
+
+    // Hours and minutes with small units, so the figure stays as narrow as its neighbours
+    const runtimeHours = Math.floor(stats.runtime_hours);
+    const runtimeMinutes = Math.round((stats.runtime_hours - runtimeHours) * 60);
+    const runtimeHtml = `${runtimeHours.toLocaleString('de-DE')}<span class="vc-readout__unit">h</span> ${runtimeMinutes}<span class="vc-readout__unit">min</span>`;
+
+    const [electricity, electricityUnit] = energy(stats.electricity_kwh);
+    const [thermal, thermalUnit] = energy(stats.thermal_kwh);
 
     statsGrid.innerHTML = `
-        <div class="consumption-stat-card">
-            <div class="stat-icon">⚡</div>
-            <div class="stat-content">
-                <div class="stat-label">Stromverbrauch</div>
-                <div class="stat-value">${formatKWh(stats.electricity_kwh)}</div>
-                <div class="stat-sublabel">~${costs.toFixed(2)} € (bei ${electricityPrice.toFixed(2)} €/kWh)</div>
-            </div>
-        </div>
-
-        <div class="consumption-stat-card">
-            <div class="stat-icon">🔥</div>
-            <div class="stat-content">
-                <div class="stat-label">Wärmeerzeugung</div>
-                <div class="stat-value">${formatKWh(stats.thermal_kwh)}</div>
-                <div class="stat-sublabel">Thermische Energie</div>
-            </div>
-        </div>
-
-        <div class="consumption-stat-card ${copColorClass}">
-            <div class="stat-icon">📊</div>
-            <div class="stat-content">
-                <div class="stat-label">Ø ArbeitsZahl</div>
-                <div class="stat-value">${stats.avg_cop.toFixed(2)}</div>
-                <div class="stat-sublabel">aus moment. ArbeitsZahl</div>
-            </div>
-        </div>
-
-        <div class="consumption-stat-card">
-            <div class="stat-icon">⏱️</div>
-            <div class="stat-content">
-                <div class="stat-label">Betriebsstunden</div>
-                <div class="stat-value">${formatHours(stats.runtime_hours)}</div>
-                <div class="stat-sublabel">Kompressor aktiv</div>
-            </div>
-        </div>
-
-        <div class="consumption-stat-card">
-            <div class="stat-icon">📈</div>
-            <div class="stat-content">
-                <div class="stat-label">Effizienz</div>
-                <div class="stat-value">${efficiency.toFixed(2)}x</div>
-                <div class="stat-sublabel">${stats.thermal_kwh.toFixed(1)} kWh aus ${stats.electricity_kwh.toFixed(1)} kWh</div>
-            </div>
-        </div>
-
-        <div class="consumption-stat-card">
-            <div class="stat-icon">📉</div>
-            <div class="stat-content">
-                <div class="stat-label">Datenpunkte</div>
-                <div class="stat-value">${stats.samples}</div>
-                <div class="stat-sublabel">Snapshots aufgezeichnet</div>
-            </div>
+        <div class="vc-readouts">
+            ${uiReadout('Stromverbrauch', electricity, electricityUnit, {
+                sub: `≈ ${formatConsumptionNumber(costs)} € bei ${formatConsumptionNumber(electricityPrice)} €/kWh`
+            })}
+            ${uiReadout('Wärmeerzeugung', thermal, thermalUnit, { sub: 'Thermische Energie' })}
+            ${uiReadout('Ø Arbeitszahl', formatConsumptionNumber(stats.avg_cop), '', {
+                lamp: copLamp, sub: 'aus momentaner Arbeitszahl',
+                title: 'Ab 4 gut, ab 3 mittel, darunter schwach'
+            })}
+            ${uiReadout('Betriebsstunden', runtimeHtml, '', { sub: 'Kompressor aktiv' })}
+            ${uiReadout('Effizienz', formatConsumptionNumber(efficiency), '×', {
+                sub: `${formatConsumptionNumber(stats.thermal_kwh, 1)} kWh aus ${formatConsumptionNumber(stats.electricity_kwh, 1)} kWh`
+            })}
+            ${uiReadout('Datenpunkte', Number(stats.samples || 0).toLocaleString('de-DE'), '', { sub: 'Snapshots aufgezeichnet' })}
         </div>
     `;
 }
@@ -588,24 +549,15 @@ function getConsumptionChartTitle(period, customDate = null, fromDate = null, to
 }
 
 function renderConsumptionCharts(stats, period, customDate = null, fromDate = null, toDate = null) {
-    try {
-        const chartTitle = document.getElementById('consumptionChartTitle');
-        if (chartTitle && typeof getConsumptionChartTitle === 'function') {
-            chartTitle.textContent = getConsumptionChartTitle(period, customDate, fromDate, toDate);
-        }
-    } catch (e) {
-        console.warn('Chart title error:', e);
+    const chartTitle = document.getElementById('consumptionChartTitle');
+    if (chartTitle) {
+        chartTitle.textContent = getConsumptionChartTitle(period, customDate, fromDate, toDate);
     }
 
     // Toggle sichtbar/unsichtbar machen
     updateConsumptionToggleVisibility(period, fromDate, toDate);
 
-    const isSingleDayRange =
-        fromDate &&
-        toDate &&
-        (typeof isSameDay === "function"
-            ? isSameDay(fromDate, toDate)
-            : fromDate === toDate);
+    const isSingleDayRange = fromDate && toDate && isSameDay(fromDate, toDate);
 
     // HOURLY hat Vorrang
     if (period === 'today' || period === 'yesterday' || isSingleDayRange) {
@@ -626,10 +578,35 @@ function renderConsumptionCharts(stats, period, customDate = null, fromDate = nu
     renderPeriodComparisonChart(stats, period, customDate, fromDate, toDate);
 }
 
-/**
- * Render hourly consumption chart
- */
-function renderHourlyChart(stats, period, customDate = null) {
+// Colours of the consumption charts, read from the tokens of the theme in use
+function consumptionInk() {
+    return {
+        text: uiToken('--color-text'),
+        muted: uiToken('--color-text-muted'),
+        faint: uiToken('--color-text-faint'),
+        line: uiToken('--color-border-strong'),
+        grid: uiToken('--color-border-subtle'),
+        surface: uiToken('--color-surface-opaque'),
+        power: uiToken('--color-energy-power'),
+        heat: uiToken('--color-energy-heat'),
+        cop: uiToken('--color-cop'),
+        font: uiToken('--font-sans')
+    };
+}
+
+function consumptionTooltip(ink) {
+    return {
+        backgroundColor: ink.surface,
+        borderColor: ink.line,
+        borderWidth: 1,
+        padding: [8, 12],
+        textStyle: { color: ink.text, fontFamily: ink.font, fontSize: 13 }
+    };
+}
+
+// Bars for electricity and heat, a line for the coefficient of performance.
+// The three variants (hours, days, months) only differ in their labels.
+function renderConsumptionMainChart(labels, electricityData, thermalData, copData, opts = {}) {
     const chartContainer = document.getElementById('consumptionChart');
     if (!chartContainer) return;
 
@@ -637,85 +614,71 @@ function renderHourlyChart(stats, period, customDate = null) {
         consumptionChartInstance.dispose();
     }
 
-    consumptionChartInstance = echarts.init(chartContainer, 'dark');
+    consumptionChartInstance = echarts.init(chartContainer);
 
-    const hourlyData = stats.hourly_breakdown || [];
-
-    // Prepare data arrays
-    const hours = hourlyData.map(d => {
-        const date = new Date(d.timestamp);
-        return `${date.getHours()}:00`;
-    });
-    const electricityData = hourlyData.map(d => d.electricity_kwh);
-    const thermalData = hourlyData.map(d => d.thermal_kwh);
-    const copData = hourlyData.map(d => d.avg_cop);
+    const ink = consumptionInk();
 
     // Calculate dynamic COP axis max (round up to next integer, minimum 6)
     const maxCOP = Math.max(...copData, 0);
     const copAxisMax = Math.max(Math.ceil(maxCOP + 1), 6);
 
+    const axisLabel = { color: ink.muted, fontFamily: ink.font, fontSize: 12 };
+    const axisName = { color: ink.muted, fontFamily: ink.font, fontSize: 12 };
+
     const option = {
-        backgroundColor: 'transparent',
+        textStyle: { fontFamily: ink.font, color: ink.text },
+        animationDuration: 300,
         tooltip: {
+            ...consumptionTooltip(ink),
             trigger: 'axis',
-            axisPointer: { type: 'cross' },
-            backgroundColor: 'rgba(30, 30, 46, 0.95)',
-            borderColor: 'rgba(255,255,255,0.1)',
-            textStyle: { color: '#e0e0e0' },
+            axisPointer: { type: 'shadow', shadowStyle: { color: ink.grid } },
             formatter: function(params) {
-                let result = params[0].axisValue + '<br/>';
+                let result = escapeHtml(params[0].axisValue) + '<br/>';
                 params.forEach(param => {
-                    const value = typeof param.value === 'number' ? param.value.toFixed(2) : param.value;
-                    result += param.marker + ' ' + param.seriesName + ': ' + value;
-                    if (param.seriesName !== 'ArbeitsZahl') {
-                        result += ' kWh';
-                    }
-                    result += '<br/>';
+                    const value = typeof param.value === 'number' ? formatConsumptionNumber(param.value) : param.value;
+                    const unit = param.seriesName !== 'Arbeitszahl' ? ' kWh' : '';
+                    result += `${param.marker} ${param.seriesName}: <strong>${value}${unit}</strong><br/>`;
                 });
                 return result;
             }
         },
         legend: {
-            data: ['Stromverbrauch', 'Wärmeerzeugung', 'ArbeitsZahl'],
+            data: ['Stromverbrauch', 'Wärmeerzeugung', 'Arbeitszahl'],
             bottom: 0,
-            textStyle: { color: '#a0a0b0' }
+            textStyle: { color: ink.text, fontFamily: ink.font, fontSize: 13 },
+            inactiveColor: ink.faint
         },
         grid: {
-            left: '3%',
-            right: '4%',
-            bottom: '50px',
+            left: 8,
+            right: 8,
+            top: 40,
+            bottom: 44,
             containLabel: true
         },
         xAxis: {
             type: 'category',
-            data: hours,
-            boundaryGap: false,
-            axisLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } },
-            axisLabel: { color: '#a0a0b0' }
+            data: labels,
+            axisLine: { lineStyle: { color: ink.line } },
+            axisTick: { show: false },
+            axisLabel: { ...axisLabel, rotate: opts.rotate ? 45 : 0, hideOverlap: true }
         },
         yAxis: [
             {
                 type: 'value',
                 name: 'Energie (kWh)',
+                nameTextStyle: { ...axisName, align: 'left' },
                 position: 'left',
-                axisLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } },
-                axisLabel: {
-                    formatter: '{value} kWh',
-                    color: '#a0a0b0'
-                },
-                splitLine: { lineStyle: { color: 'rgba(255,255,255,0.05)' } }
+                axisLabel: { ...axisLabel, formatter: value => value.toLocaleString('de-DE') },
+                splitLine: { lineStyle: { color: ink.grid } }
             },
             {
                 type: 'value',
-                name: 'ArbeitsZahl',
+                name: 'Arbeitszahl',
+                nameTextStyle: { ...axisName, align: 'right' },
                 position: 'right',
                 min: 0,
                 max: copAxisMax,
-                axisLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } },
-                axisLabel: {
-                    formatter: '{value}',
-                    color: '#a0a0b0'
-                },
+                axisLabel,
                 splitLine: { show: false }
             }
         ],
@@ -724,23 +687,27 @@ function renderHourlyChart(stats, period, customDate = null) {
                 name: 'Stromverbrauch',
                 type: 'bar',
                 data: electricityData,
-                itemStyle: { color: '#ff6b6b' },
+                itemStyle: { color: ink.power, borderRadius: [3, 3, 0, 0] },
+                barMaxWidth: 22,
+                barGap: '15%',
                 yAxisIndex: 0
             },
             {
                 name: 'Wärmeerzeugung',
                 type: 'bar',
                 data: thermalData,
-                itemStyle: { color: '#4ecdc4' },
+                itemStyle: { color: ink.heat, borderRadius: [3, 3, 0, 0] },
+                barMaxWidth: 22,
                 yAxisIndex: 0
             },
             {
-                name: 'ArbeitsZahl',
+                name: 'Arbeitszahl',
                 type: 'line',
                 data: copData,
                 smooth: true,
-                itemStyle: { color: '#95e1d3' },
-                lineStyle: { width: 2 },
+                symbolSize: 6,
+                itemStyle: { color: ink.cop },
+                lineStyle: { width: 2, color: ink.cop },
                 yAxisIndex: 1
             }
         ]
@@ -750,131 +717,72 @@ function renderHourlyChart(stats, period, customDate = null) {
 }
 
 /**
+ * Render hourly consumption chart
+ */
+function renderHourlyChart(stats, period, customDate = null) {
+    const hourlyData = stats.hourly_breakdown || [];
+
+    renderConsumptionMainChart(
+        hourlyData.map(d => `${new Date(d.timestamp).getHours()}:00`),
+        hourlyData.map(d => d.electricity_kwh),
+        hourlyData.map(d => d.thermal_kwh),
+        hourlyData.map(d => d.avg_cop)
+    );
+}
+
+/**
  * Render daily consumption chart
  */
 function renderDailyChart(stats, period, customDate = null, fromDate = null, toDate = null) {
-    const chartContainer = document.getElementById('consumptionChart');
-    if (!chartContainer) return;
+    const dailyData = filterBreakdownByDateRange(stats.daily_breakdown || [], fromDate, toDate);
 
-    if (consumptionChartInstance) {
-        consumptionChartInstance.dispose();
-    }
+    renderConsumptionMainChart(
+        dailyData.map(d => {
+            const date = new Date(d.timestamp);
+            return `${date.getDate()}.${date.getMonth() + 1}.`;
+        }),
+        dailyData.map(d => d.electricity_kwh),
+        dailyData.map(d => d.thermal_kwh),
+        dailyData.map(d => d.avg_cop),
+        { rotate: period === 'year' }
+    );
+}
 
-    consumptionChartInstance = echarts.init(chartContainer, 'dark');
+// Sums the days of a breakdown into months. The coefficient of performance of a month is heat / electricity.
+function aggregateConsumptionMonths(daily) {
+    const monthlyMap = {};
 
-    let dailyData = stats.daily_breakdown || [];
+    daily.forEach(item => {
+        const d = new Date(item.timestamp);
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 
-    // FILTER HIER
-    dailyData = filterBreakdownByDateRange(dailyData, fromDate, toDate);
+        if (!monthlyMap[key]) {
+            monthlyMap[key] = {
+                timestamp: new Date(d.getFullYear(), d.getMonth(), 1),
+                electricity_kwh: 0,
+                thermal_kwh: 0,
+                runtime_hours: 0,
+                samples: 0
+            };
+        }
 
-    // Prepare data arrays
-    const days = dailyData.map(d => {
-        const date = new Date(d.timestamp);
-        return `${date.getDate()}.${date.getMonth() + 1}`;
+        monthlyMap[key].electricity_kwh += item.electricity_kwh;
+        monthlyMap[key].thermal_kwh     += item.thermal_kwh;
+        monthlyMap[key].runtime_hours   += item.runtime_hours || 0;
+        monthlyMap[key].samples         += item.samples || 0;
     });
-    const electricityData = dailyData.map(d => d.electricity_kwh);
-    const thermalData = dailyData.map(d => d.thermal_kwh);
-    const copData = dailyData.map(d => d.avg_cop);
 
-    // Calculate dynamic COP axis max (round up to next integer, minimum 6)
-    const maxCOP = Math.max(...copData, 0);
-    const copAxisMax = Math.max(Math.ceil(maxCOP + 1), 6);
-
-    const option = {
-        backgroundColor: 'transparent',
-        tooltip: {
-            trigger: 'axis',
-            axisPointer: { type: 'cross' },
-            backgroundColor: 'rgba(30, 30, 46, 0.95)',
-            borderColor: 'rgba(255,255,255,0.1)',
-            textStyle: { color: '#e0e0e0' },
-            formatter: function(params) {
-                let result = params[0].axisValue + '<br/>';
-                params.forEach(param => {
-                    const value = typeof param.value === 'number' ? param.value.toFixed(2) : param.value;
-                    result += param.marker + ' ' + param.seriesName + ': ' + value;
-                    if (param.seriesName !== 'ArbeitsZahl') {
-                        result += ' kWh';
-                    }
-                    result += '<br/>';
-                });
-                return result;
-            }
-        },
-        legend: {
-            data: ['Stromverbrauch', 'Wärmeerzeugung', 'ArbeitsZahl'],
-            bottom: 0,
-            textStyle: { color: '#a0a0b0' }
-        },
-        grid: {
-            left: '3%',
-            right: '4%',
-            bottom: '50px',
-            containLabel: true
-        },
-        xAxis: {
-            type: 'category',
-            data: days,
-            axisLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } },
-            axisLabel: {
-                rotate: period === 'year' ? 45 : 0,
-                color: '#a0a0b0'
-            }
-        },
-        yAxis: [
-            {
-                type: 'value',
-                name: 'Energie (kWh)',
-                position: 'left',
-                axisLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } },
-                axisLabel: {
-                    formatter: '{value} kWh',
-                    color: '#a0a0b0'
-                },
-                splitLine: { lineStyle: { color: 'rgba(255,255,255,0.05)' } }
-            },
-            {
-                type: 'value',
-                name: 'ArbeitsZahl',
-                position: 'right',
-                min: 0,
-                max: copAxisMax,
-                axisLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } },
-                axisLabel: {
-                    formatter: '{value}',
-                    color: '#a0a0b0'
-                },
-                splitLine: { show: false }
-            }
-        ],
-        series: [
-            {
-                name: 'Stromverbrauch',
-                type: 'bar',
-                data: electricityData,
-                itemStyle: { color: '#ff6b6b' },
-                yAxisIndex: 0
-            },
-            {
-                name: 'Wärmeerzeugung',
-                type: 'bar',
-                data: thermalData,
-                itemStyle: { color: '#4ecdc4' },
-                yAxisIndex: 0
-            },
-            {
-                name: 'ArbeitsZahl',
-                type: 'line',
-                data: copData,
-                smooth: true,
-                itemStyle: { color: '#95e1d3' },
-                lineStyle: { width: 2 },
-                yAxisIndex: 1
-            }
-        ]
-    };
-
-    consumptionChartInstance.setOption(option);
+    return Object.keys(monthlyMap).sort().map(key => {
+        const m = monthlyMap[key];
+        return {
+            timestamp: m.timestamp.toISOString(),
+            electricity_kwh: m.electricity_kwh,
+            thermal_kwh: m.thermal_kwh,
+            avg_cop: m.electricity_kwh > 0 ? m.thermal_kwh / m.electricity_kwh : 0,
+            runtime_hours: m.runtime_hours,
+            samples: m.samples
+        };
+    });
 }
 
 // fromDate/toDate werden aktuell nicht benötigt, weil das Backend
@@ -882,78 +790,14 @@ function renderDailyChart(stats, period, customDate = null, fromDate = null, toD
 // Die Signatur spiegelt aber den Aufrufer wider, damit zukünftige
 // Filterungen hier ergänzt werden können, ohne den Aufruf zu brechen.
 function renderMonthlyChart(stats, period, customDate = null, fromDate = null, toDate = null) {
-    const chartContainer = document.getElementById('consumptionChart');
-    if (!chartContainer) return;
+    const months = aggregateConsumptionMonths(stats.daily_breakdown || []);
 
-    if (consumptionChartInstance) {
-        consumptionChartInstance.dispose();
-    }
-
-    consumptionChartInstance = echarts.init(chartContainer, 'dark');
-
-    const breakdown = stats.daily_breakdown || [];
-    const monthlyMap = {};
-
-    breakdown.forEach(item => {
-        const d = new Date(item.timestamp);
-        const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
-
-        if (!monthlyMap[key]) {
-            monthlyMap[key] = {
-                electricity_kwh: 0,
-                thermal_kwh: 0
-            };
-        }
-
-        monthlyMap[key].electricity_kwh += item.electricity_kwh;
-        monthlyMap[key].thermal_kwh     += item.thermal_kwh;
-    });
-
-    const months = Object.keys(monthlyMap).sort();
-
-    const electricity = months.map(m => monthlyMap[m].electricity_kwh);
-    const thermal     = months.map(m => monthlyMap[m].thermal_kwh);
-
-    // ⭐ KORREKT: COP = Wärme / Strom
-    const cop = months.map(m => {
-        const e = monthlyMap[m].electricity_kwh;
-        const t = monthlyMap[m].thermal_kwh;
-        return e > 0 ? t / e : 0;
-    });
-
-    const option = {
-        backgroundColor: 'transparent',
-        tooltip: {
-            trigger: 'axis',
-            formatter: function (params) {
-                let html = params[0].axisValue + "<br>";
-                params.forEach(p => {
-                    html += `${p.marker} ${p.seriesName}: ${Number(p.value).toFixed(2)}<br>`;
-                });
-                return html;
-            }
-        },
-        legend: {
-            data: ['Stromverbrauch', 'Wärmeerzeugung', 'ArbeitsZahl'],
-            textStyle: { color: '#a0a0b0' }
-        },
-        xAxis: {
-            type: 'category',
-            data: months,
-            axisLabel: { color: '#a0a0b0' }
-        },
-        yAxis: [
-            { type: 'value', name: 'Energie (kWh)', axisLabel: { color: '#a0a0b0' } },
-            { type: 'value', name: 'ArbeitsZahl', axisLabel: { color: '#a0a0b0' } }
-        ],
-        series: [
-            { name: 'Stromverbrauch', type: 'bar', data: electricity, itemStyle: { color: '#ff6b6b' } },
-            { name: 'Wärmeerzeugung', type: 'bar', data: thermal, itemStyle: { color: '#4ecdc4' } },
-            { name: 'ArbeitsZahl', type: 'line', yAxisIndex: 1, data: cop, itemStyle: { color: '#ffffff' }, smooth: true }
-        ]
-    };
-
-    consumptionChartInstance.setOption(option);
+    renderConsumptionMainChart(
+        months.map(m => new Date(m.timestamp).toLocaleDateString('de-DE', { month: 'short', year: 'numeric' })),
+        months.map(m => m.electricity_kwh),
+        months.map(m => m.thermal_kwh),
+        months.map(m => m.avg_cop)
+    );
 }
 
 /**
@@ -973,23 +817,12 @@ function renderPeriodComparisonChart(stats, period, customDate = null, fromDate 
         consumptionPeriodChartInstance.dispose();
     }
 
-    consumptionPeriodChartInstance = echarts.init(chartContainer, 'dark');
+    consumptionPeriodChartInstance = echarts.init(chartContainer);
 
     const isSingleDayRange = fromDate && toDate && isSameDay(fromDate, toDate);
     const isHourly = (period === "today" || period === "yesterday" || isSingleDayRange);
 
-    let breakdown;
-
-    if (isHourly) {
-        breakdown = stats.hourly_breakdown || [];
-    }
-    else if (period === "year") {
-        // monthly_breakdown existiert nicht mehr → daily verwenden
-        breakdown = stats.daily_breakdown || [];
-    }
-    else {
-        breakdown = stats.daily_breakdown || [];
-    }
+    let breakdown = isHourly ? (stats.hourly_breakdown || []) : (stats.daily_breakdown || []);
 
     if (fromDate && toDate && !isHourly) {
         const from = new Date(fromDate);
@@ -1008,61 +841,59 @@ function renderPeriodComparisonChart(stats, period, customDate = null, fromDate 
     const pieElectricity = breakdown.length > 0 ? totalElectricity : stats.electricity_kwh;
     const pieThermal     = breakdown.length > 0 ? totalThermal     : stats.thermal_kwh;
 
+    const ink = consumptionInk();
+    const total = pieElectricity + pieThermal;
+    const share = (value) => {
+        const percent = total > 0 ? value / total * 100 : 0;
+        return `${formatConsumptionNumber(value)} kWh (${formatConsumptionNumber(percent, 1)} %)`;
+    };
+    const values = { 'Stromverbrauch': pieElectricity, 'Wärmeerzeugung': pieThermal };
+
     const option = {
-        backgroundColor: 'transparent',
+        textStyle: { fontFamily: ink.font, color: ink.text },
+        animationDuration: 300,
         tooltip: {
+            ...consumptionTooltip(ink),
             trigger: 'item',
-            formatter: (params) => {
-                const value = params.value.toFixed(2);
-                const percent = params.percent.toFixed(2);
-                return `${params.seriesName} <br/>${params.name}: ${value} kWh (${percent}%)`;
-            },
-            backgroundColor: 'rgba(30, 30, 46, 0.95)',
-            borderColor: 'rgba(255,255,255,0.1)',
-            textStyle: { color: '#e0e0e0' }
+            formatter: (params) => `${params.marker} ${params.name}: <strong>${share(params.value)}</strong>`
         },
         legend: {
             orient: 'vertical',
-            left: 'left',
-            textStyle: { color: '#a0a0b0' }
+            left: 'center',
+            bottom: 0,
+            data: Object.keys(values),
+            formatter: (name) => `${name}  ${share(values[name])}`,
+            textStyle: { color: ink.text, fontFamily: ink.font, fontSize: 13 },
+            inactiveColor: ink.faint
         },
         series: [
+            // Nothing measured: a grey ring instead of two equal halves. Always present, so that
+            // setOption merges the series by index as before.
+            {
+                name: 'Leer',
+                type: 'pie',
+                radius: ['48%', '74%'],
+                center: ['50%', '42%'],
+                silent: true,
+                stillShowZeroSum: false,
+                tooltip: { show: false },
+                label: { show: false },
+                labelLine: { show: false },
+                data: [{ value: total > 0 ? 0 : 1, name: 'Leer', itemStyle: { color: ink.grid } }]
+            },
             {
                 name: 'Energie',
                 type: 'pie',
-                radius: ['40%', '70%'],
-                avoidLabelOverlap: false,
-                label: {
-                    show: true,
-                    formatter: (params) => {
-                        const value = params.value.toFixed(2);
-                        const percent = params.percent.toFixed(2);
-                        return `${params.name}\n${value} kWh\n(${percent}%)`;
-                    },
-                    color: '#e0e0e0'
-                },
-                emphasis: {
-                    label: {
-                        show: true,
-                        fontSize: '16',
-                        fontWeight: 'bold'
-                    }
-                },
-                labelLine: {
-                    show: true,
-                    lineStyle: { color: 'rgba(255,255,255,0.3)' }
-                },
+                radius: ['48%', '74%'],
+                center: ['50%', '42%'],
+                itemStyle: { borderColor: ink.surface, borderWidth: total > 0 ? 2 : 0 },
+                stillShowZeroSum: false,
+                label: { show: false },
+                labelLine: { show: false },
+                emphasis: { scale: false },
                 data: [
-                    {
-                        value: pieElectricity,
-                        name: 'Stromverbrauch',
-                        itemStyle: { color: '#ff6b6b' }
-                    },
-                    {
-                        value: pieThermal,
-                        name: 'Wärmeerzeugung',
-                        itemStyle: { color: '#4ecdc4' }
-                    }
+                    { value: pieElectricity, name: 'Stromverbrauch', itemStyle: { color: ink.power } },
+                    { value: pieThermal, name: 'Wärmeerzeugung', itemStyle: { color: ink.heat } }
                 ]
             }
         ]
@@ -1088,22 +919,8 @@ function autoSelectViewForRange(fromDate, toDate) {
 
     const diffDays = Math.floor((to - from) / (1000 * 60 * 60 * 24));
 
-    // 1 Tag → HOURLY, Toggle = DAILY
-    if (diffDays === 0) {
-        currentConsumptionView = "daily";
-        updateToggleButtons();
-        return;
-    }
-
-    // > 31 Tage → MONTHLY
-    if (diffDays > 31) {
-        currentConsumptionView = "monthly";
-        updateToggleButtons();
-        return;
-    }
-
-    // 2–31 Tage → DAILY
-    currentConsumptionView = "daily";
+    // > 31 Tage → MONTHLY, sonst (1 Tag = HOURLY, 2–31 Tage) DAILY
+    currentConsumptionView = diffDays > 31 ? "monthly" : "daily";
     updateToggleButtons();
 }
 
@@ -1116,56 +933,21 @@ function renderConsumptionBreakdown(stats, period, customDate = null, fromDate =
 
     const isSingleDayRange = fromDate && toDate && isSameDay(fromDate, toDate);
     const isHourly = (period === 'today' || period === 'yesterday' || isSingleDayRange);
+    const isMonthlyView = !isHourly && currentConsumptionView === "monthly";
 
     let breakdown;
 
-    // HOURLY
     if (isHourly) {
         breakdown = stats.hourly_breakdown || [];
-    }
-
-    // MONTHLY VIEW → daily → monthly aggregieren
-    else if (currentConsumptionView === "monthly") {
-        const daily = stats.daily_breakdown || [];
-        const monthlyMap = {};
-
-        daily.forEach(item => {
-            const d = new Date(item.timestamp);
-            const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-
-            if (!monthlyMap[key]) {
-                monthlyMap[key] = {
-                    timestamp: new Date(d.getFullYear(), d.getMonth(), 1),
-                    electricity_kwh: 0,
-                    thermal_kwh: 0,
-                    runtime_hours: 0,
-                    samples: 0
-                };
-            }
-
-            monthlyMap[key].electricity_kwh += item.electricity_kwh;
-            monthlyMap[key].thermal_kwh     += item.thermal_kwh;
-            monthlyMap[key].runtime_hours   += item.runtime_hours;
-            monthlyMap[key].samples         += item.samples;
-        });
-
-        breakdown = Object.values(monthlyMap).map(m => ({
-            timestamp: m.timestamp.toISOString(),
-            electricity_kwh: m.electricity_kwh,
-            thermal_kwh: m.thermal_kwh,
-            avg_cop: m.electricity_kwh > 0 ? m.thermal_kwh / m.electricity_kwh : 0,
-            runtime_hours: m.runtime_hours,
-            samples: m.samples
-        }));
-    }
-
-    // DAILY VIEW
-    else {
+    } else if (isMonthlyView) {
+        // MONTHLY VIEW → daily → monthly aggregieren
+        breakdown = aggregateConsumptionMonths(stats.daily_breakdown || []);
+    } else {
         breakdown = stats.daily_breakdown || [];
     }
 
     // RANGE-FILTER (nicht für hourly, nicht für monthly view)
-    if (fromDate && toDate && !isHourly && currentConsumptionView !== "monthly") {
+    if (fromDate && toDate && !isHourly && !isMonthlyView) {
         const from = new Date(fromDate);
         const to   = new Date(toDate);
         breakdown = breakdown.filter(item => {
@@ -1175,70 +957,64 @@ function renderConsumptionBreakdown(stats, period, customDate = null, fromDate =
     }
 
     if (!breakdown || breakdown.length === 0) {
-        breakdownContainer.innerHTML = `<p>Keine Daten verfügbar.</p>`;
+        breakdownContainer.innerHTML = `<p class="hz-usage__empty">Keine Daten verfügbar.</p>`;
         return;
     }
 
-    const isMonthlyView = !isHourly && currentConsumptionView === "monthly";
-
-    let html = `
-        <h3 style="color: #e0e0e0; font-size: 16px; margin: 20px 0 15px 0;">Detaillierte Aufschlüsselung</h3>
-        <div class="breakdown-table-container">
-            <table class="breakdown-table">
-                <thead>
-                    <tr>
-                        <th>${isHourly ? 'Uhrzeit' : (isMonthlyView ? 'Monat' : 'Datum')}</th>
-                        <th>Strom (kWh)</th>
-                        <th>Wärme (kWh)</th>
-                        <th>ArbeitsZahl</th>
-                        <th>Laufzeit</th>
-                        <th>Samples</th>
-                    </tr>
-                </thead>
-                <tbody>
-    `;
-
-    breakdown.forEach(item => {
+    const rows = breakdown.map(item => {
         const date = new Date(item.timestamp);
         let timeLabel;
 
         if (isHourly) {
             const startHour = date.getHours();
             const endHour = (startHour + 1) % 24; // Wrap 24 to 0
-            timeLabel = `${startHour.toString().padStart(2,'0')}:00 - ${endHour.toString().padStart(2,'0')}:00`;
+            timeLabel = `${startHour.toString().padStart(2,'0')}:00–${endHour.toString().padStart(2,'0')}:00`;
         } else if (isMonthlyView) {
-            timeLabel = `${date.getMonth() + 1}.${date.getFullYear()}`;
+            timeLabel = date.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
         } else {
             timeLabel = `${date.getDate()}.${date.getMonth() + 1}.${date.getFullYear()}`;
         }
 
-        const hours = Math.floor(item.runtime_hours);
-        const minutes = Math.round((item.runtime_hours - hours) * 60);
-        const runtimeLabel = `${hours}h ${minutes}m`;
-
-        html += `
+        return `
             <tr>
-                <td><strong>${timeLabel}</strong></td>
-                <td>${item.electricity_kwh.toFixed(2)}</td>
-                <td>${item.thermal_kwh.toFixed(2)}</td>
-                <td>${item.avg_cop.toFixed(2)}</td>
-                <td>${runtimeLabel}</td>
-                <td>${item.samples}</td>
+                <td>${timeLabel}</td>
+                <td class="is-num">${formatConsumptionNumber(item.electricity_kwh)}</td>
+                <td class="is-num">${formatConsumptionNumber(item.thermal_kwh)}</td>
+                <td class="is-num">${formatConsumptionNumber(item.avg_cop)}</td>
+                <td class="is-num">${formatConsumptionRuntime(item.runtime_hours || 0)}</td>
+                <td class="is-num">${Number(item.samples || 0).toLocaleString('de-DE')}</td>
             </tr>
         `;
-    });
+    }).join('');
 
-    html += `
-                </tbody>
-            </table>
-        </div>
+    const one = breakdown.length === 1;
+    const unit = isHourly ? (one ? 'Stunde' : 'Stunden') : isMonthlyView ? (one ? 'Monat' : 'Monate') : (one ? 'Tag' : 'Tage');
+
+    breakdownContainer.innerHTML = `
+        <details class="hz-usage__details" ${consumptionBreakdownOpen ? 'open' : ''} ontoggle="consumptionBreakdownOpen = this.open">
+            <summary>${uiIcon('chevron')}<span>Detaillierte Aufschlüsselung</span><span class="hz-usage__count">${breakdown.length} ${unit}</span></summary>
+            <div class="vc-table-wrap">
+                <table class="vc-table">
+                    <thead>
+                        <tr>
+                            <th>${isHourly ? 'Uhrzeit' : (isMonthlyView ? 'Monat' : 'Datum')}</th>
+                            <th class="is-num">Strom (kWh)</th>
+                            <th class="is-num">Wärme (kWh)</th>
+                            <th class="is-num">Arbeitszahl</th>
+                            <th class="is-num">Laufzeit</th>
+                            <th class="is-num">Datenpunkte</th>
+                        </tr>
+                    </thead>
+                    <tbody>${rows}</tbody>
+                </table>
+            </div>
+        </details>
     `;
-
-    breakdownContainer.innerHTML = html;
 }
 
 function rerenderConsumption() {
     if (!window.lastConsumptionStats) return;
+    if (!document.getElementById('consumption-stats-section')) return;
 
     const deviceInfo = window.lastDeviceInfo || null;
 
@@ -1270,15 +1046,21 @@ function rerenderConsumption() {
 
 // Window resize handler for charts
 window.addEventListener('resize', () => {
-    if (consumptionChartInstance) {
+    if (consumptionChartInstance && !consumptionChartInstance.isDisposed()) {
         consumptionChartInstance.resize();
     }
-    if (consumptionPeriodChartInstance) {
+    if (consumptionPeriodChartInstance && !consumptionPeriodChartInstance.isDisposed()) {
         consumptionPeriodChartInstance.resize();
     }
 });
 
-//RS moved from dashboard-render-heating
+// The charts take their colours from the theme
+document.addEventListener('vc:themechange', rerenderConsumption);
+
+// ---------------------------------------------------------------------------------------------
+// Meter values the device reports itself (Viessmann statistics). The engine places these cards
+// into #consumptionMeters. Tabs are switched by switchStatPeriod / switchStatTab (dashboard-controls.js).
+// ---------------------------------------------------------------------------------------------
 
         function renderConsumptionStatistics(kf) {
             // Check for array-based features (with includeDeviceFeatures=true)
@@ -1292,14 +1074,99 @@ window.addEventListener('resize', () => {
 
             // show array and summary statistics because array data may outdated
             // this may lead to duplicate information shown
-            console.log('📊 show consumption statistics');
             let html = renderConsumptionStatisticsArrays(kf);
             html += renderConsumptionStatisticsSummary(kf);
             return html;
         }
 
+        // Values of one tab as readouts; rows: [label, value, unit, sub]
+        function meterValues(rows) {
+            return `<div class="vc-readouts">${rows.filter(Boolean).map(([label, value, unit, sub]) =>
+                uiReadout(label, value, unit, { size: 'sm', sub })).join('')}</div>`;
+        }
 
-        // NEW: Render statistics using array-based features - split into two cards
+        // Row of tabs with one pane each; tabs: [{ id, label, body }]
+        function meterTabs(tabs) {
+            return `
+                <div class="hz-meter__tabs">
+                    ${tabs.map((tab, i) => `<button type="button" class="hz-meter__tab" aria-pressed="${i === 0}" onclick="switchStatTab(event, '${tab.id}')">${tab.label}</button>`).join('')}
+                </div>
+                ${tabs.map((tab, i) => `<div id="${tab.id}" class="hz-meter__pane"${i === 0 ? '' : ' hidden'}>${tab.body}</div>`).join('')}
+            `;
+        }
+
+        // Card with the history a device keeps as arrays: per day, week, month and year,
+        // split into hot water and heating. prefix keeps the element ids apart (power, gas, heat).
+        function renderMeterHistoryCard(title, icon, prefix, unit, dhwFeature, heatingFeature, getArrayValue) {
+            // get date to show from data if available
+            const dayValueReadAt = dhwFeature?.properties?.dayValueReadAt?.value ||
+                                   heatingFeature?.properties?.dayValueReadAt?.value || 0;
+            const now = dayValueReadAt !== 0 ? new Date(dayValueReadAt) : new Date();
+
+            const labels = {
+                day: (index) => {
+                    const d = new Date(now.getTime() - (index * 24 * 60 * 60 * 1000));
+                    return d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' });
+                },
+                week: (index) => {
+                    const d = new Date(now.getTime() - (index * 7 * 24 * 60 * 60 * 1000));
+                    const onejan = new Date(d.getFullYear(), 0, 1);
+                    const week = Math.ceil((((d - onejan) / 86400000) + onejan.getDay() + 1) / 7);
+                    return `KW ${week}`;
+                },
+                month: (index) => {
+                    const d = new Date(now.getFullYear(), now.getMonth() - index, 1);
+                    return d.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+                },
+                year: (index) => String(new Date().getFullYear() - index)
+            };
+
+            const periods = [
+                { key: 'day', label: 'Tag', max: 8 },
+                { key: 'week', label: 'Woche', max: 6 },
+                { key: 'month', label: 'Monat', max: 13 },
+                { key: 'year', label: 'Jahr', max: 2 }
+            ];
+
+            periods.forEach(period => {
+                const values = dhwFeature?.properties?.[period.key]?.value || heatingFeature?.properties?.[period.key]?.value || [];
+                const count = Math.min(Array.isArray(values) ? values.length : 0, period.max);
+                period.tabs = [];
+
+                for (let i = 0; i < count; i++) {
+                    const dhw = getArrayValue(dhwFeature, period.key, i);
+                    const heating = getArrayValue(heatingFeature, period.key, i);
+                    if (dhw === null && heating === null) continue;
+
+                    const total = (dhw || 0) + (heating || 0);
+                    period.tabs.push({
+                        id: `${prefix}-${period.key}-${i}`,
+                        label: labels[period.key](i),
+                        body: meterValues([
+                            dhw !== null && ['Warmwasser', formatNum(dhw), unit],
+                            heating !== null && ['Heizen', formatNum(heating), unit],
+                            total > 0 && ['Gesamt', formatNum(total), unit]
+                        ])
+                    });
+                }
+            });
+
+            if (periods.every(period => period.tabs.length === 0)) return '';
+
+            const periodButtons = `
+                <div class="vc-seg hz-meter__periods" role="group" aria-label="Zeitraum">
+                    ${periods.map((period, i) => `<button type="button" class="vc-seg__btn" aria-pressed="${i === 0}" onclick="switchStatPeriod(event, '${prefix}-period-${period.key}')">${period.label}</button>`).join('')}
+                </div>
+            `;
+
+            return uiCard(title, periodButtons + periods.map((period, i) => `
+                <div id="${prefix}-period-${period.key}" class="hz-meter__period"${i === 0 ? '' : ' hidden'}>
+                    ${period.tabs.length ? meterTabs(period.tabs) : '<p class="hz-meter__empty">Keine Werte.</p>'}
+                </div>
+            `).join(''), { icon, className: 'hz-meter' });
+        }
+
+        // Render statistics using array-based features, one card per meter
         function renderConsumptionStatisticsArrays(kf) {
             // Helper to get array value safely
             const getArrayValue = (feature, period, index = 0) => {
@@ -1328,11 +1195,6 @@ window.addEventListener('resize', () => {
                                             kf.compressorHeatProductionDhw || kf.compressorHeatProductionHeating ||
                                             kf.compressorHeatProductionCooling;
 
-            console.log('Power consumption arrays:', hasPowerConsumptionArrays);
-            console.log('Heat production arrays:', hasHeatProductionArrays);
-            console.log('Heat production summary:', hasHeatProductionSummary);
-            console.log('Compressor energy data:', hasCompressorEnergyData);
-
             let html = '';
 
             // Card 1: Power Consumption (always with arrays if available)
@@ -1341,18 +1203,18 @@ window.addEventListener('resize', () => {
             }
 
             // Card 2: Heat Production (arrays if available, otherwise summary)
-            if (hasHeatProductionArrays) {
-                html += renderHeatProductionArrayCard(kf, getArrayValue);
-            } else if (hasHeatProductionSummary) {
-                html += renderHeatProductionSummaryCard(kf, getSummaryValue);
+            let heatCard = hasHeatProductionArrays ? renderHeatProductionArrayCard(kf, getArrayValue) : '';
+            if (!heatCard && hasHeatProductionSummary) {
+                heatCard = renderHeatProductionSummaryCard(kf, getSummaryValue);
             }
+            html += heatCard;
 
             // Card 3: Compressor-specific energy consumption and production (Vitocal)
             if (hasCompressorEnergyData) {
                 html += renderCompressorEnergyCard(kf, getArrayValue);
             }
 
-            // Card 3: Gas Consumption (always with arrays if available) (Vitodens)
+            // Card 4: Gas Consumption (always with arrays if available) (Vitodens)
             if (hasGasConsumptionArrays) {
                 html += renderGasConsumptionCard(kf, getArrayValue);
             }
@@ -1360,324 +1222,27 @@ window.addEventListener('resize', () => {
             return html;
         }
 
-
-
-        // Render Power Consumption Card with full array history
-        // Power Consumption Card (Stromverbrauch) - separate Kachel
+        // Power Consumption Card (Stromverbrauch) with full array history
         function renderPowerConsumptionCard(kf, getArrayValue) {
-
-            // get date to show from data if available
-            const dayValueReadAt = kf.powerConsumptionHeating?.properties?.dayValueReadAt?.value || 0;
-            let now = new Date();
-            if (dayValueReadAt !== 0) {
-                now = new Date(dayValueReadAt);
-            }
-
-            const getMonthName = (index) => {
-                const d = new Date(now.getFullYear(), now.getMonth() - index, 1);
-                return d.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
-            };
-
-            const getWeekLabel = (index) => {
-                const d = new Date(now.getTime() - (index * 7 * 24 * 60 * 60 * 1000));
-                const onejan = new Date(d.getFullYear(), 0, 1);
-                const week = Math.ceil((((d - onejan) / 86400000) + onejan.getDay() + 1) / 7);
-                return `KW ${week}`;
-            };
-
-            const getDayLabel = (index) => {
-                const d = new Date(now.getTime() - (index * 24 * 60 * 60 * 1000));
-                return d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' });
-            };
-
-            let mainTabsHtml = `
-                <button class="stat-tab active" onclick="switchStatPeriod(event, 'power-period-day')">Tag</button>
-                <button class="stat-tab" onclick="switchStatPeriod(event, 'power-period-week')">Woche</button>
-                <button class="stat-tab" onclick="switchStatPeriod(event, 'power-period-month')">Monat</button>
-                <button class="stat-tab" onclick="switchStatPeriod(event, 'power-period-year')">Jahr</button>
-            `;
-
-            // Build days
-            const dayArray = kf.powerConsumptionDhw?.properties?.day?.value || kf.powerConsumptionHeating?.properties?.day?.value || [];
-            const maxDays = Math.min(dayArray.length, 8);
-            let dayTabsHtml = '', dayContentHtml = '';
-
-            for (let i = 0; i < maxDays; i++) {
-                const powerDhw = getArrayValue(kf.powerConsumptionDhw, 'day', i);
-                const powerHeating = getArrayValue(kf.powerConsumptionHeating, 'day', i);
-                if (powerDhw === null && powerHeating === null) continue;
-
-                const totalPower = (powerDhw || 0) + (powerHeating || 0);
-                dayTabsHtml += `<button class="stat-tab ${i === 0 ? 'active' : ''}" onclick="switchStatTab(event, 'power-day-${i}')">${getDayLabel(i)}</button>`;
-                dayContentHtml += `
-                    <div id="power-day-${i}" class="stat-tab-content" style="${i === 0 ? 'display: block;' : 'display: none;'}">
-                        <div class="stat-grid">
-                            ${powerDhw !== null ? `<div class="stat-item stat-power"><span class="stat-label">💧 Warmwasser</span><span class="stat-value">${formatNum(powerDhw)} kWh</span></div>` : ''}
-                            ${powerHeating !== null ? `<div class="stat-item stat-power"><span class="stat-label">🔥 Heizen</span><span class="stat-value">${formatNum(powerHeating)} kWh</span></div>` : ''}
-                            ${totalPower > 0 ? `<div class="stat-item stat-total"><span class="stat-label">Gesamt</span><span class="stat-value">${formatNum(totalPower)} kWh</span></div>` : ''}
-                        </div>
-                    </div>
-                `;
-            }
-
-            // Build weeks
-            const weekArray = kf.powerConsumptionDhw?.properties?.week?.value || kf.powerConsumptionHeating?.properties?.week?.value || [];
-            const maxWeeks = Math.min(weekArray.length, 6);
-            let weekTabsHtml = '', weekContentHtml = '';
-
-            for (let i = 0; i < maxWeeks; i++) {
-                const powerDhw = getArrayValue(kf.powerConsumptionDhw, 'week', i);
-                const powerHeating = getArrayValue(kf.powerConsumptionHeating, 'week', i);
-                if (powerDhw === null && powerHeating === null) continue;
-
-                const totalPower = (powerDhw || 0) + (powerHeating || 0);
-                weekTabsHtml += `<button class="stat-tab ${i === 0 ? 'active' : ''}" onclick="switchStatTab(event, 'power-week-${i}')">${getWeekLabel(i)}</button>`;
-                weekContentHtml += `
-                    <div id="power-week-${i}" class="stat-tab-content" style="${i === 0 ? 'display: block;' : 'display: none;'}">
-                        <div class="stat-grid">
-                            ${powerDhw !== null ? `<div class="stat-item stat-power"><span class="stat-label">💧 Warmwasser</span><span class="stat-value">${formatNum(powerDhw)} kWh</span></div>` : ''}
-                            ${powerHeating !== null ? `<div class="stat-item stat-power"><span class="stat-label">🔥 Heizen</span><span class="stat-value">${formatNum(powerHeating)} kWh</span></div>` : ''}
-                            ${totalPower > 0 ? `<div class="stat-item stat-total"><span class="stat-label">Gesamt</span><span class="stat-value">${formatNum(totalPower)} kWh</span></div>` : ''}
-                        </div>
-                    </div>
-                `;
-            }
-
-            // Build months
-            const monthArray = kf.powerConsumptionDhw?.properties?.month?.value || kf.powerConsumptionHeating?.properties?.month?.value || [];
-            const maxMonths = Math.min(monthArray.length, 13);
-            let monthTabsHtml = '', monthContentHtml = '';
-
-            for (let i = 0; i < maxMonths; i++) {
-                const powerDhw = getArrayValue(kf.powerConsumptionDhw, 'month', i);
-                const powerHeating = getArrayValue(kf.powerConsumptionHeating, 'month', i);
-                if (powerDhw === null && powerHeating === null) continue;
-
-                const totalPower = (powerDhw || 0) + (powerHeating || 0);
-                monthTabsHtml += `<button class="stat-tab ${i === 0 ? 'active' : ''}" onclick="switchStatTab(event, 'power-month-${i}')">${getMonthName(i)}</button>`;
-                monthContentHtml += `
-                    <div id="power-month-${i}" class="stat-tab-content" style="${i === 0 ? 'display: block;' : 'display: none;'}">
-                        <div class="stat-grid">
-                            ${powerDhw !== null ? `<div class="stat-item stat-power"><span class="stat-label">💧 Warmwasser</span><span class="stat-value">${formatNum(powerDhw)} kWh</span></div>` : ''}
-                            ${powerHeating !== null ? `<div class="stat-item stat-power"><span class="stat-label">🔥 Heizen</span><span class="stat-value">${formatNum(powerHeating)} kWh</span></div>` : ''}
-                            ${totalPower > 0 ? `<div class="stat-item stat-total"><span class="stat-label">Gesamt</span><span class="stat-value">${formatNum(totalPower)} kWh</span></div>` : ''}
-                        </div>
-                    </div>
-                `;
-            }
-
-            // Build years
-            const yearArray = kf.powerConsumptionDhw?.properties?.year?.value || kf.powerConsumptionHeating?.properties?.year?.value || [];
-            const maxYears = Math.min(yearArray.length, 2);
-            let yearTabsHtml = '', yearContentHtml = '';
-
-            for (let i = 0; i < maxYears; i++) {
-                const powerDhw = getArrayValue(kf.powerConsumptionDhw, 'year', i);
-                const powerHeating = getArrayValue(kf.powerConsumptionHeating, 'year', i);
-                if (powerDhw === null && powerHeating === null) continue;
-
-                const now = new Date();
-                const yearLabel = now.getFullYear() - i;
-                const totalPower = (powerDhw || 0) + (powerHeating || 0);
-                yearTabsHtml += `<button class="stat-tab ${i === 0 ? 'active' : ''}" onclick="switchStatTab(event, 'power-year-${i}')">${yearLabel}</button>`;
-                yearContentHtml += `
-                    <div id="power-year-${i}" class="stat-tab-content" style="${i === 0 ? 'display: block;' : 'display: none;'}">
-                        <div class="stat-grid">
-                            ${powerDhw !== null ? `<div class="stat-item stat-power"><span class="stat-label">💧 Warmwasser</span><span class="stat-value">${formatNum(powerDhw)} kWh</span></div>` : ''}
-                            ${powerHeating !== null ? `<div class="stat-item stat-power"><span class="stat-label">🔥 Heizen</span><span class="stat-value">${formatNum(powerHeating)} kWh</span></div>` : ''}
-                            ${totalPower > 0 ? `<div class="stat-item stat-total"><span class="stat-label">Gesamt</span><span class="stat-value">${formatNum(totalPower)} kWh</span></div>` : ''}
-                        </div>
-                    </div>
-                `;
-            }
-
-            if (!dayTabsHtml && !weekTabsHtml && !monthTabsHtml && !yearTabsHtml) return '';
-
-            return `
-                <div class="card">
-                    <div class="card-header"><h2>⚡ Stromverbrauch</h2></div>
-                    <div class="stat-tabs stat-tabs-main">${mainTabsHtml}</div>
-                    <div id="power-period-day" class="stat-period-content" style="display: block;">
-                        <div class="stat-tabs stat-tabs-scrollable">${dayTabsHtml}</div>
-                        <div class="stat-content">${dayContentHtml}</div>
-                    </div>
-                    <div id="power-period-week" class="stat-period-content" style="display: none;">
-                        <div class="stat-tabs stat-tabs-scrollable">${weekTabsHtml}</div>
-                        <div class="stat-content">${weekContentHtml}</div>
-                    </div>
-                    <div id="power-period-month" class="stat-period-content" style="display: none;">
-                        <div class="stat-tabs stat-tabs-scrollable">${monthTabsHtml}</div>
-                        <div class="stat-content">${monthContentHtml}</div>
-                    </div>
-                    <div id="power-period-year" class="stat-period-content" style="display: none;">
-                        <div class="stat-tabs stat-tabs-scrollable">${yearTabsHtml}</div>
-                        <div class="stat-content">${yearContentHtml}</div>
-                    </div>
-                </div>
-            `;
+            return renderMeterHistoryCard('Stromverbrauch', 'energy', 'power', 'kWh',
+                kf.powerConsumptionDhw, kf.powerConsumptionHeating, getArrayValue);
         }
-        // Render Gas Consumption Card with full array history
-        // Gas Consumption Card (Gasverbrauch) - separate Kachel
+
+        // Gas Consumption Card (Gasverbrauch) with full array history
         function renderGasConsumptionCard(kf, getArrayValue) {
-
-            // get date to show from data if available
-            const dayValueReadAt = kf.gasConsumptionDhw?.properties?.dayValueReadAt?.value ||
-                                   kf.gasConsumptionHeating?.properties?.dayValueReadAt?.value || 0;
-            let now = new Date();
-            if (dayValueReadAt !== 0) {
-                now = new Date(dayValueReadAt);
-            }
-
-            // Maximum age for day-0 data before it's considered stale (4 hours in milliseconds)
-            const MAX_DAY_AGE_MS = 4 * 3600 * 1000;
-
-            const getMonthName = (index) => {
-                const d = new Date(now.getFullYear(), now.getMonth() - index, 1);
-                return d.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
-            };
-
-            const getWeekLabel = (index) => {
-                const d = new Date(now.getTime() - (index * 7 * 24 * 60 * 60 * 1000));
-                const onejan = new Date(d.getFullYear(), 0, 1);
-                const week = Math.ceil((((d - onejan) / 86400000) + onejan.getDay() + 1) / 7);
-                return `KW ${week}`;
-            };
-
-            const getDayLabel = (index) => {
-                const d = new Date(now.getTime() - (index * 24 * 60 * 60 * 1000));
-                return d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' });
-            };
-
-            let mainTabsHtml = `
-                <button class="stat-tab active" onclick="switchStatPeriod(event, 'gas-period-day')">Tag</button>
-                <button class="stat-tab" onclick="switchStatPeriod(event, 'gas-period-week')">Woche</button>
-                <button class="stat-tab" onclick="switchStatPeriod(event, 'gas-period-month')">Monat</button>
-                <button class="stat-tab" onclick="switchStatPeriod(event, 'gas-period-year')">Jahr</button>
-            `;
-
-            // Build days
-            const dayArray = kf.gasConsumptionDhw?.properties?.day?.value || kf.gasConsumptionHeating?.properties?.day?.value || [];
-            const maxDays = Math.min(dayArray.length, 8);
-            let dayTabsHtml = '', dayContentHtml = '';
-
-
-            for (let i = 0; i < maxDays; i++) {
-                const gasDhw = getArrayValue(kf.gasConsumptionDhw, 'day', i);
-                const gasHeating = getArrayValue(kf.gasConsumptionHeating, 'day', i);
-                if (gasDhw === null && gasHeating === null) continue;
-
-                const totalGas = (gasDhw || 0) + (gasHeating || 0);
-                dayTabsHtml += `<button class="stat-tab ${i === 0 ? 'active' : ''}" onclick="switchStatTab(event, 'gas-day-${i}')">${getDayLabel(i)}</button>`;
-                dayContentHtml += `
-                    <div id="gas-day-${i}" class="stat-tab-content" style="${i === 0 ? 'display: block;' : 'display: none;'}">
-                        <div class="stat-grid">
-                            ${gasDhw !== null ? `<div class="stat-item stat-power"><span class="stat-label">💧 Warmwasser</span><span class="stat-value">${formatNum(gasDhw)} m³</span></div>` : ''}
-                            ${gasHeating !== null ? `<div class="stat-item stat-power"><span class="stat-label">🔥 Heizen</span><span class="stat-value">${formatNum(gasHeating)} m³</span></div>` : ''}
-                            ${totalGas > 0 ? `<div class="stat-item stat-total"><span class="stat-label">Gesamt</span><span class="stat-value">${formatNum(totalGas)} m³</span></div>` : ''}
-                        </div>
-                    </div>
-                `;
-            }
-
-            // Build weeks
-            const weekArray = kf.gasConsumptionDhw?.properties?.week?.value || kf.gasConsumptionHeating?.properties?.week?.value || [];
-            const maxWeeks = Math.min(weekArray.length, 6);
-            let weekTabsHtml = '', weekContentHtml = '';
-
-            for (let i = 0; i < maxWeeks; i++) {
-                const gasDhw = getArrayValue(kf.gasConsumptionDhw, 'week', i);
-                const gasHeating = getArrayValue(kf.gasConsumptionHeating, 'week', i);
-                if (gasDhw === null && gasHeating === null) continue;
-
-                const totalGas = (gasDhw || 0) + (gasHeating || 0);
-                weekTabsHtml += `<button class="stat-tab ${i === 0 ? 'active' : ''}" onclick="switchStatTab(event, 'gas-week-${i}')">${getWeekLabel(i)}</button>`;
-                weekContentHtml += `
-                    <div id="gas-week-${i}" class="stat-tab-content" style="${i === 0 ? 'display: block;' : 'display: none;'}">
-                        <div class="stat-grid">
-                            ${gasDhw !== null ? `<div class="stat-item stat-power"><span class="stat-label">💧 Warmwasser</span><span class="stat-value">${formatNum(gasDhw)} m³</span></div>` : ''}
-                            ${gasHeating !== null ? `<div class="stat-item stat-power"><span class="stat-label">🔥 Heizen</span><span class="stat-value">${formatNum(gasHeating)} m³</span></div>` : ''}
-                            ${totalGas > 0 ? `<div class="stat-item stat-total"><span class="stat-label">Gesamt</span><span class="stat-value">${formatNum(totalGas)} m³</span></div>` : ''}
-                        </div>
-                    </div>
-                `;
-            }
-
-            // Build months
-            const monthArray = kf.gasConsumptionDhw?.properties?.month?.value || kf.gasConsumptionHeating?.properties?.month?.value || [];
-            const maxMonths = Math.min(monthArray.length, 13);
-            let monthTabsHtml = '', monthContentHtml = '';
-
-            for (let i = 0; i < maxMonths; i++) {
-                const gasDhw = getArrayValue(kf.gasConsumptionDhw, 'month', i);
-                const gasHeating = getArrayValue(kf.gasConsumptionHeating, 'month', i);
-                if (gasDhw === null && gasHeating === null) continue;
-
-                const totalGas = (gasDhw || 0) + (gasHeating || 0);
-                monthTabsHtml += `<button class="stat-tab ${i === 0 ? 'active' : ''}" onclick="switchStatTab(event, 'gas-month-${i}')">${getMonthName(i)}</button>`;
-                monthContentHtml += `
-                    <div id="gas-month-${i}" class="stat-tab-content" style="${i === 0 ? 'display: block;' : 'display: none;'}">
-                        <div class="stat-grid">
-                            ${gasDhw !== null ? `<div class="stat-item stat-power"><span class="stat-label">💧 Warmwasser</span><span class="stat-value">${formatNum(gasDhw)} m³</span></div>` : ''}
-                            ${gasHeating !== null ? `<div class="stat-item stat-power"><span class="stat-label">🔥 Heizen</span><span class="stat-value">${formatNum(gasHeating)} m³</span></div>` : ''}
-                            ${totalGas > 0 ? `<div class="stat-item stat-total"><span class="stat-label">Gesamt</span><span class="stat-value">${formatNum(totalGas)} m³</span></div>` : ''}
-                        </div>
-                    </div>
-                `;
-            }
-
-            // Build years
-            const yearArray = kf.gasConsumptionDhw?.properties?.year?.value || kf.gasConsumptionHeating?.properties?.year?.value || [];
-            const maxYears = Math.min(yearArray.length, 2);
-            let yearTabsHtml = '', yearContentHtml = '';
-
-            for (let i = 0; i < maxYears; i++) {
-                const gasDhw = getArrayValue(kf.gasConsumptionDhw, 'year', i);
-                const gasHeating = getArrayValue(kf.gasConsumptionHeating, 'year', i);
-                if (gasDhw === null && gasHeating === null) continue;
-
-                const now = new Date();
-                const yearLabel = now.getFullYear() - i;
-                const totalGas = (gasDhw || 0) + (gasHeating || 0);
-                yearTabsHtml += `<button class="stat-tab ${i === 0 ? 'active' : ''}" onclick="switchStatTab(event, 'gas-year-${i}')">${yearLabel}</button>`;
-                yearContentHtml += `
-                    <div id="gas-year-${i}" class="stat-tab-content" style="${i === 0 ? 'display: block;' : 'display: none;'}">
-                        <div class="stat-grid">
-                            ${gasDhw !== null ? `<div class="stat-item stat-power"><span class="stat-label">💧 Warmwasser</span><span class="stat-value">${formatNum(gasDhw)} m³</span></div>` : ''}
-                            ${gasHeating !== null ? `<div class="stat-item stat-power"><span class="stat-label">🔥 Heizen</span><span class="stat-value">${formatNum(gasHeating)} m³</span></div>` : ''}
-                            ${totalGas > 0 ? `<div class="stat-item stat-total"><span class="stat-label">Gesamt</span><span class="stat-value">${formatNum(totalGas)} m³</span></div>` : ''}
-                        </div>
-                    </div>
-                `;
-            }
-
-            if (!dayTabsHtml && !weekTabsHtml && !monthTabsHtml && !yearTabsHtml) return '';
-
-            return `
-                <div class="card">
-                    <div class="card-header"><h2>🔥 Gasverbrauch</h2></div>
-                    <div class="stat-tabs stat-tabs-main">${mainTabsHtml}</div>
-                    <div id="gas-period-day" class="stat-period-content" style="display: block;">
-                        <div class="stat-tabs stat-tabs-scrollable">${dayTabsHtml}</div>
-                        <div class="stat-content">${dayContentHtml}</div>
-                    </div>
-                    <div id="gas-period-week" class="stat-period-content" style="display: none;">
-                        <div class="stat-tabs stat-tabs-scrollable">${weekTabsHtml}</div>
-                        <div class="stat-content">${weekContentHtml}</div>
-                    </div>
-                    <div id="gas-period-month" class="stat-period-content" style="display: none;">
-                        <div class="stat-tabs stat-tabs-scrollable">${monthTabsHtml}</div>
-                        <div class="stat-content">${monthContentHtml}</div>
-                    </div>
-                    <div id="gas-period-year" class="stat-period-content" style="display: none;">
-                        <div class="stat-tabs stat-tabs-scrollable">${yearTabsHtml}</div>
-                        <div class="stat-content">${yearContentHtml}</div>
-                    </div>
-                </div>
-            `;
+            return renderMeterHistoryCard('Gasverbrauch', 'heating', 'gas', 'm³',
+                kf.gasConsumptionDhw, kf.gasConsumptionHeating, getArrayValue);
         }
 
+        // Heat Production Card (Erzeugte Wärmeenergie) with full array history.
+        // The old page called this function without ever defining it, which made the whole
+        // consumption block fail for devices that report heat production as arrays.
+        function renderHeatProductionArrayCard(kf, getArrayValue) {
+            return renderMeterHistoryCard('Erzeugte Wärmeenergie', 'thermometer', 'heatprod', 'kWh',
+                kf.heatProductionDhw, kf.heatProductionHeating, getArrayValue);
+        }
 
-        // Heat Production Summary Card (Erzeugte Wärmeenergie) - separate Kachel mit Summary-Daten
+        // Heat Production Summary Card (Erzeugte Wärmeenergie) from the summary feature
         function renderHeatProductionSummaryCard(kf, getSummaryValue) {
             const periods = [
                 {key: 'currentDay', label: 'Heute'},
@@ -1688,38 +1253,28 @@ window.addEventListener('resize', () => {
                 {key: 'lastYear', label: 'Letztes Jahr'}
             ];
 
-            let tabsHtml = '';
-            let contentHtml = '';
-
-            periods.forEach((period, index) => {
+            const tabs = [];
+            periods.forEach(period => {
                 const heatDhw = getSummaryValue(kf.heatProductionSummaryDhw, period.key);
                 const heatHeating = getSummaryValue(kf.heatProductionSummaryHeating, period.key);
 
                 if (heatDhw === null && heatHeating === null) return;
 
                 const totalHeat = (heatDhw || 0) + (heatHeating || 0);
-
-                tabsHtml += `<button class="stat-tab ${index === 0 ? 'active' : ''}" onclick="switchStatTab(event, 'heat-${period.key}')">${period.label}</button>`;
-                contentHtml += `
-                    <div id="heat-${period.key}" class="stat-tab-content" style="${index === 0 ? 'display: block;' : 'display: none;'}">
-                        <div class="stat-grid">
-                            ${heatDhw !== null ? `<div class="stat-item stat-heat"><span class="stat-label">💧 Warmwasser</span><span class="stat-value">${formatNum(heatDhw)} kWh</span></div>` : ''}
-                            ${heatHeating !== null ? `<div class="stat-item stat-heat"><span class="stat-label">🔥 Heizen</span><span class="stat-value">${formatNum(heatHeating)} kWh</span></div>` : ''}
-                            ${totalHeat > 0 ? `<div class="stat-item stat-heat-total"><span class="stat-label">Gesamt</span><span class="stat-value">${formatNum(totalHeat)} kWh</span></div>` : ''}
-                        </div>
-                    </div>
-                `;
+                tabs.push({
+                    id: `heat-${period.key}`,
+                    label: period.label,
+                    body: meterValues([
+                        heatDhw !== null && ['Warmwasser', formatNum(heatDhw), 'kWh'],
+                        heatHeating !== null && ['Heizen', formatNum(heatHeating), 'kWh'],
+                        totalHeat > 0 && ['Gesamt', formatNum(totalHeat), 'kWh']
+                    ])
+                });
             });
 
-            if (!tabsHtml) return '';
+            if (tabs.length === 0) return '';
 
-            return `
-                <div class="card">
-                    <div class="card-header"><h2>🌡️ Erzeugte Wärmeenergie</h2></div>
-                    <div class="stat-tabs stat-tabs-scrollable">${tabsHtml}</div>
-                    <div class="stat-content">${contentHtml}</div>
-                </div>
-            `;
+            return uiCard('Erzeugte Wärmeenergie', meterTabs(tabs), { icon: 'thermometer', className: 'hz-meter' });
         }
 
         // Compressor-specific energy consumption and production card (Vitocal - single week values)
@@ -1746,16 +1301,11 @@ window.addEventListener('resize', () => {
 
             if (powerDhw !== null || powerHeating !== null) {
                 const totalPower = (powerDhw || 0) + (powerHeating || 0);
-                html += `
-                    <div class="card">
-                        <div class="card-header"><h2>⚡ Verdichter Stromverbrauch (Wöchentlich)</h2></div>
-                        <div class="stat-grid">
-                            ${powerDhw !== null ? `<div class="stat-item stat-power"><span class="stat-label">💧 Warmwasser</span><span class="stat-value">${formatNum(powerDhw)} kWh</span></div>` : ''}
-                            ${powerHeating !== null ? `<div class="stat-item stat-power"><span class="stat-label">🔥 Heizen</span><span class="stat-value">${formatNum(powerHeating)} kWh</span></div>` : ''}
-                            ${totalPower > 0 ? `<div class="stat-item stat-total"><span class="stat-label">Gesamt</span><span class="stat-value">${formatNum(totalPower)} kWh</span></div>` : ''}
-                        </div>
-                    </div>
-                `;
+                html += uiCard('Verdichter Stromverbrauch', meterValues([
+                    powerDhw !== null && ['Warmwasser', formatNum(powerDhw), 'kWh'],
+                    powerHeating !== null && ['Heizen', formatNum(powerHeating), 'kWh'],
+                    totalPower > 0 && ['Gesamt', formatNum(totalPower), 'kWh']
+                ]), { icon: 'energy', actions: uiChip('wöchentlich'), className: 'hz-meter' });
             }
 
             // Build heat production card
@@ -1765,17 +1315,12 @@ window.addEventListener('resize', () => {
 
             if (heatDhw !== null || heatHeating !== null || heatCooling !== null) {
                 const totalHeat = (heatDhw || 0) + (heatHeating || 0) + (heatCooling || 0);
-                html += `
-                    <div class="card">
-                        <div class="card-header"><h2>🌡️ Verdichter Wärmeproduktion (Wöchentlich)</h2></div>
-                        <div class="stat-grid">
-                            ${heatDhw !== null ? `<div class="stat-item stat-heat"><span class="stat-label">💧 Warmwasser</span><span class="stat-value">${formatNum(heatDhw)} kWh</span></div>` : ''}
-                            ${heatHeating !== null ? `<div class="stat-item stat-heat"><span class="stat-label">🔥 Heizen</span><span class="stat-value">${formatNum(heatHeating)} kWh</span></div>` : ''}
-                            ${heatCooling !== null ? `<div class="stat-item stat-cool"><span class="stat-label">❄️ Kühlung</span><span class="stat-value">${formatNum(heatCooling)} kWh</span></div>` : ''}
-                            ${totalHeat > 0 ? `<div class="stat-item stat-heat-total"><span class="stat-label">Gesamt</span><span class="stat-value">${formatNum(totalHeat)} kWh</span></div>` : ''}
-                        </div>
-                    </div>
-                `;
+                html += uiCard('Verdichter Wärmeproduktion', meterValues([
+                    heatDhw !== null && ['Warmwasser', formatNum(heatDhw), 'kWh'],
+                    heatHeating !== null && ['Heizen', formatNum(heatHeating), 'kWh'],
+                    heatCooling !== null && ['Kühlung', formatNum(heatCooling), 'kWh'],
+                    totalHeat > 0 && ['Gesamt', formatNum(totalHeat), 'kWh']
+                ]), { icon: 'thermometer', actions: uiChip('wöchentlich'), className: 'hz-meter' });
             }
 
             return html;
@@ -1803,99 +1348,37 @@ window.addEventListener('resize', () => {
                 {key: 'currentYear', label: 'Jahr', divider: 365}
             ];
 
-            let tabsHtml = '';
-            let contentHtml = '';
-
-            periods.forEach((period, index) => {
+            const tabs = [];
+            periods.forEach(period => {
                 const powerDhw = getProp(kf.powerConsumptionSummaryDhw, period.key);
                 const powerHeating = getProp(kf.powerConsumptionSummaryHeating, period.key);
                 const heatDhw = getProp(kf.heatProductionSummaryDhw, period.key);
                 const heatHeating = getProp(kf.heatProductionSummaryHeating, period.key);
-
-                // Debug log
-                if (period.key === 'currentDay') {
-                    console.log(`📊 ${period.label} raw data:`, {
-                        powerDhw,
-                        powerHeating,
-                        heatDhw,
-                        heatHeating,
-                        powerDhwFeature: kf.powerConsumptionSummaryDhw,
-                        powerHeatingFeature: kf.powerConsumptionSummaryHeating
-                    });
-                }
 
                 // Skip if no data
                 if (powerDhw === null && powerHeating === null && heatDhw === null && heatHeating === null) return;
 
                 const totalPower = (powerDhw || 0) + (powerHeating || 0);
                 const totalHeat = (heatDhw || 0) + (heatHeating || 0);
-                const cop = totalPower > 0 ? (totalHeat / totalPower).toFixed(2) : '-';
-                const avgPerWeek = period.divider > 1 ? (totalPower / period.divider * 7).toFixed(1) : null;
+                const cop = totalPower > 0 ? formatNum(totalHeat / totalPower, 2) : '-';
+                const avgPerWeek = period.divider > 1 ? formatNum(totalPower / period.divider * 7) : null;
 
-                tabsHtml += `
-                    <button class="stat-tab ${index === 0 ? 'active' : ''}" onclick="switchStatTab(event, 'stat-${period.key}')">
-                        ${period.label}
-                    </button>
-                `;
-
-                contentHtml += `
-                    <div id="stat-${period.key}" class="stat-tab-content" style="${index === 0 ? 'display: block;' : 'display: none;'}">
-                        <div class="stat-grid">
-                            ${powerDhw !== null ? `
-                                <div class="stat-item stat-power">
-                                    <span class="stat-label">💧 Warmwasser/Verdichter</span>
-                                    <span class="stat-value">${formatNum(powerDhw)} kWh</span>
-                                    ${avgPerWeek && period.key !== 'currentDay' ? `<span class="stat-avg">≈ ${avgPerWeek} kWh/Woche</span>` : ''}
-                                </div>
-                            ` : ''}
-                            ${powerHeating !== null ? `
-                                <div class="stat-item stat-power">
-                                    <span class="stat-label">🔥 Heizen/Verdichter</span>
-                                    <span class="stat-value">${formatNum(powerHeating)} kWh</span>
-                                </div>
-                            ` : ''}
-                            ${totalPower > 0 ? `
-                                <div class="stat-item stat-total">
-                                    <span class="stat-label">⚡ Strom Gesamt</span>
-                                    <span class="stat-value">${formatNum(totalPower)} kWh</span>
-                                </div>
-                            ` : ''}
-                            ${heatDhw !== null ? `
-                                <div class="stat-item stat-heat">
-                                    <span class="stat-label">🌡️ Wärme Warmwasser</span>
-                                    <span class="stat-value">${formatNum(heatDhw)} kWh</span>
-                                </div>
-                            ` : ''}
-                            ${heatHeating !== null ? `
-                                <div class="stat-item stat-heat">
-                                    <span class="stat-label">🏠 Wärme Heizen</span>
-                                    <span class="stat-value">${formatNum(heatHeating)} kWh</span>
-                                </div>
-                            ` : ''}
-                            ${totalHeat > 0 && totalPower > 0 ? `
-                                <div class="stat-item stat-cop">
-                                    <span class="stat-label">📊 momentane AZ (${period.label})</span>
-                                    <span class="stat-value">${cop}</span>
-                                </div>
-                            ` : ''}
-                        </div>
-                    </div>
-                `;
+                tabs.push({
+                    id: `stat-${period.key}`,
+                    label: period.label,
+                    body: meterValues([
+                        powerDhw !== null && ['Warmwasser / Verdichter', formatNum(powerDhw), 'kWh',
+                            avgPerWeek && period.key !== 'currentDay' ? `≈ ${avgPerWeek} kWh/Woche` : ''],
+                        powerHeating !== null && ['Heizen / Verdichter', formatNum(powerHeating), 'kWh'],
+                        totalPower > 0 && ['Strom gesamt', formatNum(totalPower), 'kWh'],
+                        heatDhw !== null && ['Wärme Warmwasser', formatNum(heatDhw), 'kWh'],
+                        heatHeating !== null && ['Wärme Heizen', formatNum(heatHeating), 'kWh'],
+                        totalHeat > 0 && totalPower > 0 && [`Arbeitszahl (${period.label})`, cop, '']
+                    ])
+                });
             });
 
-            if (!tabsHtml) return '';
+            if (tabs.length === 0) return '';
 
-            return `
-                <div class="card">
-                    <div class="card-header">
-                        <h2>📈 Verbrauchsstatistik</h2>
-                    </div>
-                    <div class="stat-tabs">
-                        ${tabsHtml}
-                    </div>
-                    <div class="stat-content">
-                        ${contentHtml}
-                    </div>
-                </div>
-            `;
+            return uiCard('Verbrauchsstatistik', meterTabs(tabs), { icon: 'chart', className: 'hz-meter' });
         }

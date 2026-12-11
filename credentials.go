@@ -114,6 +114,12 @@ func DeleteCredentials() error {
 	return storage.DeleteCredentials()
 }
 
+// hasAccounts tells whether the account list holds at least one account, active or not
+func hasAccounts() bool {
+	store, err := LoadAccounts()
+	return err == nil && store != nil && len(store.Accounts) > 0
+}
+
 // HasStoredCredentials checks if credentials are stored
 func HasStoredCredentials() bool {
 	creds, err := LoadCredentials()

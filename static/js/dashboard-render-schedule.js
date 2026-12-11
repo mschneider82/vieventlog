@@ -6,10 +6,11 @@
 
         // Schedules shown in the dashboard; `setting` refers to the device setting toggle
         const SCHEDULE_DEFINITIONS = [
-            { feature: 'heating.dhw.schedule', title: 'Warmwasser', icon: '💧', setting: 'showDhwSchedule' },
-            { feature: 'heating.dhw.pumps.circulation.schedule', title: 'Zirkulationspumpe', icon: '🔄', setting: 'showCirculationSchedule' }
+            { feature: 'heating.dhw.schedule', title: 'Warmwasser', icon: 'water', setting: 'showDhwSchedule' },
+            { feature: 'heating.dhw.pumps.circulation.schedule', title: 'Zirkulationspumpe', icon: 'refresh', setting: 'showCirculationSchedule' }
         ];
 
+        // The colour of a mode is set in vc-heating.css (.hz-week__seg[data-mode])
         const SCHEDULE_MODE_LABELS = {
             'on': 'Ein',
             'off': 'Aus',
@@ -21,16 +22,6 @@
             'temp-2': 'Temp. 2'
         };
 
-        const SCHEDULE_MODE_COLORS = {
-            'on': '#3b82f6',
-            'normal': '#3b82f6',
-            'temp-2': '#f59e0b',
-            'top': '#ef4444',
-            'comfort': '#ef4444',
-            'eco': '#10b981',
-            'reduced': '#10b981'
-        };
-
         // Templates offered in the editor (applied to all days)
         const SCHEDULE_PRESETS = [
             { label: 'Ganztägig', entries: [['00:00', '24:00']] },
@@ -40,10 +31,6 @@
 
         function scheduleModeLabel(mode) {
             return SCHEDULE_MODE_LABELS[mode] || mode;
-        }
-
-        function scheduleModeColor(mode) {
-            return SCHEDULE_MODE_COLORS[mode] || '#667eea';
         }
 
         function scheduleToMinutes(time) {
@@ -88,8 +75,7 @@
             window.currentSchedules = features.schedules;
 
             return `
-                <div class="schedule-section">
-                    <div class="schedule-section-title">🕒 Zeitpläne</div>
+                <div class="hz-schedules">
                     ${visible.map(def => renderScheduleWeek(def, features.schedules[def.feature])).join('')}
                 </div>
             `;
@@ -100,14 +86,20 @@
             const section = renderDhwScheduleSection(features);
             if (!section) return '';
 
-            return `
-                <div class="card">
-                    <div class="card-header">
-                        <h2>🕒 Warmwasser-Zeitpläne</h2>
-                    </div>
-                    ${section}
-                </div>
-            `;
+            return uiCard('Warmwasser-Zeitpläne', section, { icon: 'clock', className: 'hz-schedulecard' });
+        }
+
+        // The time windows of one day as marks on a bar of 24 hours
+        function renderScheduleSegments(entries) {
+            return entries.map(e => {
+                const start = scheduleToMinutes(e.start);
+                const end = scheduleToMinutes(e.end);
+                if (isNaN(start) || isNaN(end)) return '';
+                const from = start / 1440 * 100;
+                const length = Math.max((end - start) / 1440 * 100, 0.5);
+                return `<span class="hz-week__seg" data-mode="${escapeHtml(e.mode)}" style="--from: ${from}%; --len: ${length}%"
+                              title="${escapeHtml(`${e.start}–${e.end} ${scheduleModeLabel(e.mode)}`)}"></span>`;
+            }).join('');
         }
 
         function renderScheduleWeek(def, schedule) {
@@ -117,32 +109,24 @@
             const nowPercent = (now.getHours() * 60 + now.getMinutes()) / 1440 * 100;
 
             const activeBadge = schedule.active === false
-                ? '<span class="badge schedule-badge-inactive" title="Zeitprogramm ist am Gerät nicht aktiv">inaktiv</span>'
+                ? `<span class="vc-chip" title="Zeitprogramm ist am Gerät nicht aktiv">inaktiv</span>`
                 : '';
 
             const rows = SCHEDULE_DAYS.map(day => {
                 const entries = (schedule.entries && schedule.entries[day]) || [];
-                const segments = entries.map(e => {
-                    const start = scheduleToMinutes(e.start);
-                    const end = scheduleToMinutes(e.end);
-                    const left = start / 1440 * 100;
-                    const width = Math.max((end - start) / 1440 * 100, 0.5);
-                    return `<div class="schedule-segment" style="left: ${left}%; width: ${width}%; background: ${scheduleModeColor(e.mode)};"
-                                 title="${e.start}–${e.end} ${scheduleModeLabel(e.mode)}"></div>`;
-                }).join('');
                 const text = entries.length
                     ? entries.map(e => `${e.start}–${e.end}`).join(', ')
                     : scheduleModeLabel(constraints.defaultMode);
                 const isToday = day === todayKey;
 
                 return `
-                    <div class="schedule-row ${isToday ? 'schedule-today' : ''}">
-                        <span class="schedule-day">${SCHEDULE_DAY_LABELS[day]}</span>
-                        <div class="schedule-bar">
-                            ${segments}
-                            ${isToday ? `<div class="schedule-now" style="left: ${nowPercent}%;" title="Jetzt"></div>` : ''}
+                    <div class="hz-week__row${isToday ? ' is-today' : ''}">
+                        <span class="hz-week__day">${SCHEDULE_DAY_LABELS[day]}</span>
+                        <div class="hz-week__bar">
+                            ${renderScheduleSegments(entries)}
+                            ${isToday ? `<span class="hz-week__now" style="--at: ${nowPercent}%" title="Jetzt"></span>` : ''}
                         </div>
-                        <span class="schedule-times" title="${text}">${text}</span>
+                        <span class="hz-week__times${entries.length ? '' : ' is-default'}" title="${escapeHtml(text)}">${escapeHtml(text)}</span>
                     </div>
                 `;
             }).join('');
@@ -151,23 +135,32 @@
             const usedModes = new Set();
             SCHEDULE_DAYS.forEach(day => ((schedule.entries && schedule.entries[day]) || []).forEach(e => usedModes.add(e.mode)));
             const legend = constraints.modes.length > 1 || usedModes.size > 1
-                ? `<div class="schedule-legend">${[...new Set([...constraints.modes, ...usedModes])].map(mode =>
-                    `<span><i style="background: ${scheduleModeColor(mode)};"></i>${scheduleModeLabel(mode)}</span>`).join('')}
-                    <span><i class="schedule-legend-default"></i>${scheduleModeLabel(constraints.defaultMode)}</span></div>`
+                ? `<div class="hz-week__legend">${[...new Set([...constraints.modes, ...usedModes])].map(mode =>
+                    `<span><i class="hz-week__seg" data-mode="${escapeHtml(mode)}"></i>${escapeHtml(scheduleModeLabel(mode))}</span>`).join('')}
+                    <span><i></i>${escapeHtml(scheduleModeLabel(constraints.defaultMode))}</span></div>`
                 : '';
 
+            const editButton = schedule.writable && !window.currentDeviceReadOnly ? `
+                <button type="button" class="vc-btn vc-btn--sm" onclick="openScheduleEditor('${def.feature}')" title="Zeitplan ${escapeHtml(def.title)} bearbeiten">
+                    ${uiIcon('edit')}<span>Bearbeiten</span>
+                </button>` : '';
+
             return `
-                <div class="schedule-block">
-                    <div class="schedule-block-header">
-                        <span class="schedule-block-title">${def.icon} ${def.title} ${activeBadge}</span>
-                        ${schedule.writable && !window.currentDeviceReadOnly ? `<button class="schedule-edit-btn" onclick="openScheduleEditor('${def.feature}')">✏️ Bearbeiten</button>` : ''}
+                <div class="hz-schedule">
+                    <div class="hz-schedule__head">
+                        ${uiIcon(def.icon)}
+                        <span class="hz-schedule__title">Zeitplan ${escapeHtml(def.title)}</span>
+                        ${activeBadge}
+                        ${editButton}
                     </div>
-                    <div class="schedule-axis">
-                        <span></span>
-                        <div class="schedule-axis-ticks">${[0, 6, 12, 18, 24].map(h => `<span style="left: ${h / 24 * 100}%;">${h}</span>`).join('')}</div>
-                        <span></span>
+                    <div class="hz-week">
+                        <div class="hz-week__row hz-week__axis" aria-hidden="true">
+                            <span></span>
+                            <div class="hz-week__ticks">${[0, 6, 12, 18, 24].map(h => `<span style="--at: ${h / 24 * 100}%">${h}</span>`).join('')}</div>
+                            <span></span>
+                        </div>
+                        ${rows}
                     </div>
-                    ${rows}
                     ${legend}
                 </div>
             `;
@@ -179,31 +172,41 @@
             const schedule = window.currentSchedules && window.currentSchedules[feature];
             if (!schedule) return;
 
-            const def = SCHEDULE_DEFINITIONS.find(d => d.feature === feature) || { title: feature, icon: '🕒' };
+            const def = SCHEDULE_DEFINITIONS.find(d => d.feature === feature) || { title: feature, icon: 'clock' };
             const entries = {};
             SCHEDULE_DAYS.forEach(day => {
                 entries[day] = ((schedule.entries && schedule.entries[day]) || []).map(e => ({ start: e.start, end: e.end, mode: e.mode }));
             });
 
+            const constraints = getScheduleConstraints(schedule);
             window.scheduleEditState = {
                 feature,
                 def,
-                constraints: getScheduleConstraints(schedule),
+                constraints,
                 entries
             };
 
+            const hint = `Höchstens ${constraints.maxEntries} Zeitfenster je Tag, Raster ${constraints.resolution} Minuten. Außerhalb der Zeitfenster: ${scheduleModeLabel(constraints.defaultMode)}.`;
+
             const modal = document.createElement('div');
-            modal.className = 'debug-modal';
+            modal.className = 'vc-dialog vc-dialog--wide';
             modal.id = 'scheduleEditorModal';
-            modal.style.display = 'flex';
             modal.innerHTML = `
-                <div class="schedule-editor">
-                    <h2>${def.icon} Zeitplan ${def.title}</h2>
-                    <div id="scheduleEditorBody"></div>
-                    <div id="scheduleEditorError" class="schedule-editor-error"></div>
-                    <div class="schedule-editor-actions">
-                        <button id="scheduleSaveBtn" onclick="saveSchedule()">💾 Speichern</button>
-                        <button class="schedule-btn-secondary" onclick="closeScheduleEditor()">Abbrechen</button>
+                <div class="vc-dialog__panel" role="dialog" aria-modal="true" aria-labelledby="scheduleEditorTitle">
+                    <div class="vc-dialog__head">
+                        <div>
+                            <h2 class="vc-dialog__title" id="scheduleEditorTitle">Zeitplan ${escapeHtml(def.title)}</h2>
+                            <p class="vc-dialog__sub">${escapeHtml(hint)}</p>
+                        </div>
+                        <button type="button" class="vc-btn vc-btn--ghost vc-btn--icon vc-dialog__close" onclick="closeScheduleEditor()" title="Schließen" aria-label="Schließen">
+                            ${uiIcon('close')}
+                        </button>
+                    </div>
+                    <div class="vc-dialog__body" id="scheduleEditorBody"></div>
+                    <div class="vc-dialog__foot">
+                        <span id="scheduleEditorError" class="hz-sched__error" role="alert"></span>
+                        <button type="button" class="vc-btn is-push" onclick="closeScheduleEditor()">Abbrechen</button>
+                        <button type="button" class="vc-btn vc-btn--primary" id="scheduleSaveBtn" onclick="saveSchedule()">Speichern</button>
                     </div>
                 </div>
             `;
@@ -214,8 +217,13 @@
                     closeScheduleEditor();
                 }
             });
+            document.addEventListener('keydown', closeScheduleEditorOnEscape);
 
             renderScheduleEditorBody();
+        }
+
+        function closeScheduleEditorOnEscape(e) {
+            if (e.key === 'Escape') closeScheduleEditor();
         }
 
         function closeScheduleEditor() {
@@ -223,6 +231,7 @@
             if (modal) {
                 modal.remove();
             }
+            document.removeEventListener('keydown', closeScheduleEditorOnEscape);
             window.scheduleEditState = null;
         }
 
@@ -262,60 +271,63 @@
             const { constraints, entries } = state;
             const step = constraints.resolution;
 
-            const hint = `max. ${constraints.maxEntries} Zeitfenster pro Tag · ${step}-Minuten-Raster · außerhalb der Zeitfenster: ${scheduleModeLabel(constraints.defaultMode)}`;
-
             const presets = SCHEDULE_PRESETS.map((p, i) =>
-                `<button class="schedule-btn-small" onclick="applySchedulePreset(${i})">${p.label}</button>`).join('');
+                `<button type="button" class="vc-btn vc-btn--sm" onclick="applySchedulePreset(${i})">${p.label}</button>`).join('');
 
             const days = SCHEDULE_DAYS.map(day => {
                 const dayEntries = entries[day];
                 const error = validateScheduleDay(dayEntries, constraints);
 
                 const rows = dayEntries.map((e, idx) => `
-                    <div class="schedule-entry">
-                        <select onchange="updateScheduleEntry('${day}', ${idx}, 'start', this.value)">
+                    <div class="hz-sched__entry">
+                        <select class="vc-select vc-select--sm is-setpoint" aria-label="Beginn" onchange="updateScheduleEntry('${day}', ${idx}, 'start', this.value)">
                             ${scheduleTimeOptions(0, 1440 - step, step, e.start)}
                         </select>
-                        <span>–</span>
-                        <select onchange="updateScheduleEntry('${day}', ${idx}, 'end', this.value)">
+                        <span class="hz-sched__dash">–</span>
+                        <select class="vc-select vc-select--sm is-setpoint" aria-label="Ende" onchange="updateScheduleEntry('${day}', ${idx}, 'end', this.value)">
                             ${scheduleTimeOptions(step, 1440, step, e.end)}
                         </select>
                         ${constraints.modes.length > 1 ? `
-                        <select onchange="updateScheduleEntry('${day}', ${idx}, 'mode', this.value)">
+                        <select class="vc-select vc-select--sm is-setpoint hz-sched__mode" aria-label="Betriebsart" onchange="updateScheduleEntry('${day}', ${idx}, 'mode', this.value)">
                             ${constraints.modes.map(m => `<option value="${m}" ${m === e.mode ? 'selected' : ''}>${scheduleModeLabel(m)}</option>`).join('')}
                         </select>` : ''}
-                        <button class="schedule-btn-icon" title="Zeitfenster entfernen" onclick="removeScheduleEntry('${day}', ${idx})">✕</button>
+                        <button type="button" class="vc-btn vc-btn--sm vc-btn--icon vc-btn--ghost" title="Zeitfenster entfernen" aria-label="Zeitfenster entfernen"
+                                onclick="removeScheduleEntry('${day}', ${idx})">${uiIcon('close')}</button>
                     </div>
                 `).join('');
 
                 return `
-                    <div class="schedule-editor-day ${error ? 'has-error' : ''}">
-                        <div class="schedule-editor-day-header">
-                            <strong>${SCHEDULE_DAY_LABELS[day]}</strong>
-                            <div class="schedule-editor-day-tools">
-                                <button class="schedule-btn-small" ${dayEntries.length >= constraints.maxEntries ? 'disabled' : ''}
-                                        onclick="addScheduleEntry('${day}')">+ Zeitfenster</button>
-                                <select class="schedule-copy-select" onchange="copyScheduleDay('${day}', this.value); this.value = '';">
-                                    <option value="">Kopieren nach…</option>
-                                    <option value="all">alle Tage</option>
-                                    <option value="weekdays">Mo–Fr</option>
-                                    <option value="weekend">Sa–So</option>
-                                    ${SCHEDULE_DAYS.filter(d => d !== day).map(d => `<option value="${d}">${SCHEDULE_DAY_LABELS[d]}</option>`).join('')}
-                                </select>
-                            </div>
+                    <div class="hz-sched__day${error ? ' has-error' : ''}">
+                        <div class="hz-sched__dayhead">
+                            <strong class="hz-sched__dayname">${SCHEDULE_DAY_LABELS[day]}</strong>
+                            <div class="hz-week__bar">${error ? '' : renderScheduleSegments(dayEntries)}</div>
                         </div>
-                        ${rows || `<div class="schedule-editor-empty">${scheduleModeLabel(constraints.defaultMode)} (keine Zeitfenster)</div>`}
-                        ${error ? `<div class="schedule-editor-day-error">⚠️ ${error}</div>` : ''}
+                        <div class="hz-sched__entries">
+                            ${rows || `<span class="hz-sched__empty">${scheduleModeLabel(constraints.defaultMode)} (keine Zeitfenster)</span>`}
+                        </div>
+                        <div class="hz-sched__tools">
+                            <button type="button" class="vc-btn vc-btn--sm" ${dayEntries.length >= constraints.maxEntries ? 'disabled' : ''}
+                                    onclick="addScheduleEntry('${day}')">${uiIcon('plus')}<span>Zeitfenster</span></button>
+                            <select class="vc-select vc-select--sm" aria-label="${SCHEDULE_DAY_LABELS[day]} kopieren nach" onchange="copyScheduleDay('${day}', this.value); this.value = '';">
+                                <option value="">Kopieren nach …</option>
+                                <option value="all">alle Tage</option>
+                                <option value="weekdays">Mo–Fr</option>
+                                <option value="weekend">Sa–So</option>
+                                ${SCHEDULE_DAYS.filter(d => d !== day).map(d => `<option value="${d}">${SCHEDULE_DAY_LABELS[d]}</option>`).join('')}
+                            </select>
+                        </div>
+                        ${error ? `<div class="hz-sched__dayerror">${uiIcon('alert')}<span>${escapeHtml(error)}</span></div>` : ''}
                     </div>
                 `;
             }).join('');
 
             document.getElementById('scheduleEditorBody').innerHTML = `
-                <p class="schedule-editor-hint">${hint}</p>
-                <div class="schedule-editor-presets"><span>Vorlage für alle Tage:</span>${presets}
-                    <button class="schedule-btn-small" onclick="applySchedulePreset(-1)">Alle leeren</button>
+                <div class="hz-sched__presets">
+                    <span class="vc-label">Vorlage für alle Tage</span>
+                    ${presets}
+                    <button type="button" class="vc-btn vc-btn--sm vc-btn--ghost" onclick="applySchedulePreset(-1)">Alle leeren</button>
                 </div>
-                ${days}
+                <div class="hz-sched__days">${days}</div>
             `;
 
             const hasErrors = SCHEDULE_DAYS.some(day => validateScheduleDay(entries[day], constraints));
@@ -374,9 +386,12 @@
             const state = window.scheduleEditState;
             if (!state) return;
 
+            const saveBtn = document.getElementById('scheduleSaveBtn');
+            const errorDiv = document.getElementById('scheduleEditorError');
+
             const device = window.currentDeviceInfo;
             if (!device || !device.accountId) {
-                alert('Kein Account für dieses Gerät verfügbar');
+                errorDiv.textContent = 'Kein Account für dieses Gerät verfügbar';
                 return;
             }
 
@@ -387,10 +402,11 @@
                     .map((e, position) => ({ start: e.start, end: e.end, mode: e.mode, position }));
             });
 
-            const saveBtn = document.getElementById('scheduleSaveBtn');
-            const errorDiv = document.getElementById('scheduleEditorError');
-            saveBtn.disabled = true;
-            saveBtn.textContent = '⏳ Speichere...';
+            const setSaving = (saving) => {
+                saveBtn.disabled = saving;
+                saveBtn.textContent = saving ? 'Speichere …' : 'Speichern';
+            };
+            setSaving(true);
             errorDiv.textContent = '';
 
             try {
@@ -411,19 +427,18 @@
                 if (data.success) {
                     console.log('Schedule saved:', state.feature, schedule);
                     closeScheduleEditor();
+                    uiToast('Zeitplan gespeichert', 'ok');
                     // Wait a bit then reload to show new schedule
                     setTimeout(() => {
                         loadDashboard(true); // Force refresh
                     }, 2000);
                 } else {
                     errorDiv.textContent = 'Fehler beim Speichern: ' + data.error;
-                    saveBtn.disabled = false;
-                    saveBtn.textContent = '💾 Speichern';
+                    setSaving(false);
                 }
             } catch (error) {
                 errorDiv.textContent = 'Fehler beim Speichern: ' + error.message;
-                saveBtn.disabled = false;
-                saveBtn.textContent = '💾 Speichern';
+                setSaving(false);
             }
         }
 

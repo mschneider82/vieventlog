@@ -288,3 +288,6 @@ func parseChunkHeader(value string) (gen string, count int, ok bool) {
 func newCredentialStorage() CredentialStorage {
 	return &KeyringStorage{kr: systemKeyring{}}
 }
+
+// credentialsInKeyring tells the login page that this build keeps a login in the system keyring.
+const credentialsInKeyring = true

@@ -1,0 +1,27 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: vicockpit
+  labels:
+    app: vicockpit
+  annotations:
+    # TLS certificate from cert-manager; the name of the ClusterIssuer depends on the cluster
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/redirect-to-https: "true"
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: vicockpit.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: vicockpit
+                port:
+                  name: http
+  tls:
+    - hosts:
+        - vicockpit.example.com
+      secretName: vicockpit-tls

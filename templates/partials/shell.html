@@ -1,0 +1,92 @@
+{{/* Navigation that frames every page. Include it first in <body class="vc-body">.
+     Uses only div, a, button and span, because the older pages style header, h1,
+     select and label globally. */}}
+{{define "vc-shell"}}
+    {{template "vc-sprite"}}
+
+    <div class="vc-topbar">
+        <button type="button" class="vc-topbar__menu" id="vcMenuBtn" aria-label="Navigation öffnen" aria-controls="vcNav" aria-expanded="false">
+            <svg class="vc-icon"><use href="#vc-i-menu"/></svg>
+        </button>
+        <a class="vc-brand" href="/">
+            <svg class="vc-brand__mark" viewBox="0 0 32 32" aria-hidden="true"><path class="vc-brand__dial" d="M5.6 23A12 12 0 1 1 26.4 23"/><path class="vc-brand__v" d="M10.5 11.5L16 21l5.5-9.5"/></svg>
+            <span class="vc-brand__name">ViCockpit</span>
+        </a>
+        <span class="vc-topbar__house" data-vc-house-name></span>
+    </div>
+    <div class="vc-scrim" id="vcScrim" hidden></div>
+
+    <div class="vc-nav" id="vcNav" role="navigation" aria-label="Hauptnavigation">
+        <a class="vc-brand" href="/" title="ViCockpit">
+            <svg class="vc-brand__mark" viewBox="0 0 32 32" aria-hidden="true"><path class="vc-brand__dial" d="M5.6 23A12 12 0 1 1 26.4 23"/><path class="vc-brand__v" d="M10.5 11.5L16 21l5.5-9.5"/></svg>
+            <span class="vc-brand__name">ViCockpit</span>
+        </a>
+
+        <div class="vc-house" id="vcHouse">
+            <button type="button" class="vc-house__btn" id="vcHouseBtn" aria-haspopup="true" aria-expanded="false" disabled>
+                <span class="vc-house__text">
+                    <span class="vc-house__label">Haus</span>
+                    <span class="vc-house__name" data-vc-house-name>–</span>
+                </span>
+                <svg class="vc-icon vc-house__chevron"><use href="#vc-i-chevron"/></svg>
+            </button>
+            <div class="vc-house__menu" id="vcHouseMenu" hidden></div>
+        </div>
+
+        <div class="vc-nav__list">
+            <a class="vc-nav__item" href="/" data-vc-house-link title="Übersicht"{{if eq .Page "overview"}} aria-current="page"{{end}}>
+                <svg class="vc-icon"><use href="#vc-i-overview"/></svg><span class="vc-nav__label">Übersicht</span>
+            </a>
+            <a class="vc-nav__item" href="/dashboard" data-vc-house-link data-vc-area="heating" title="Heizung"{{if eq .Page "heating"}} aria-current="page"{{end}}>
+                <svg class="vc-icon"><use href="#vc-i-heating"/></svg><span class="vc-nav__label">Heizung</span>
+            </a>
+            <a class="vc-nav__item" href="/smartclimate" data-vc-house-link data-vc-area="rooms" title="Räume"{{if eq .Page "rooms"}} aria-current="page"{{end}}>
+                <svg class="vc-icon"><use href="#vc-i-rooms"/></svg><span class="vc-nav__label">Räume</span>
+            </a>
+            <a class="vc-nav__item" href="/vitovent" data-vc-house-link data-vc-area="ventilation" title="Lüftung"{{if eq .Page "ventilation"}} aria-current="page"{{end}}>
+                <svg class="vc-icon"><use href="#vc-i-ventilation"/></svg><span class="vc-nav__label">Lüftung</span>
+            </a>
+            <a class="vc-nav__item" href="/vitocharge" data-vc-house-link data-vc-area="energy" title="Energie"{{if eq .Page "energy"}} aria-current="page"{{end}}>
+                <svg class="vc-icon"><use href="#vc-i-energy"/></svg><span class="vc-nav__label">Energie</span>
+            </a>
+            <a class="vc-nav__item" href="/events" title="Ereignisse"{{if eq .Page "events"}} aria-current="page"{{end}}>
+                <svg class="vc-icon"><use href="#vc-i-events"/></svg><span class="vc-nav__label">Ereignisse</span>
+            </a>
+
+            <div class="vc-nav__section"><span>Werkzeuge</span></div>
+            <a class="vc-nav__item" href="/scripts" title="Automatisierung"{{if eq .Page "scripts"}} aria-current="page"{{end}}>
+                <svg class="vc-icon"><use href="#vc-i-scripts"/></svg><span class="vc-nav__label">Automatisierung</span>
+            </a>
+            <a class="vc-nav__item" href="/assistant" title="Assistent"{{if eq .Page "assistant"}} aria-current="page"{{end}}>
+                <svg class="vc-icon"><use href="#vc-i-assistant"/></svg><span class="vc-nav__label">Assistent</span>
+            </a>
+
+            <div class="vc-nav__section"><span>Einstellungen</span></div>
+            <a class="vc-nav__item" href="/accounts" title="Konten und Datenaufzeichnung"{{if eq .Page "accounts"}} aria-current="page"{{end}}>
+                <svg class="vc-icon"><use href="#vc-i-accounts"/></svg><span class="vc-nav__label">Konten &amp; Daten</span>
+            </a>
+            <a class="vc-nav__item" href="/apitest" title="API-Test"{{if eq .Page "apitest"}} aria-current="page"{{end}}>
+                <svg class="vc-icon"><use href="#vc-i-apitest"/></svg><span class="vc-nav__label">API-Test</span>
+            </a>
+        </div>
+
+        <div class="vc-nav__foot">
+            <a class="vc-nav__item vc-nav__notice" id="vcNotice" href="/" title="Hinweise aus Skripten" hidden>
+                <svg class="vc-icon"><use href="#vc-i-alert"/></svg><span class="vc-nav__label" id="vcNoticeText"></span>
+            </a>
+            <div class="vc-theme" role="group" aria-label="Darstellung">
+                <button type="button" class="vc-theme__btn" data-vc-theme="light" title="Hell"><svg class="vc-icon"><use href="#vc-i-sun"/></svg><span>Hell</span></button>
+                <button type="button" class="vc-theme__btn" data-vc-theme="dark" title="Dunkel"><svg class="vc-icon"><use href="#vc-i-moon"/></svg><span>Dunkel</span></button>
+                <button type="button" class="vc-theme__btn" data-vc-theme="auto" title="Wie das System"><svg class="vc-icon"><use href="#vc-i-auto"/></svg><span>Auto</span></button>
+            </div>
+            <button type="button" class="vc-nav__item vc-nav__toggle" id="vcNavToggle" title="Navigation ein- oder ausklappen">
+                <svg class="vc-icon"><use href="#vc-i-sidebar"/></svg><span class="vc-nav__label">Einklappen</span>
+            </button>
+            <div class="vc-nav__meta">
+                {{if .Version}}<span class="vc-nav__version">{{.Version}}</span>{{end}}
+                <span>Inoffizielles Community-Projekt, nicht von Viessmann.</span>
+            </div>
+        </div>
+    </div>
+    <script src="/static/js/vc-shell.js"></script>
+{{end}}

@@ -1,0 +1,155 @@
+/* ViCockpit: Anmeldung (templates/login.html), prefix lg-.
+ *
+ * The page has no navigation: one card in the middle of the window with the mark,
+ * the form and its messages. Everything else comes from vc-ui.css.
+ */
+
+/* Without the shell nothing else takes away the margin of the body */
+body.lg-page { margin: 0; }
+
+.lg-main {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-5);
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: var(--space-8) var(--page-padding);
+}
+
+.lg-card {
+    width: min(100%, 420px);
+    gap: var(--space-5);
+    padding: var(--space-8);
+}
+
+/* --- Head: mark, name, purpose ----------------------------------------------------- */
+
+.lg-head {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-1);
+    text-align: center;
+}
+
+.lg-mark {
+    display: block;
+    width: 48px;
+    height: 48px;
+    margin-bottom: var(--space-2);
+    border-radius: var(--radius-xl);
+}
+
+.lg-sub { color: var(--color-text-muted); }
+
+/* --- Messages and stored credentials -------------------------------------------------- */
+
+.lg-message { font-size: var(--text-md); }
+.lg-message > .vc-icon { width: 18px; height: 18px; }
+.lg-message > span { min-width: 0; overflow-wrap: anywhere; }
+
+.lg-stored {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-sunken);
+}
+
+.lg-stored > .vc-icon {
+    width: 18px;
+    height: 18px;
+    margin-top: 1px;
+    color: var(--color-text-muted);
+}
+
+.lg-stored__text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    font-size: var(--text-sm);
+}
+
+.lg-stored__title {
+    font-weight: var(--weight-semibold);
+    color: var(--color-text-strong);
+}
+
+.lg-stored__email {
+    color: var(--color-text-muted);
+    overflow-wrap: anywhere;
+}
+
+/* --- Form --------------------------------------------------------------------------------- */
+
+.lg-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+
+.lg-submit {
+    height: 44px;
+    margin-top: var(--space-1);
+    font-size: var(--text-base);
+}
+
+/* While the credentials are being tested, and until the redirect */
+.lg-submit:disabled,
+.lg-submit:disabled:hover {
+    border-color: var(--color-border);
+    background: var(--color-surface-active);
+    color: var(--color-text-muted);
+}
+
+.lg-spinner {
+    width: 16px;
+    height: 16px;
+}
+
+/* --- Notes ----------------------------------------------------------------------------------- */
+
+.lg-note {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+}
+
+.lg-note > .vc-icon {
+    width: 16px;
+    height: 16px;
+    margin-top: 2px;
+}
+
+.lg-foot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-1) var(--space-3);
+    max-width: 420px;
+    font-size: var(--text-xs);
+    color: var(--color-text-faint);
+    text-align: center;
+}
+
+/* --- Narrow windows ----------------------------------------------------------------------------- */
+
+@media (max-width: 700px) {
+    .lg-main {
+        justify-content: flex-start;
+        padding-top: var(--space-6);
+    }
+
+    .lg-card { padding: var(--space-5); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .lg-spinner { animation: none; }
+}

@@ -422,16 +422,8 @@ func vitoventPageHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Render the vitovent.html template
-	tmpl, err := templatesFS.ReadFile("templates/vitovent.html")
-	if err != nil {
-		http.Error(w, "Template not found", http.StatusInternalServerError)
-		log.Printf("Error reading template: %v\n", err)
-		return
-	}
-
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write(tmpl)
+	renderPage(w, "vitovent.html", "ventilation")
 }
 
 // vitoventDevicesHandler returns Vitovent ventilation system data for an installation

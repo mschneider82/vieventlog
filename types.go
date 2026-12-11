@@ -103,6 +103,8 @@ type LoginRequest struct {
 type LoginResponse struct {
 	Success bool   `json:"success"`
 	Error   string `json:"error,omitempty"`
+	// Stored is true when the credentials were saved and survive a restart
+	Stored bool `json:"stored,omitempty"`
 }
 
 type CredentialsCheckResponse struct {

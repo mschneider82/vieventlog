@@ -20,14 +20,33 @@
             await loadDevices();
             if (currentInstallationId) {
                 await loadDashboard();
-
-                // Initialize temperature chart if function exists
-                if (window.currentDeviceType !== 'indoorUnit' && typeof initTemperatureChart === 'function') {
-                    initTemperatureChart();
-                }
-
                 startAutoRefresh();
+            } else {
+                document.getElementById('dashboardContent').innerHTML = `
+                    <div class="vc-card"><div class="vc-empty">
+                        ${uiIcon('heating')}
+                        <p>Es wurde keine Anlage gefunden.</p>
+                        <a class="vc-btn" href="/accounts">Konten prüfen</a>
+                    </div></div>
+                `;
             }
+
+            // The house is selected in the navigation; the page follows without reloading
+            if (window.ViCockpit) {
+                ViCockpit.onHouseChange(house => {
+                    if (house && installations.some(i => i.installationId === house.installationId)) {
+                        selectInstallation(house.installationId);
+                    } else if (house) {
+                        location.assign('/dashboard?installationId=' + encodeURIComponent(house.installationId));
+                    }
+                });
+            }
+        }
+
+        // Devices shown on this page: everything except SmartClimate (zigbee and roomControl)
+        function heatingDevicesOf(install) {
+            if (!install || !install.devices) return [];
+            return install.devices.filter(device => device.deviceType !== 'zigbee' && device.deviceType !== 'roomControl');
         }
 
         async function loadDevices() {
@@ -36,133 +55,214 @@
                 const devicesByInstall = await response.json();
                 installations = devicesByInstall;
 
-                const installSelect = document.getElementById('installationSelect');
-                installSelect.innerHTML = '';
-
-                devicesByInstall.forEach(install => {
-                    const option = document.createElement('option');
-                    option.value = install.installationId;
-                    option.textContent = `${install.description || install.installationId} - ${install.location}`;
-                    if (install.installationId === currentInstallationId) {
-                        option.selected = true;
+                // Without ?installationId= the page shows the house selected in the navigation
+                if (!currentInstallationId && window.ViCockpit) {
+                    await ViCockpit.ready;
+                    const house = ViCockpit.house();
+                    if (house && devicesByInstall.some(i => i.installationId === house.installationId)) {
+                        currentInstallationId = house.installationId;
                     }
-                    installSelect.appendChild(option);
-                });
+                }
 
                 // Set first installation if none selected
                 if (!currentInstallationId && devicesByInstall.length > 0) {
                     currentInstallationId = devicesByInstall[0].installationId;
-                    installSelect.value = currentInstallationId;
                 }
 
                 // If gatewaySerial not set yet, get it from first heating device (not SmartClimate)
                 if (!currentGatewaySerial && currentInstallationId) {
-                    const currentInstall = devicesByInstall.find(i => i.installationId === currentInstallationId);
-                    if (currentInstall && currentInstall.devices && currentInstall.devices.length > 0) {
-                        // Filter to heating devices only
-                        const heatingDevices = currentInstall.devices.filter(device => {
-                            return device.deviceType !== 'zigbee' && device.deviceType !== 'roomControl';
-                        });
-
-                        if (heatingDevices.length > 0) {
-                            // Take the first heating device and initialize both deviceId AND gatewaySerial
-                            const firstDevice = heatingDevices[0];
-                            currentDeviceId = firstDevice.deviceId;
-                            currentGatewaySerial = firstDevice.gatewaySerial || '';
-                            console.log('Initialized with first heating device:', currentDeviceId, 'Gateway:', currentGatewaySerial);
-                        }
+                    const heatingDevices = heatingDevicesOf(devicesByInstall.find(i => i.installationId === currentInstallationId));
+                    if (heatingDevices.length > 0) {
+                        // Take the first heating device and initialize both deviceId AND gatewaySerial
+                        currentDeviceId = heatingDevices[0].deviceId;
+                        currentGatewaySerial = heatingDevices[0].gatewaySerial || '';
                     }
                 }
 
-                // Update device dropdown for selected installation (after initializing currentDeviceId and currentGatewaySerial)
-                updateDeviceDropdown();
-
-                // Update current installation display
-                const selectedInstall = devicesByInstall.find(i => i.installationId === currentInstallationId);
-                if (selectedInstall) {
-                    document.getElementById('currentInstallation').textContent =
-                        selectedInstall.description || selectedInstall.installationId;
-                }
+                // Device tabs for the selected installation (after initializing currentDeviceId and currentGatewaySerial)
+                renderDeviceTabs();
+                renderInstallationHead();
 
             } catch (error) {
                 showError('Fehler beim Laden der Geräte: ' + error.message);
             }
         }
 
-        function updateDeviceDropdown() {
-            const deviceSelect = document.getElementById('deviceSelect');
-            deviceSelect.innerHTML = '';
+        function renderInstallationHead() {
+            const install = installations.find(i => i.installationId === currentInstallationId);
+            if (!install) return;
 
-            // Find current installation
-            const currentInstall = installations.find(i => i.installationId === currentInstallationId);
+            document.getElementById('currentInstallation').textContent = install.description || install.installationId;
+            // The location only says something new when the installation has a name of its own
+            const location = install.location && install.location !== install.description ? install.location : '';
+            document.getElementById('installationLocation').textContent = location;
+        }
 
-            console.log('updateDeviceDropdown - currentInstall:', currentInstall);
+        // Kind of device, as far as type and model name tell it
+        function deviceKindLabel(device) {
+            const typeLabels = {
+                systemController: 'Systemregler',
+                indoorUnit: 'Inneneinheit',
+                outdoorUnit: 'Außeneinheit'
+            };
+            if (typeLabels[device.deviceType]) return typeLabels[device.deviceType];
 
-            if (currentInstall && currentInstall.devices && currentInstall.devices.length > 0) {
-                console.log('Found', currentInstall.devices.length, 'devices:', currentInstall.devices);
+            const model = (device.modelId || '').toLowerCase();
+            if (model.includes('vitocal')) return 'Wärmepumpe';
+            if (/vitodens|vitocrossal|vitopend/.test(model)) return 'Gas-Brennwertgerät';
+            if (/vitoladens|vitorondens/.test(model)) return 'Öl-Brennwertgerät';
+            if (model.includes('vitoligno')) return 'Holzheizkessel';
+            if (model.includes('vitovalor')) return 'Brennstoffzelle';
+            return 'Wärmeerzeuger';
+        }
 
-                // Filter out SmartClimate devices (zigbee and roomControl)
-                const heatingDevices = currentInstall.devices.filter(device => {
-                    return device.deviceType !== 'zigbee' && device.deviceType !== 'roomControl';
-                });
+        // One tab per heating device of the installation
+        function renderDeviceTabs() {
+            const tabs = document.getElementById('deviceTabs');
+            const heatingDevices = heatingDevicesOf(installations.find(i => i.installationId === currentInstallationId));
 
-                console.log('Filtered to', heatingDevices.length, 'heating devices (excluding SmartClimate)');
-
-                heatingDevices.forEach(device => {
-                    const option = document.createElement('option');
-                    // Create a unique value from gatewaySerial and deviceId
-                    const uniqueKey = `${device.gatewaySerial}_${device.deviceId}`;
-                    option.value = uniqueKey;
-                    option.dataset.gatewaySerial = device.gatewaySerial || '';
-                    option.dataset.deviceId = device.deviceId;
-                    const deviceTypeLabels = {
-                        systemController: 'Systemregler',
-                        indoorUnit: 'Inneneinheit',
-                        outdoorUnit: 'Außeneinheit'
-                    };
-                    const defaultName = deviceTypeLabels[device.deviceType]
-                        ? `${deviceTypeLabels[device.deviceType]} (${device.modelId})`
-                        : `${device.modelId} (Device ${device.deviceId})`;
-                    option.textContent = device.displayName && device.displayName !== device.modelId
-                        ? `${deviceTypeLabels[device.deviceType] ? `${deviceTypeLabels[device.deviceType]} · ` : ''}${device.displayName}`
-                        : defaultName;
-
-                    // Check if this is the currently selected device
-                    const currentKey = `${currentGatewaySerial}_${currentDeviceId}`;
-                    if (uniqueKey === currentKey) {
-                        option.selected = true;
-                    }
-                    deviceSelect.appendChild(option);
-                    console.log('Added device option:', uniqueKey, device.modelId, 'Gateway:', device.gatewaySerial);
-                });
-
-                // If current device not in list, select first
-                const currentKey = `${currentGatewaySerial}_${currentDeviceId}`;
-                const deviceExists = heatingDevices.some(d => `${d.gatewaySerial}_${d.deviceId}` === currentKey);
-                if (!deviceExists && heatingDevices.length > 0) {
-                    const firstDevice = heatingDevices[0];
-                    currentDeviceId = firstDevice.deviceId;
-                    currentGatewaySerial = firstDevice.gatewaySerial;
-                    deviceSelect.value = `${currentGatewaySerial}_${currentDeviceId}`;
-                    console.log('Selected first device:', currentDeviceId, 'Gateway:', currentGatewaySerial);
-                }
-            } else {
-                console.log('No devices found, using fallback Device 0');
+            // If current device not in list, select first
+            const currentKey = `${currentGatewaySerial}_${currentDeviceId}`;
+            if (heatingDevices.length > 0 && !heatingDevices.some(d => `${d.gatewaySerial}_${d.deviceId}` === currentKey)) {
+                currentDeviceId = heatingDevices[0].deviceId;
+                currentGatewaySerial = heatingDevices[0].gatewaySerial || '';
+            }
+            if (heatingDevices.length === 0) {
                 // Fallback to Device 0
-                const option = document.createElement('option');
-                option.value = '0';
-                option.textContent = 'Device 0 (Standard)';
-                deviceSelect.appendChild(option);
                 currentDeviceId = '0';
             }
 
-            console.log('Final currentDeviceId:', currentDeviceId);
+            tabs.innerHTML = heatingDevices.map(device => {
+                const kind = deviceKindLabel(device);
+                const selected = device.gatewaySerial === currentGatewaySerial && device.deviceId === currentDeviceId;
+                // "E3_Vitocal_14" reads better as "Vitocal 14"
+                const model = (device.modelId || '').replace(/^E3_/, '').replace(/_/g, ' ');
+                const name = device.displayName && device.displayName !== device.modelId ? device.displayName : model;
+                const icon = kind === 'Wärmepumpe' ? 'fan' : (kind.includes('kessel') || kind.includes('Brennwert') ? 'heating' : 'gateway');
+
+                return `
+                    <button type="button" class="vc-tab" role="tab" aria-selected="${selected}"
+                            title="${escapeHtml(device.modelId)} · Gerät ${escapeHtml(device.deviceId)} · Gateway ${escapeHtml(device.gatewaySerial || '')}"
+                            data-gateway-serial="${escapeHtml(device.gatewaySerial || '')}" data-device-id="${escapeHtml(device.deviceId)}">
+                        ${uiIcon(icon)}
+                        <span class="vc-tab__text">
+                            <span class="vc-tab__title">${kind}</span>
+                            <span class="vc-tab__sub">${escapeHtml(name)}</span>
+                        </span>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        // Keeps the address in step with the selection, so that reloading shows the same device
+        function updateAddress() {
+            const params = new URLSearchParams({
+                installationId: currentInstallationId,
+                gatewaySerial: currentGatewaySerial,
+                deviceId: currentDeviceId
+            });
+            history.replaceState(null, '', `${location.pathname}?${params}${location.hash}`);
+        }
+
+        // Empties the page before another device is shown
+        function resetDashboard() {
+            const contentDiv = document.getElementById('dashboardContent');
+            delete contentDiv.dataset.loaded;
+            contentDiv.innerHTML = '';
+            document.getElementById('dashboardDetails').innerHTML = '';
+            document.getElementById('sectionAnchors').hidden = true;
+            // The consumption belongs to the device; the chart stays and loads the data of the new one
+            document.getElementById('consumption-stats-section')?.remove();
+            document.getElementById('consumptionMeters').innerHTML = '';
+            document.getElementById('verbrauch').hidden = true;
+        }
+
+        function selectDevice(gatewaySerial, deviceId) {
+            currentGatewaySerial = gatewaySerial || '';
+            currentDeviceId = deviceId || '0';
+            renderDeviceTabs();
+            updateAddress();
+            resetDashboard();
+            loadDashboard(false); // Use cache when switching devices
+        }
+
+        function selectInstallation(installationId) {
+            currentInstallationId = installationId;
+            // The tabs select the first heating device of the new installation
+            currentGatewaySerial = '';
+            currentDeviceId = '0';
+            renderDeviceTabs();
+            renderInstallationHead();
+            updateAddress();
+            resetDashboard();
+            loadDashboard(false); // Use cache when switching installations
+        }
+
+        // Shows or hides a section of the page together with its jump mark
+        function setDashboardSection(id, visible) {
+            const section = document.getElementById(id);
+            if (section) section.hidden = !visible;
+            const anchor = document.querySelector(`#sectionAnchors a[href="#${id}"]`);
+            if (anchor) anchor.hidden = !visible;
+            if (visible) followHash();
+        }
+
+        // Small curves of the last hours below the readouts that name a column of the data recording
+        // (uiReadout opts.history); a click shows that series in the history further down
+        function attachHistoryCurves(rows) {
+            if (!rows.length) return;
+            document.querySelectorAll('#dashboardContent [data-history], #dashboardDetails [data-history]').forEach(el => {
+                const value = parseFloat(el.dataset.historyValue);
+                const column = el.dataset.history;
+                const scale = parseFloat(el.dataset.historyScale) || 1;
+                const digits = parseInt(el.dataset.historyDigits, 10);
+                const curve = window.ViCockpit.spark({
+                    points: window.ViCockpit.sparkPoints(rows, column).map(point => ({ t: point.t, v: point.v * scale })),
+                    value: isNaN(value) ? null : value,
+                    unit: el.dataset.historyUnit,
+                    digits: isNaN(digits) ? 1 : digits,
+                    label: (el.querySelector('.vc-label')?.textContent || '').trim(),
+                    href: '#verlauf',
+                    onOpen: typeof focusTemperatureSeries === 'function' ? () => {
+                        focusTemperatureSeries(column);
+                        document.getElementById('verlauf').scrollIntoView({ block: 'start' });
+                    } : null,
+                });
+                if (curve) el.append(curve);
+            });
+        }
+
+        // A link like /dashboard#verlauf (from the overview): the browser cannot jump there on its
+        // own, because the section only appears once its data has arrived. Only the address the page
+        // was opened with counts, so that a later refresh never moves the page, and only once.
+        let pendingHash = '';
+        try {
+            pendingHash = decodeURIComponent(location.hash.slice(1));
+        } catch (err) {
+            // A broken address is no jump mark of this page
+        }
+        function followHash() {
+            if (!pendingHash) return;
+            const target = document.getElementById(pendingHash);
+            if (!target || target.hidden || !document.getElementById('dashboardContent').dataset.loaded) return;
+            pendingHash = '';
+            requestAnimationFrame(() => target.scrollIntoView({ block: 'start' }));
         }
 
         async function loadDashboard(forceRefresh = false) {
             const contentDiv = document.getElementById('dashboardContent');
-            contentDiv.className = 'loading';
-            contentDiv.innerHTML = '<div class="spinner"></div><p>Lade Dashboard-Daten...</p>';
+            const refreshBtn = document.getElementById('refreshBtn');
+
+            // The first load shows placeholders; later loads keep the values until the new ones arrive
+            if (!contentDiv.dataset.loaded) {
+                contentDiv.innerHTML = `
+                    <div class="vc-grid hz-instruments" aria-label="Lade Daten">
+                        ${'<div class="vc-card"><div class="vc-skeleton vc-skeleton--line"></div><div class="vc-skeleton vc-skeleton--value"></div><div class="vc-skeleton"></div></div>'.repeat(4)}
+                    </div>
+                `;
+            }
+            contentDiv.setAttribute('aria-busy', 'true');
+            refreshBtn.classList.add('is-busy');
 
             try {
                 // Get current device to extract gateway serial
@@ -186,16 +286,9 @@
                 }
 
                 const gatewaySerial = currentDevice.gatewaySerial || '';
-
-                console.log('Selected device:', currentDevice);
                 const refreshParam = forceRefresh ? '&refresh=true' : '';
-
-                console.log('Fetching features for:', {
-                    installationId: currentInstallationId,
-                    gatewaySerial: gatewaySerial,
-                    deviceId: currentDeviceId,
-                    forceRefresh: forceRefresh
-                });
+                // From the local database, there long before the features: the curves come with the values
+                const historyRows = window.ViCockpit.sparkHistory(currentInstallationId, gatewaySerial, currentDeviceId);
 
                 const response = await fetch(`/api/features?installationId=${currentInstallationId}&gatewaySerial=${gatewaySerial}&deviceId=${currentDeviceId}${refreshParam}`);
                 if (!response.ok) {
@@ -216,17 +309,34 @@
                     await loadSavedHybridProControlSettings(currentDevice.accountId, currentDevice.installationId, currentDevice.deviceId);
                 }
 
+                // Another device was selected while this one was loading
+                if (currentDevice.deviceId !== currentDeviceId || currentDevice.gatewaySerial !== currentGatewaySerial ||
+                    currentDevice.installationId !== currentInstallationId) {
+                    return;
+                }
+
                 renderDashboard(features);
+                attachHistoryCurves(await historyRows);
+                contentDiv.dataset.loaded = '1';
                 updateLastUpdate();
+                followHash();
 
                 // Initialize temperature chart if function exists
                 if (currentDevice.deviceType !== 'indoorUnit' && typeof initTemperatureChart === 'function') {
                     initTemperatureChart();
+                } else {
+                    document.getElementById('temperature-chart-section')?.remove();
+                    setDashboardSection('verlauf', false);
                 }
 
             } catch (error) {
                 showError('Fehler beim Laden der Features: ' + error.message);
-                contentDiv.innerHTML = '<div class="error">Fehler beim Laden der Daten: ' + error.message + '</div>';
+                delete contentDiv.dataset.loaded;
+                contentDiv.innerHTML = `<div class="vc-alert" data-tone="error">${uiIcon('alert')}<span>Fehler beim Laden der Daten: ${escapeHtml(error.message)}</span></div>`;
+                document.getElementById('dashboardDetails').innerHTML = '';
+            } finally {
+                contentDiv.removeAttribute('aria-busy');
+                refreshBtn.classList.remove('is-busy');
             }
         }
 
@@ -246,70 +356,13 @@
             return modes[mode] || mode;
         }
 
+        // Numbers are shown the German way, with a decimal comma
         function formatNum(val, decimals = 1) {
             if (val === null || val === undefined) return '--';
             if (typeof val === 'number') {
-                return val.toFixed(decimals);
+                return val.toFixed(decimals).replace('.', ',');
             }
             return val;
-        }
-
-        // Calculate water density based on temperature (in °C)
-        // Returns density in kg/m³
-        function getWaterDensity(tempC) {
-            // Density table from DIN EN 12831 at 1013 hPa
-            const densityTable = [
-                { temp: 0, density: 999.84 },
-                { temp: 1, density: 999.90 },
-                { temp: 2, density: 999.94 },
-                { temp: 3, density: 999.96 },
-                { temp: 4, density: 999.97 },
-                { temp: 5, density: 999.96 },
-                { temp: 6, density: 999.94 },
-                { temp: 7, density: 999.90 },
-                { temp: 8, density: 999.85 },
-                { temp: 9, density: 999.78 },
-                { temp: 10, density: 999.70 },
-                { temp: 15, density: 999.10 },
-                { temp: 20, density: 998.21 },
-                { temp: 25, density: 997.05 },
-                { temp: 30, density: 995.65 },
-                { temp: 35, density: 994.04 },
-                { temp: 40, density: 992.22 },
-                { temp: 45, density: 990.22 },
-                { temp: 50, density: 988.04 },
-                { temp: 55, density: 985.69 },
-                { temp: 60, density: 983.20 },
-                { temp: 65, density: 980.55 },
-                { temp: 70, density: 977.76 },
-                { temp: 75, density: 974.84 },
-                { temp: 80, density: 971.79 },
-                { temp: 85, density: 968.61 },
-                { temp: 90, density: 965.30 },
-                { temp: 95, density: 961.89 },
-                { temp: 100, density: 958.30 }
-            ];
-
-            // Clamp temperature to table range
-            if (tempC <= 0) return 999.84;
-            if (tempC >= 100) return 958.30;
-
-            // Find surrounding values for linear interpolation
-            for (let i = 0; i < densityTable.length - 1; i++) {
-                if (tempC >= densityTable[i].temp && tempC <= densityTable[i + 1].temp) {
-                    const t1 = densityTable[i].temp;
-                    const t2 = densityTable[i + 1].temp;
-                    const d1 = densityTable[i].density;
-                    const d2 = densityTable[i + 1].density;
-
-                    // Linear interpolation
-                    const ratio = (tempC - t1) / (t2 - t1);
-                    return d1 + ratio * (d2 - d1);
-                }
-            }
-
-            // Fallback (should never reach here)
-            return 992.22; // 40°C default
         }
 
         // Check if a feature value contains a valid numeric value (not a status object)
@@ -324,13 +377,6 @@
             }
             // Check if it's a number
             return typeof featureValue.value === 'number';
-        }
-
-        function extractFeatureValue(properties) {
-            if (properties && properties.value) {
-                return properties.value;
-            }
-            return { value: '--' };
         }
 
         // Format units to be more readable
@@ -352,6 +398,7 @@
                 'cubicMeter': 'm³',
                 'cubicMeterPerHour': 'm³/h',
                 'litersPerHour': 'l/h',
+                'liter/hour': 'l/h',
                 'kelvin': 'K'
             };
 
@@ -452,28 +499,15 @@
 
             // Special case: Convert watt to kilowatt
             if (unit === 'watt' && val >= 1000) {
-                val = (val / 1000).toFixed(1);
-                return val + ' ' + formatUnit('kilowatt');
+                return formatNum(val / 1000) + ' ' + formatUnit('kilowatt');
             }
 
-            if (typeof val === 'number') {
-                val = val.toFixed(1);
-            }
-            return val + (unit ? ' ' + formatUnit(unit, val) : '');
-        }
-
-        function findFeature(features, keyword) {
-            for (const [key, value] of Object.entries(features)) {
-                if (key.toLowerCase().includes(keyword.toLowerCase())) {
-                    return value;
-                }
-            }
-            return null;
+            return formatNum(val) + (unit ? ' ' + formatUnit(unit, val) : '');
         }
 
         function showError(message) {
             const errorDiv = document.getElementById('errorContainer');
-            errorDiv.innerHTML = `<div class="error">${message}</div>`;
+            errorDiv.innerHTML = `<div class="vc-alert" data-tone="error">${uiIcon('alert')}<span>${escapeHtml(message)}</span></div>`;
             setTimeout(() => {
                 errorDiv.innerHTML = '';
             }, 5000);
@@ -481,7 +515,9 @@
 
         function updateLastUpdate() {
             const now = new Date();
-            document.getElementById('lastUpdate').textContent = now.toLocaleTimeString('de-DE');
+            const stamp = document.getElementById('lastUpdate');
+            stamp.textContent = now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+            stamp.title = 'Letzte Aktualisierung: ' + now.toLocaleTimeString('de-DE');
         }
 
         function startAutoRefresh() {
@@ -494,37 +530,10 @@
         }
 
         // Event Listeners
-        document.getElementById('installationSelect').addEventListener('change', (e) => {
-            currentInstallationId = e.target.value;
-
-            // Get first device of new installation and set currentDeviceId + currentGatewaySerial
-            const selectedInstall = installations.find(i => i.installationId === currentInstallationId);
-            if (selectedInstall && selectedInstall.devices && selectedInstall.devices.length > 0) {
-                const firstDevice = selectedInstall.devices[0];
-                currentDeviceId = firstDevice.deviceId;
-                currentGatewaySerial = firstDevice.gatewaySerial || '';
-                console.log('Installation changed - selected first device:', currentDeviceId, 'Gateway:', currentGatewaySerial);
-            }
-
-            // Update device dropdown for new installation (will select the device we just set)
-            updateDeviceDropdown();
-
-            // Update installation name in breadcrumb
-            if (selectedInstall) {
-                document.getElementById('currentInstallation').textContent =
-                    selectedInstall.description || selectedInstall.installationId;
-            }
-
-            // Reload dashboard with first device of new installation (use cache)
-            loadDashboard(false); // Use cache when switching installations
-        });
-
-        document.getElementById('deviceSelect').addEventListener('change', (e) => {
-            const selectedOption = e.target.options[e.target.selectedIndex];
-            currentGatewaySerial = selectedOption.dataset.gatewaySerial || '';
-            currentDeviceId = selectedOption.dataset.deviceId || '0';
-            console.log('Device changed to:', currentDeviceId, 'Gateway:', currentGatewaySerial);
-            loadDashboard(false); // Use cache when switching devices
+        document.getElementById('deviceTabs').addEventListener('click', (e) => {
+            const tab = e.target.closest('.vc-tab');
+            if (!tab || tab.getAttribute('aria-selected') === 'true') return;
+            selectDevice(tab.dataset.gatewaySerial, tab.dataset.deviceId);
         });
 
         document.getElementById('refreshBtn').addEventListener('click', () => {
@@ -542,5 +551,5 @@
         let currentDebugData = null;
         let deviceFeatures = {}; // Store features per device
 
-        // Initialize
-        init();
+        // Initialize once all dashboard scripts are loaded
+        window.addEventListener('DOMContentLoaded', init);

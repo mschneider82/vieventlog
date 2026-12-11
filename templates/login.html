@@ -3,298 +3,75 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ViEventLog - Login</title>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 20px;
-        }
-
-        .login-container {
-            background: white;
-            border-radius: 10px;
-            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
-            padding: 40px;
-            width: 100%;
-            max-width: 450px;
-        }
-
-        h1 {
-            color: #333;
-            font-size: 28px;
-            margin-bottom: 10px;
-            text-align: center;
-        }
-
-        .subtitle {
-            color: #666;
-            font-size: 14px;
-            text-align: center;
-            margin-bottom: 30px;
-        }
-
-        .form-group {
-            margin-bottom: 20px;
-        }
-
-        label {
-            display: block;
-            font-size: 14px;
-            color: #555;
-            font-weight: 500;
-            margin-bottom: 8px;
-        }
-
-        input {
-            width: 100%;
-            padding: 12px 15px;
-            border: 1px solid #ddd;
-            border-radius: 5px;
-            font-size: 14px;
-            transition: border-color 0.2s;
-        }
-
-        input:focus {
-            outline: none;
-            border-color: #667eea;
-        }
-
-        .hint {
-            font-size: 12px;
-            color: #999;
-            margin-top: 5px;
-        }
-
-        button {
-            width: 100%;
-            background: #667eea;
-            color: white;
-            border: none;
-            padding: 14px;
-            border-radius: 5px;
-            cursor: pointer;
-            font-size: 16px;
-            font-weight: 500;
-            transition: background 0.2s;
-            margin-top: 10px;
-        }
-
-        button:hover {
-            background: #5a67d8;
-        }
-
-        button:disabled {
-            background: #cbd5e0;
-            cursor: not-allowed;
-        }
-
-        .message {
-            padding: 12px 15px;
-            border-radius: 5px;
-            margin-bottom: 20px;
-            font-size: 14px;
-            display: none;
-        }
-
-        .message.error {
-            background: #fed7d7;
-            color: #c53030;
-            display: block;
-        }
-
-        .message.success {
-            background: #c6f6d5;
-            color: #276749;
-            display: block;
-        }
-
-        .message.info {
-            background: #bee3f8;
-            color: #2c5282;
-            display: block;
-        }
-
-        .loading-spinner {
-            border: 3px solid #f3f3f3;
-            border-top: 3px solid #667eea;
-            border-radius: 50%;
-            width: 20px;
-            height: 20px;
-            animation: spin 1s linear infinite;
-            display: inline-block;
-            margin-right: 10px;
-            vertical-align: middle;
-        }
-
-        @keyframes spin {
-            0% { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
-        }
-
-        .button-content {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .stored-info {
-            background: #edf2f7;
-            padding: 15px;
-            border-radius: 5px;
-            margin-bottom: 20px;
-            font-size: 13px;
-            color: #4a5568;
-        }
-
-        .stored-info .label {
-            font-weight: 600;
-            color: #2d3748;
-        }
-
-        .footer {
-            text-align: center;
-            margin-top: 20px;
-            font-size: 12px;
-            color: #999;
-        }
-    </style>
+    <title>Anmeldung - ViCockpit</title>
+    {{template "vc-head" .}}
+    <link rel="stylesheet" href="/static/css/vc-ui.css">
+    <link rel="stylesheet" href="/static/css/vc-login.css">
 </head>
-<body>
-    <div class="login-container">
-        <h1>ViEventLog</h1>
-        <p class="subtitle">Anmeldung bei Viessmann API</p>
+<body class="vc-page lg-page" data-vc-page="{{.Page}}">
+    <!-- No navigation on this page, so it brings the few icons it needs -->
+    {{template "vc-sprite"}}
 
-        <div id="message" class="message"></div>
+    <main class="vc-main lg-main">
+        <section class="vc-card lg-card" aria-labelledby="lgTitle">
+            <header class="lg-head">
+                <img class="lg-mark" src="/static/img/vicockpit.svg" width="48" height="48" alt="">
+                <h1 class="vc-title" id="lgTitle">ViCockpit</h1>
+                <p class="lg-sub">Anmeldung bei der Viessmann-API</p>
+            </header>
 
-        <div id="storedInfo" class="stored-info" style="display: none;">
-            <div class="label">Gespeicherte Anmeldedaten gefunden</div>
-            <div id="storedEmail"></div>
-        </div>
-
-        <form id="loginForm">
-            <div class="form-group">
-                <label for="email">E-Mail Adresse</label>
-                <input type="email" id="email" name="email" required placeholder="deine@email.de">
+            <!-- Info while testing, success before the redirect, or the error -->
+            <div class="vc-alert lg-message" id="message" role="status" aria-live="polite" hidden>
+                <svg class="vc-icon"><use href="#vc-i-info"/></svg><span></span>
             </div>
 
-            <div class="form-group">
-                <label for="password">Passwort</label>
-                <input type="password" id="password" name="password" required placeholder="Dein Passwort">
+            <!-- Only when the backend already has credentials; they also fill the form -->
+            <div class="lg-stored" id="storedInfo" hidden>
+                <svg class="vc-icon"><use href="#vc-i-user"/></svg>
+                <div class="lg-stored__text">
+                    <div class="lg-stored__title">Gespeicherte Anmeldedaten gefunden</div>
+                    <div class="lg-stored__email" id="storedEmail"></div>
+                </div>
             </div>
 
-            <div class="form-group">
-                <label for="clientId">Client ID</label>
-                <input type="text" id="clientId" name="clientId" placeholder="z.B. ab123ef4567..." required>
-                <div class="hint">ViCare App Client-ID</div>
-            </div>
+            <!-- vc-login.js sends the form as JSON to /api/login. method="post" only keeps the
+                 password out of the address should the script ever fail to load. -->
+            <form class="lg-form" id="loginForm" method="post">
+                <label class="vc-field" for="email">
+                    <span class="vc-field__label">E-Mail-Adresse</span>
+                    <input class="vc-input" type="email" id="email" name="email" required placeholder="deine@email.de" autocomplete="username">
+                </label>
 
-            <button type="submit" id="submitBtn">
-                <span class="button-content">
-                    <span id="buttonText">Anmelden & Testen</span>
-                </span>
-            </button>
-        </form>
+                <label class="vc-field" for="password">
+                    <span class="vc-field__label">Passwort</span>
+                    <input class="vc-input" type="password" id="password" name="password" required placeholder="Dein Passwort" autocomplete="current-password">
+                </label>
 
-        <div class="footer">
-            Deine Zugangsdaten werden sicher im System-Keyring gespeichert
-        </div>
-    </div>
+                <label class="vc-field" for="clientId">
+                    <span class="vc-field__label">Client-ID</span>
+                    <input class="vc-input vc-mono" type="text" id="clientId" name="clientId" required placeholder="z. B. ab123ef4567…" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="lgClientIdHint">
+                    <span class="vc-field__hint" id="lgClientIdHint">Client-ID der ViCare-App</span>
+                </label>
 
-    <script>
-        let isLoading = false;
+                <button type="submit" class="vc-btn vc-btn--primary vc-btn--block lg-submit" id="submitBtn">
+                    <span class="vc-spinner lg-spinner" id="lgSpinner" aria-hidden="true" hidden></span>
+                    <span id="buttonText">Anmelden &amp; Testen</span>
+                </button>
+            </form>
 
-        // Check for stored credentials on load
-        window.onload = async () => {
-            try {
-                const response = await fetch('/api/credentials/check');
-                const data = await response.json();
+            <p class="lg-note">
+                <svg class="vc-icon"><use href="#vc-i-lock"/></svg>
+                {{if .CredentialsInKeyring}}<span>Deine Zugangsdaten werden im Schlüsselbund des Systems gespeichert.</span>
+                {{else}}<span>Diese Fassung speichert keine Zugangsdaten: Die Anmeldung gilt bis zum Neustart. Dauerhaft über <code class="vc-inline-code">VICARE_EMAIL</code>, <code class="vc-inline-code">VICARE_PASSWORD</code> und <code class="vc-inline-code">VICARE_CLIENT_ID</code> oder unter <a href="/accounts">Konten</a>.</span>{{end}}
+            </p>
+        </section>
 
-                if (data.hasCredentials) {
-                    document.getElementById('storedInfo').style.display = 'block';
-                    document.getElementById('storedEmail').textContent = `E-Mail: ${data.email}`;
-                    document.getElementById('email').value = data.email;
-                    if (data.clientId) {
-                        document.getElementById('clientId').value = data.clientId;
-                    }
-                }
-            } catch (error) {
-                console.error('Error checking credentials:', error);
-            }
-        };
+        <p class="lg-foot">
+            {{if .Version}}<span>{{.Version}}</span>{{end}}
+            <span>Inoffizielles Community-Projekt, nicht von Viessmann.</span>
+        </p>
+    </main>
 
-        document.getElementById('loginForm').addEventListener('submit', async (e) => {
-            e.preventDefault();
-
-            if (isLoading) return;
-
-            const email = document.getElementById('email').value;
-            const password = document.getElementById('password').value;
-            const clientId = document.getElementById('clientId').value;
-
-            setLoading(true);
-            showMessage('Verbindung wird getestet...', 'info');
-
-            try {
-                const response = await fetch('/api/login', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify({
-                        email,
-                        password,
-                        clientId
-                    })
-                });
-
-                const data = await response.json();
-
-                if (response.ok && data.success) {
-                    showMessage('✓ Erfolgreich angemeldet! Weiterleitung...', 'success');
-                    setTimeout(() => {
-                        window.location.href = '/';
-                    }, 1500);
-                } else {
-                    showMessage('✗ Fehler: ' + (data.error || 'Anmeldung fehlgeschlagen'), 'error');
-                }
-            } catch (error) {
-                showMessage('✗ Verbindungsfehler: ' + error.message, 'error');
-            } finally {
-                setLoading(false);
-            }
-        });
-
-        function setLoading(loading) {
-            isLoading = loading;
-            const btn = document.getElementById('submitBtn');
-            const btnText = document.getElementById('buttonText');
-
-            btn.disabled = loading;
-
-            if (loading) {
-                btnText.innerHTML = '<span class="loading-spinner"></span>Wird getestet...';
-            } else {
-                btnText.textContent = 'Anmelden & Testen';
-            }
-        }
-
-        function showMessage(text, type) {
-            const msgEl = document.getElementById('message');
-            msgEl.textContent = text;
-            msgEl.className = 'message ' + type;
-            msgEl.style.display = 'block';
-        }
-    </script>
+    <script src="/static/js/vc-login.js"></script>
 </body>
 </html>

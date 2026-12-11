@@ -1,6 +1,6 @@
 // Dashboard Render - Heating Views
-// Rendering functions for standard heating devices (Vitocal/Vitodens)
-// Part 2 of 3 - refactored from dashboard-render.js
+// Rendering functions for standard heating devices (Vitocal/Vitodens).
+// Every function returns the markup of one part of the page, built from the helpers in dashboard-ui.js.
 
         // Returns true if the compressor is currently running.
         // Prefers the boolean compressorActive field; falls back to compressorSpeed > 0.
@@ -11,6 +11,86 @@
             return kf.compressorSpeed && kf.compressorSpeed.value > 0;
         }
 
+        // Hot water is being heated when the 4/3-way valve points to the cylinder
+        function isDhwCharging(kf) {
+            return Boolean(kf.fourWayValve) &&
+                (kf.fourWayValve.value === 'domesticHotWater' || kf.fourWayValve.value === 'climateCircuitTwoDefrostDomesticHotWater');
+        }
+
+        // Property of a feature that extractKeyFeatures does not cover, read from the raw API data
+        function rawFeatureProperty(featureName, propertyName) {
+            const rawFeatures = window.currentFeaturesData && window.currentFeaturesData.rawFeatures;
+            const feature = rawFeatures ? rawFeatures.find(f => f.feature === featureName) : null;
+            if (!feature || feature.isEnabled === false || !feature.properties) return null;
+            const property = feature.properties[propertyName];
+            return property && property.value !== undefined ? property.value : null;
+        }
+
+        // State of the secondary heat generator (heating rod or boiler of a hybrid system)
+        function secondaryHeaterState(kf) {
+            const heaterStatus = kf.secondaryHeater.value;
+            const heaterState = kf.secondaryHeaterState?.value;
+            const isInactive = (v) => !v || v === 'off' || v === 'standby';
+            // Active if either status or state reports activity
+            const isActive = !isInactive(heaterStatus) || !isInactive(heaterState);
+            const heaterLabels = {
+                'heating': 'Heizen',
+                'standby': 'Standby',
+                'on': 'Ein',
+                'off': 'Aus'
+            };
+            const heaterValue = isInactive(heaterStatus) && isActive ? heaterState : heaterStatus;
+            return { isActive, label: heaterLabels[heaterValue] || heaterValue };
+        }
+
+        // The operating state at a glance: one lamp per part of the system
+        function renderStatusLamps(kf) {
+            const lamps = [];
+            const lamp = (label, value, state = '') => lamps.push(`
+                <div class="vc-lampbox" data-state="${state || 'off'}">
+                    ${uiLamp(state)}
+                    <span class="vc-label">${label}</span>
+                    <span class="vc-lampbox__value">${String(value).replace(/(\d) (?=\S)/g, '$1&nbsp;')}</span>
+                </div>
+            `);
+
+            if (kf.operatingMode && kf.operatingMode.value) {
+                lamp('Betrieb', translateMode(kf.operatingMode.value), kf.operatingMode.value === 'standby' ? '' : 'on');
+            }
+
+            if (kf.compressorActive || kf.compressorSpeed) {
+                const running = isCompressorRunning(kf);
+                // In U/min like the compressor card and the schema
+                const speed = !(kf.compressorSpeed && isValidNumericValue(kf.compressorSpeed)) ? 'Läuft'
+                    : kf.compressorSpeed.unit === 'revolutionsPerSecond' ? `${formatNum(kf.compressorSpeed.value * 60, 0)} U/min`
+                    : formatValue(kf.compressorSpeed);
+                lamp('Verdichter', running ? speed : 'Aus', running ? 'on' : '');
+            }
+
+            if (kf.burnerModulation) {
+                const modulation = kf.burnerModulation.value;
+                lamp('Brenner', modulation > 0 ? `Modulation ${formatNum(modulation, 0)} %` : 'Aus', modulation > 0 ? 'on' : '');
+            }
+
+            if (kf.dhwTemp) {
+                const charging = isDhwCharging(kf);
+                lamp('Warmwasser', charging ? 'Wird erwärmt' : formatValue(kf.dhwTemp), charging ? 'on' : '');
+            }
+
+            if (kf.secondaryHeater?.value) {
+                const heater = secondaryHeaterState(kf);
+                lamp('Zusatzheizung', heater.label, heater.isActive ? 'on' : '');
+            }
+
+            // Only shown while it happens
+            if (rawFeatureProperty('heating.outdoor.defrosting', 'active') === true) {
+                lamp('Abtauung', 'Aktiv', 'warn');
+            }
+
+            return lamps.length ? `<div class="vc-lamps" role="status" aria-label="Betriebszustand">${lamps.join('')}</div>` : '';
+        }
+
+        // Top of the page: name of the device, its lamps and the instruments with the most important values
         function renderDeviceHeader(deviceInfo, kf) {
             // Prefer device.name feature over modelId/displayName
             let deviceTitle = deviceInfo.modelId || deviceInfo.displayName;
@@ -40,126 +120,92 @@
             // Show settings button for heat pumps (devices with compressor)
             const hasCompressor = kf.compressorSpeed || kf.compressorActive || kf.compressorHours;
             const settingsButton = hasCompressor && !window.currentDeviceReadOnly ? `
-                <button onclick="openDeviceSettingsModal('${deviceInfo.installationId}', '${deviceInfo.deviceId}')"
-                        style="margin-left: 10px; padding: 5px 10px; cursor: pointer;">
-                    ⚙️ Einstellungen
+                <button type="button" class="vc-btn vc-btn--sm" onclick="openDeviceSettingsModal('${deviceInfo.installationId}', '${deviceInfo.deviceId}')">
+                    ${uiIcon('settings')}<span>Geräteeinstellungen</span>
                 </button>
             ` : '';
 
             // Check if this is a hybrid system and show Hybrid Pro Control button
             // Only consider it a hybrid if the status feature has an actual value (not null/undefined)
-			const isHybrid = kf.secondaryHeatGeneratorStatus != null && typeof kf.secondaryHeatGeneratorStatus?.value === 'string';
+            const isHybrid = kf.secondaryHeatGeneratorStatus != null && typeof kf.secondaryHeatGeneratorStatus?.value === 'string';
             const hybridProControlButton = isHybrid && !window.currentDeviceReadOnly ? `
-                <button onclick="openHybridProControlModal('${deviceInfo.installationId}', '${deviceInfo.deviceId}', '${deviceInfo.gatewaySerial}')"
-                        style="margin-left: 10px; padding: 5px 10px; cursor: pointer; background-color: #ff9800; color: white; border: none; border-radius: 4px;">
-                    ☀️ Hybrid Pro Control
+                <button type="button" class="vc-btn vc-btn--sm" onclick="openHybridProControlModal('${deviceInfo.installationId}', '${deviceInfo.deviceId}', '${deviceInfo.gatewaySerial}')">
+                    ${uiIcon('edit')}<span>Hybrid Pro Control</span>
                 </button>
             ` : '';
 
-            // Build temperature grid - functionally sorted into groups
-            // Group 1: Außen & Systemkreise
-            // Group 2: Heizkreis Soll/Ist
-            // Group 3: Speicher & Warmwasser
-            // Group 4: Energiecockpit (Stromverbrauch, Thermische Leistung, COP)
-            let tempsGroup1 = '';
-            let tempsGroup2 = '';
-            let tempsGroup3 = '';
-            let tempsGroup4 = '';
+            // Readouts are collected per instrument. Each entry renders itself in the size it is given:
+            // the first one of an instrument becomes its leading value, the others follow smaller.
+            const outside = [];
+            const water = [];
+            const storage = [];
+            const power = [];
+            const feature = (label, value, opts = {}) => (size) => uiFeatureReadout(label, value, { ...opts, size });
+            const number = (label, value, unit, opts = {}) => (size) => uiReadout(label, value, unit, { ...opts, size });
 
-            // --- GROUP 1: Außen & Systemkreise ---
-            // Außentemperatur
+            // --- Außen & Quelle ---
             if (kf.outsideTemp) {
-                const formatted = formatValue(kf.outsideTemp);
-                const [value, ...unitParts] = formatted.split(' ');
-                const unit = unitParts.join(' ');
-                tempsGroup1 += `
-                    <div class="temp-item">
-                        <span class="temp-label">Außentemperatur</span>
-                        <div>
-                            <span class="temp-value">${value}</span>
-                            <span class="temp-unit">${unit}</span>
-                        </div>
-                    </div>
-                `;
+                outside.push(feature('Außentemperatur', kf.outsideTemp, { history: 'outside_temp' }));
             }
-            // Außentemperatur gedämpft
             if (kf.calculatedOutsideTemp) {
-                const formatted = formatValue(kf.calculatedOutsideTemp);
-                const [value, ...unitParts] = formatted.split(' ');
-                const unit = unitParts.join(' ');
-                tempsGroup1 += `
-                    <div class="temp-item">
-                        <span class="temp-label">Außentemp. (ged.)</span>
-                        <div>
-                            <span class="temp-value">${value}</span>
-                            <span class="temp-unit">${unit}</span>
-                        </div>
-                    </div>
-                `;
+                outside.push(feature('Außen gedämpft', kf.calculatedOutsideTemp, { title: 'Gedämpfte Außentemperatur', history: 'calculated_outside_temp' }));
             }
-            // Primärkreis-Vorlauf
             if (kf.primarySupplyTemp) {
-                const formatted = formatValue(kf.primarySupplyTemp);
-                const [value, ...unitParts] = formatted.split(' ');
-                const unit = unitParts.join(' ');
                 // Determine label: check device settings first, then fall back to auto-detection
                 let label = 'Primärkreis-Vorlauf'; // Default
 
                 if (deviceSettings && deviceSettings.useAirIntakeTemperatureLabel !== null && deviceSettings.useAirIntakeTemperatureLabel !== undefined) {
                     // Use the explicit setting from device settings
-                    label = deviceSettings.useAirIntakeTemperatureLabel ? 'Lufteintritts-temperatur' : 'Primärkreis-Vorlauf';
+                    label = deviceSettings.useAirIntakeTemperatureLabel ? 'Lufteintritt' : 'Primärkreis-Vorlauf';
                 } else {
                     // Fall back to auto-detection based on compressor sensors
                     const isVitocal = kf.compressorActive || kf.compressorSpeed || kf.compressorInletTemp ||
                                      kf.compressorOutletTemp || kf.compressorOilTemp || kf.compressorMotorTemp ||
                                      kf.compressorPressure;
                     if (isVitocal) {
-                        label = 'Lufteintritts-temperatur';
+                        label = 'Lufteintritt';
                     }
                 }
-
-                tempsGroup1 += `
-                    <div class="temp-item">
-                        <span class="temp-label">${label}</span>
-                        <div>
-                            <span class="temp-value">${value}</span>
-                            <span class="temp-unit">${unit}</span>
-                        </div>
-                    </div>
-                `;
+                outside.push(feature(label, kf.primarySupplyTemp, { history: 'hp_primary_circuit_supply_temp' }));
             }
-			// Primärkreis-Rücklauf
             if (kf.primaryReturnTemp != null && (typeof kf.primaryReturnTemp?.value === 'number')) {
-                const formatted = formatValue(kf.primaryReturnTemp);
-                const [value, ...unitParts] = formatted.split(' ');
-                const unit = unitParts.join(' ');
-                tempsGroup1 += `
-                    <div class="temp-item">
-                        <span class="temp-label">Primärkreis-Rücklauf</span>
-                        <div>
-                            <span class="temp-value">${value}</span>
-                            <span class="temp-unit">${unit}</span>
-                        </div>
-                    </div>
-                `;
+                outside.push(feature('Primärkreis-Rücklauf', kf.primaryReturnTemp, { history: 'primary_return_temp' }));
             }
-            // Sekundärkreis-Vorlauf
-            if (kf.secondarySupplyTemp) {
-                const formatted = formatValue(kf.secondarySupplyTemp);
-                const [value, ...unitParts] = formatted.split(' ');
-                const unit = unitParts.join(' ');
-                tempsGroup1 += `
-                    <div class="temp-item">
-                        <span class="temp-label">Sekundärkreis-Vorlauf</span>
-                        <div>
-                            <span class="temp-value">${value}</span>
-                            <span class="temp-unit">${unit}</span>
-                        </div>
-                    </div>
-                `;
+            if (kf.primarySupplyTemp && kf.primaryReturnTemp) {
+                const supplyValue = kf.primarySupplyTemp.value;
+                const returnValue = kf.primaryReturnTemp.value;
+                if (typeof returnValue === 'number' && typeof supplyValue === 'number') {
+                    outside.push(number('Spreizung Primärkreis', formatNum(supplyValue - returnValue), 'K'));
+                }
             }
 
-            // --- GROUP 2: Heizkreis Soll/Ist & Leistung ---
+            // --- Heizwasser ---
+            if (kf.secondarySupplyTemp) {
+                water.push(feature('Vorlauf Sekundärkreis', kf.secondarySupplyTemp, { history: 'hp_secondary_circuit_supply_temp' }));
+            }
+            if (kf.boilerTemp && typeof kf.boilerTemp.value === 'number') {
+                // The lamp shows that the compressor is running
+                const running = isCompressorRunning(kf);
+                water.push(feature('Vorlauf Wärmeerzeuger', kf.boilerTemp,
+                    { history: 'boiler_temp', ...(running ? { lamp: 'on', title: 'Verdichter läuft' } : {}) }));
+            }
+            // Gemeinsame Vorlauftemperatur (only show when NO hot water buffer)
+            if (!hasHotWaterBuffer && kf.supplyTemp) {
+                water.push(feature('Gemeinsamer Vorlauf', kf.supplyTemp, { history: 'heating_circuit_0_supply_temp' }));
+            }
+            if (kf.returnTemp) {
+                water.push(feature('Rücklauf', kf.returnTemp, { history: 'return_temp' }));
+            }
+            // Only show spreizung when compressor is active or volumetric flow
+            const volumetricFlowValue = kf.volumetricFlow ? unwrapValue(kf.volumetricFlow.value) : null;
+            if ((typeof volumetricFlowValue === 'number' && volumetricFlowValue > 50.0) || isCompressorRunning(kf)) {
+                // Spreizung Sekundärkreis/Heizkreis - use central calculation
+                const spreizungResult = calculateSpreizung(kf, hasHotWaterBuffer);
+                if (spreizungResult.spreizung !== null) {
+                    water.push(number(spreizungResult.label, formatNum(spreizungResult.spreizung), 'K',
+                        { history: 'heating_circuit_0_delta_t', historyValue: spreizungResult.spreizung }));
+                }
+            }
             // Solltemperatur (Heizkurve)
             if (kf.outsideTemp && kf.heatingCurveSlope && kf.heatingCurveShift) {
                 const outsideTemp = kf.outsideTemp.value;
@@ -184,192 +230,50 @@
                     targetTemp = maxSupply;
                 }
 
-                tempsGroup2 += `
-                    <div class="temp-item">
-                        <span class="temp-label">Solltemperatur (Heizkurve)</span>
-                        <div>
-                            <span class="temp-value">${formatNum(targetTemp)}</span>
-                            <span class="temp-unit">°C</span>
-                        </div>
-                    </div>
-                `;
+                water.push(number('Soll nach Heizkurve', formatNum(targetTemp), '°C',
+                    { setpoint: true, title: 'Solltemperatur des Vorlaufs nach der Heizkurve' }));
             }
 
-            // Gemeinsame Vorlauftemperatur (only show when NO hot water buffer)
-            if (!hasHotWaterBuffer && kf.supplyTemp) {
-                const formatted = formatValue(kf.supplyTemp);
-                const [value, ...unitParts] = formatted.split(' ');
-                const unit = unitParts.join(' ');
-                tempsGroup2 += `
-                    <div class="temp-item">
-                        <span class="temp-label">Gemeinsame Vorlauftemperatur</span>
-                        <div>
-                            <span class="temp-value">${value}</span>
-                            <span class="temp-unit">${unit}</span>
-                        </div>
-                    </div>
-                `;
-            }
-            // Rücklauftemperatur
-            if (kf.returnTemp) {
-                const formatted = formatValue(kf.returnTemp);
-                const [value, ...unitParts] = formatted.split(' ');
-                const unit = unitParts.join(' ');
-                tempsGroup2 += `
-                    <div class="temp-item">
-                        <span class="temp-label">Rücklauftemperatur</span>
-                        <div>
-                            <span class="temp-value">${value}</span>
-                            <span class="temp-unit">${unit}</span>
-                        </div>
-                    </div>
-                `;
-            }
-            // Spreizung Primärkreis
-            if (kf.primarySupplyTemp && kf.primaryReturnTemp) {
-                const supplyValue = kf.primarySupplyTemp.value;
-                const returnValue = kf.primaryReturnTemp.value;
-                if (typeof returnValue === 'number' && typeof supplyValue === 'number') {
-                    const spreizung = supplyValue - returnValue;
-                    tempsGroup2 += `
-                        <div class="temp-item">
-                            <span class="temp-label">Spreizung Primärkreis</span>
-                            <div>
-                                <span class="temp-value">${formatNum(spreizung)}</span>
-                                <span class="temp-unit">K</span>
-                            </div>
-                        </div>
-                    `;
-                }
-            }
-
-            // Only show spreizung when compressor is active or volumetric flow
-            const volumetricFlowValue = kf.volumetricFlow ? unwrapValue(kf.volumetricFlow.value) : null;
-            if ((typeof volumetricFlowValue === 'number' && volumetricFlowValue > 50.0) || isCompressorRunning(kf)) {
-                // Spreizung Sekundärkreis/Heizkreis - use central calculation
-                const spreizungResult = calculateSpreizung(kf, hasHotWaterBuffer);
-                if (spreizungResult.spreizung !== null) {
-                    tempsGroup2 += `
-                        <div class="temp-item">
-                            <span class="temp-label">${spreizungResult.label}</span>
-                            <div>
-                                <span class="temp-value">${formatNum(spreizungResult.spreizung)}</span>
-                                <span class="temp-unit">K</span>
-                            </div>
-                        </div>
-                    `;
-                }
-            }
-
-            // --- GROUP 3: Speicher & Warmwasser ---
-            // Warmwasser
+            // --- Speicher ---
             if (kf.dhwTemp) {
-                const formatted = formatValue(kf.dhwTemp);
-                const [value, ...unitParts] = formatted.split(' ');
-                const unit = unitParts.join(' ');
-                // Check if DHW is currently active (4-way valve in domesticHotWater position)
-                const isDhwActive = kf.fourWayValve && (kf.fourWayValve.value === 'domesticHotWater' || kf.fourWayValve.value === 'climateCircuitTwoDefrostDomesticHotWater') ;
-                const dhwClass = isDhwActive ? 'with-bg-fire' : '';
-                tempsGroup3 += `
-                    <div class="temp-item ${dhwClass}">
-                        <span class="temp-label">Warmwasser</span>
-                        <div>
-                            <span class="temp-value">${value}</span>
-                            <span class="temp-unit">${unit}</span>
-                        </div>
-                    </div>
-                `;
+                // The lamp shows that hot water is being heated (4-way valve in domesticHotWater position)
+                storage.push(feature('Warmwasser', kf.dhwTemp,
+                    { history: 'dhw_temp', ...(isDhwCharging(kf) ? { lamp: 'on', title: 'Warmwasser wird erwärmt' } : {}) }));
             }
-            // Wärmeerzeuger-Vorlauf (boilerTemp)
-            if (kf.boilerTemp) {
-				const boilerTempValue = kf.boilerTemp.value;
-                if ( typeof boilerTempValue === 'number'){
-					const formatted = formatValue(kf.boilerTemp);
-                	const [value, ...unitParts] = formatted.split(' ');
-                	const unit = unitParts.join(' ');
-                    // Check if compressor is running
-                    const compressorClass = isCompressorRunning(kf) ? 'with-bg-fan' : '';
-            	    tempsGroup3 += `
-                	    <div class="temp-item ${compressorClass}">
-                    	    <span class="temp-label">Wärmeerzeuger-Vorlauf</span>
-                        	<div>
-                            	<span class="temp-value">${value}</span>
-	                            <span class="temp-unit">${unit}</span>
-    	                    </div>
-        	            </div>
-            	    `;
-				}
-			}
-            // Puffertemperatur
-            if (kf.bufferTemp) {
-				const bufferTempValue = kf.bufferTemp.value;
-                if ( typeof bufferTempValue === 'number'){
-					const formatted = formatValue(kf.bufferTemp);
-    	            const [value, ...unitParts] = formatted.split(' ');
-        	        const unit = unitParts.join(' ');
-	                tempsGroup3 += `
-    	                <div class="temp-item">
-        	                <span class="temp-label">Puffertemperatur</span>
-            	            <div>
-                	            <span class="temp-value">${value}</span>
-                    	        <span class="temp-unit">${unit}</span>
-                        	</div>
-	                    </div>
-    	            `;
-				}
-			}
-            // Puffertemperatur Oben
-            if (kf.bufferTempTop) {
-				const bufferTempTopValue = kf.bufferTempTop.value;
-                if ( typeof bufferTempTopValue === 'number'){
-	                const formatted = formatValue(kf.bufferTempTop);
-    	            const [value, ...unitParts] = formatted.split(' ');
-        	        const unit = unitParts.join(' ');
-    	            tempsGroup3 += `
-        	            <div class="temp-item">
-            	            <span class="temp-label">Puffertemperatur Oben</span>
-                	        <div>
-                    	        <span class="temp-value">${value}</span>
-                        	    <span class="temp-unit">${unit}</span>
-	                        </div>
-    	                </div>
-        	        `;
-				}
-			}
+            if (kf.bufferTemp && typeof kf.bufferTemp.value === 'number') {
+                storage.push(feature('Puffer', kf.bufferTemp, { history: 'buffer_temp' }));
+            }
+            if (kf.bufferTempTop && typeof kf.bufferTempTop.value === 'number') {
+                storage.push(feature('Puffer oben', kf.bufferTempTop, { history: 'buffer_temp_top' }));
+            }
 
-            // --- GROUP 4: Energiecockpit ---
+            // --- Leistung (Energiecockpit) ---
             // Try to calculate thermal power and COP (either from flow or from direct features)
-
             let electricalPowerW = null;
             let thermalPowerW = null;
 
             // Try flow-based calculation first (primary method)
-            if (kf.volumetricFlow){ // && kf.compressorPower) { thermal Power doesn't need compress power
+            if (kf.volumetricFlow) { // thermal power doesn't need compressor power
                 // Use central spreizung calculation
                 const spreizungResult = calculateSpreizung(kf, hasHotWaterBuffer);
-                const spreizung = spreizungResult.spreizung;
-                const supplyTemp = spreizungResult.supplyTemp;
 
-                if (spreizungResult.isValid) {
+                if (spreizungResult.isValid && typeof volumetricFlowValue === 'number') {
                     // Calculate water density based on supply temperature
-                    const waterDensity = getWaterDensity(supplyTemp); // kg/m³
+                    const waterDensity = getWaterDensity(spreizungResult.supplyTemp); // kg/m³
                     const specificHeatCapacity = 4180; // J/(kg·K)
 
                     // Convert volumetric flow from l/h to m³/s
-                    const volumetricFlowValue = unwrapValue(kf.volumetricFlow.value);
-                    if (typeof volumetricFlowValue === 'number') {
-                        const volumetricFlowM3s = volumetricFlowValue / 3600000; // l/h to m³/s
+                    const volumetricFlowM3s = volumetricFlowValue / 3600000;
 
-                        // Calculate mass flow: ṁ = ρ × V̇
-                        const massFlow = waterDensity * volumetricFlowM3s; // kg/s
+                    // Calculate mass flow: ṁ = ρ × V̇
+                    const massFlow = waterDensity * volumetricFlowM3s; // kg/s
 
-                        // Calculate thermal power: Q = ṁ × c × ΔT
-                        thermalPowerW = massFlow * specificHeatCapacity * spreizung; // W
+                    // Calculate thermal power: Q = ṁ × c × ΔT
+                    thermalPowerW = massFlow * specificHeatCapacity * spreizungResult.spreizung; // W
 
-                        // Get electrical power with correction factor
-                        if (kf.compressorPower && kf.compressorPower.value !== undefined) {
-                            electricalPowerW = unwrapValue(kf.compressorPower.value) * correctionFactor; // W (corrected)
-                        }
+                    // Get electrical power with correction factor
+                    if (kf.compressorPower && kf.compressorPower.value !== undefined) {
+                        electricalPowerW = unwrapValue(kf.compressorPower.value) * correctionFactor; // W (corrected)
                     }
                 }
             }
@@ -389,144 +293,78 @@
                 }
             }
 
-
-            // Display Energiecockpit if we have values (from either method)
+            // Display the power instrument if we have values (from either method)
             if (electricalPowerW !== null && electricalPowerW > 0) {
-
-                // Add electrical power consumption tile (in W or kW)
-				let elPow = 0.0;
-				let elPowUnit = " ";
-				let elPowlabel = "Stromverbrauch";
-				if (correctionFactor != 1.0) elPowlabel = elPowlabel + "<br>(korrigiert)";
-				if (electricalPowerW < 1000.0){elPow = formatNum(electricalPowerW, 0); elPowUnit = elPowUnit + "W";}
-				else{elPow = formatNum(electricalPowerW / 1000, 2);elPowUnit = elPowUnit + "kW";}
-                tempsGroup4 += `
-                    <div class="temp-item">
-						<span class="temp-label">${elPowlabel}</span>
-                        <div>
-                            <span class="temp-value">${elPow}</span>
-                            <span class="temp-unit">${elPowUnit}</span>
-                        </div>
-                    </div>
-                `;
-
-                // Calculate thermal power if all required values are available
-                if (kf.volumetricFlow || kf.compressorPower){
-
-                    // Use central spreizung calculation
-                    const spreizungResult3 = calculateSpreizung(kf, hasHotWaterBuffer);
-                    const spreizung = spreizungResult3.spreizung;
-                    const supplyTemp = spreizungResult3.supplyTemp;
-
-                    if (spreizungResult3.isValid){
-
-                        // Calculate water density based on supply temperature
-                        const waterDensity = getWaterDensity(supplyTemp); // kg/m³
-                        const specificHeatCapacity = 4180; // J/(kg·K)
-
-                        // Convert volumetric flow from l/h to m³/s
-                        const volumetricFlowValue = unwrapValue(kf.volumetricFlow.value);
-                        if (typeof volumetricFlowValue !== 'number') return '';
-                        const volumetricFlowM3s = volumetricFlowValue / 3600000; // l/h to m³/s
-
-                        // Calculate mass flow: ṁ = ρ × V̇
-                        const massFlow = waterDensity * volumetricFlowM3s; // kg/s
-
-                        // Calculate thermal power: Q = ṁ × c × ΔT
-                        const thermalPowerW = massFlow * specificHeatCapacity * spreizung; // W
-					}
-				}
-
-                // Add thermal power tile if available
                 if (thermalPowerW !== null) {
-					tempsGroup4 += `
-                        <div class="temp-item">
-                            <span class="temp-label">Thermische Leistung<br>(berechnet)</span>
-                            <div>
-                                <span class="temp-value">${formatNum(thermalPowerW / 1000, 2)}</span>
-                                <span class="temp-unit">kW</span>
-                            </div>
-                        </div>
-                    `;
+                    power.push(number('Thermische Leistung', formatNum(thermalPowerW / 1000, 2), 'kW',
+                        { sub: 'berechnet', history: 'thermal_power', historyValue: thermalPowerW / 1000, historyDigits: 2 }));
+                }
 
-                    // Calculate and display COP
-                    const cop = thermalPowerW / electricalPowerW;
-                    tempsGroup4 += `
-                        <div class="temp-item">
-                            <span class="temp-label">moment. ArbeitsZahl<br>(berechnet)</span>
-                            <div>
-                                <span class="temp-value">${formatNum(cop, 2)}</span>
-                                <span class="temp-unit"></span>
-                            </div>
-                        </div>
-                    `;
+                // Electrical power consumption (in W or kW)
+                // The recording keeps the uncorrected power in W; its curve gets the same factor and unit
+                const corrected = correctionFactor != 1.0 ? { sub: 'korrigiert' } : {};
+                if (electricalPowerW < 1000.0) {
+                    power.push(number('Elektrische Leistung', formatNum(electricalPowerW, 0), 'W',
+                        { ...corrected, history: 'compressor_power', historyValue: electricalPowerW, historyScale: correctionFactor, historyDigits: 0 }));
+                } else {
+                    power.push(number('Elektrische Leistung', formatNum(electricalPowerW / 1000, 2), 'kW',
+                        { ...corrected, history: 'compressor_power', historyValue: electricalPowerW / 1000, historyScale: correctionFactor / 1000, historyDigits: 2 }));
+                }
+
+                if (thermalPowerW !== null) {
+                    // Momentary coefficient of performance
+                    power.push(number('Arbeitszahl momentan', formatNum(thermalPowerW / electricalPowerW, 2), '',
+                        { sub: 'berechnet', history: 'cop', historyValue: thermalPowerW / electricalPowerW, historyScale: 1 / correctionFactor, historyDigits: 2 }));
                 }
             }
 
-            // Add visual diagram if compressor data available (heat pump) and enabled in settings
-            let visualDiagram = '';
-            if (hasCompressor && typeof renderRefrigerantCircuitVisual === 'function') {
-                // Check if refrigerant visual is enabled (default: true)
-                const showRefrigerantVisual = deviceSettings && deviceSettings.showRefrigerantVisual !== undefined
-                    ? deviceSettings.showRefrigerantVisual
-                    : true;
+            const instrument = (title, icon, readouts) => readouts.length === 0 ? '' : uiCard(title, `
+                ${readouts[0]('')}
+                ${readouts.length > 1 ? `<div class="vc-readouts hz-instrument__more">${readouts.slice(1).map(readout => readout('sm')).join('')}</div>` : ''}
+            `, { icon, className: 'hz-instrument' });
 
-                if (showRefrigerantVisual) {
-                    visualDiagram = renderRefrigerantCircuitVisual(kf);
-                }
-            }
+            const instruments =
+                instrument(kf.primarySupplyTemp ? 'Außen & Quelle' : 'Außen', 'thermometer', outside) +
+                instrument('Heizwasser', 'heating', water) +
+                instrument('Speicher', 'water', storage) +
+                instrument('Leistung', 'energy', power);
 
             return `
-                <div class="card wide">
-                    <div class="card-header">
-                        <h2>🔧 ${deviceTitle}</h2>
-                        <div>
-                            <span class="badge badge-info">Device ${deviceInfo.deviceId}</span>
-                            ${settingsButton}
-                            ${hybridProControlButton}
-                        </div>
+                <div class="hz-devicebar">
+                    <div class="hz-devicebar__name">
+                        <span class="hz-devicebar__title">${escapeHtml(deviceTitle)}</span>
+                        ${uiChip('Gerät ' + escapeHtml(deviceInfo.deviceId))}
                     </div>
-                    ${tempsGroup1 ? `
-                        <div class="temp-group">
-                            <h3 class="temp-group-title">Außentemperaturen & Systemkreise</h3>
-                            <div class="temp-grid">${tempsGroup1}</div>
-                        </div>
-                    ` : ''}
-                    ${tempsGroup2 ? `
-                        <div class="temp-group">
-                            <h3 class="temp-group-title">Heizkreis</h3>
-                            <div class="temp-grid">${tempsGroup2}</div>
-                        </div>
-                    ` : ''}
-                    ${tempsGroup3 ? `
-                        <div class="temp-group">
-                            <h3 class="temp-group-title">Speicher & Warmwasser</h3>
-                            <div class="temp-grid">${tempsGroup3}</div>
-                        </div>
-                    ` : ''}
-                    ${tempsGroup4 ? `
-                        <div class="temp-group">
-                            <h3 class="temp-group-title">Energiecockpit</h3>
-                            <div class="temp-grid">${tempsGroup4}</div>
-                        </div>
-                    ` : ''}
-                    ${visualDiagram ? `
-                        <div class="temp-group">
-                            <h3 class="temp-group-title">Kältekreislauf-Visualisierung</h3>
-                            ${visualDiagram}
-                        </div>
-                    ` : ''}
+                    <div class="hz-devicebar__actions">
+                        ${settingsButton}
+                        ${hybridProControlButton}
+                    </div>
                 </div>
+                ${renderStatusLamps(kf)}
+                ${instruments.trim() ? `<div class="vc-grid vc-grid--stretch hz-instruments">${instruments}</div>` : ''}
             `;
         }
 
-        function renderMainTemperatures(kf) {
-            // Temperatures are now integrated into renderDeviceHeader
-            return '';
+        // Diagram of the refrigerant circuit with the current values (heat pumps, can be switched off in the device settings)
+        function renderPlantDiagram(deviceInfo, kf) {
+            const hasCompressor = kf.compressorSpeed || kf.compressorActive || kf.compressorHours;
+            if (!hasCompressor || typeof renderRefrigerantCircuitVisual !== 'function') return '';
+
+            // Check if refrigerant visual is enabled (default: true)
+            const deviceSettings = window.deviceSettingsCache[`${deviceInfo.installationId}_${deviceInfo.deviceId}`];
+            const showRefrigerantVisual = deviceSettings && deviceSettings.showRefrigerantVisual !== undefined
+                ? deviceSettings.showRefrigerantVisual
+                : true;
+            if (!showRefrigerantVisual) return '';
+
+            const diagram = renderRefrigerantCircuitVisual(kf);
+            return diagram && diagram.trim()
+                ? uiCard('Anlagenschema', diagram, { className: 'hz-diagramcard' })
+                : '';
         }
 
+        // Compressor and burner, each with its state and details
         function renderCompressorBurnerStatus(kf, deviceInfo) {
-            // Combined status card with all details
             const hasCompressor = kf.compressorSpeed || kf.compressorPower ||
                                   kf.compressorCurrent || kf.compressorPressure ||
                                   kf.compressorOilTemp || kf.compressorMotorTemp ||
@@ -534,13 +372,10 @@
                                   kf.compressorStats;
             const hasBurner = kf.burnerModulation;
 
-            if (!hasCompressor && !hasBurner) return '';
-
-            let content = '';
-            let title = '';
+            let cards = '';
+            const stateChip = (isRunning) => isRunning ? uiChip(`${uiLamp('on')}Läuft`, 'ok') : uiChip('Aus');
 
             if (hasCompressor) {
-                title = '⚙️ Verdichter';
                 const isRunning = isCompressorRunning(kf);
 
                 // Convert speed to RPM if unit is revolutionsPerSecond
@@ -550,6 +385,8 @@
                 if (speedUnit === 'revolutionsPerSecond') {
                     speedValue = speedValue * 60;
                     speedUnit = 'U/min';
+                } else {
+                    speedUnit = formatUnit(speedUnit);
                 }
 
                 // Extract compressor statistics (use compressorStats0 since it now holds the primary compressor data)
@@ -573,11 +410,11 @@
                 }
 
                 // Get device settings from cache for RPM percentage calculation
-                const deviceInfo = window.currentDeviceInfo;
+                const currentDevice = window.currentDeviceInfo;
                 let rpmPercentage = null;
                 let cyclesPerDay = null;
-                if (deviceInfo && window.deviceSettingsCache) {
-                    const deviceKey = `${deviceInfo.installationId}_${deviceInfo.deviceId}`;
+                if (currentDevice && window.deviceSettingsCache) {
+                    const deviceKey = `${currentDevice.installationId}_${currentDevice.deviceId}`;
                     const settings = window.deviceSettingsCache[deviceKey];
                     if (settings && settings.max > settings.min && speedValue > 0) {
                         rpmPercentage = Math.round(((speedValue - settings.min) / (settings.max - settings.min)) * 100);
@@ -593,190 +430,91 @@
                     }
                 }
 
-
-                //  Vitocal 200 A/S Thermische Leistung
+                // Vitocal 200 A/S Thermische Leistung
                 let compressorHeatingPower = kf.compressorHeatPower && kf.compressorHeatPower.value !== undefined ? kf.compressorHeatPower.value : -1;
                 let compressorHeatingNow = kf.compressorHeatPercentPower && kf.compressorHeatPercentPower.value !== undefined ? kf.compressorHeatPercentPower.value : -1;
                 if ((compressorHeatingPower != -1) && (compressorHeatingNow != -1)) {
                     compressorHeatingNow = compressorHeatingPower * (compressorHeatingNow / 100);
                 }
-				
-                content = `
-                    <div class="status-item">
-                        <span class="status-label">Status</span>
-                        <span class="status-value">${isRunning ? '🟢 An' : '⚪ Aus'}</span>
+
+                const sensor = (label, value) => value ? uiKv(label, isValidNumericValue(value) ? formatValue(value) : '--') : '';
+                const powerOf = (value, unit) => {
+                    if (!isValidNumericValue(value)) return '--';
+                    if (!value.value) return '--';
+                    return formatNum(unwrapValue(value.value), 0) + ' ' + unit;
+                };
+
+                let rows = '';
+                rows += kf.compressorPower ? uiKv('Leistung', powerOf(kf.compressorPower, 'W')) : '';
+                rows += kf.compressorHeatPower ? uiKv('Thermische Leistung', powerOf(kf.compressorHeatPower, 'kW')) : '';
+                rows += kf.compressorHeatPercentPower
+                    ? uiKv('Aktuelle thermische Leistung', compressorHeatingNow == -1 ? '--' : formatNum(compressorHeatingNow, 1) + ' kW')
+                    : '';
+                rows += sensor('Stromaufnahme', kf.compressorCurrent);
+                rows += sensor('Einlassdruck', kf.compressorPressure);
+                rows += sensor('Öltemperatur', kf.compressorOilTemp);
+                rows += sensor('Motorraumtemperatur', kf.compressorMotorTemp);
+                rows += sensor('Einlasstemperatur', kf.compressorInletTemp);
+                rows += sensor('Auslasstemperatur', kf.compressorOutletTemp);
+
+                let runtime = '';
+                runtime += compressorHours > 0 ? uiKv('Betriebsstunden', `${formatNum(compressorHours, 0)} Std.`) : '';
+                runtime += compressorStarts > 0 ? uiKv('Verdichterstarts', compressorStarts) : '';
+                runtime += avgRuntime > 0 ? uiKv('Mittlere Laufzeit', `${formatNum(avgRuntime)} Std.`, 'Betriebsstunden je Start') : '';
+                runtime += cyclesPerDay !== null ? uiKv('Takte im Mittel', `${formatNum(cyclesPerDay, 1)} je Tag`) : '';
+
+                let heaters = '';
+                heaters += kf.fanRing ? uiKv('Ventilatorringheizung', uiState(kf.fanRing.value)) : '';
+                // Split units report the pan heater at the evaporator instead
+                heaters += kf.condensatePan
+                    ? uiKv('Wannenheizung', uiState(kf.condensatePan.value))
+                    : (kf.evaporatorBaseHeater ? uiKv('Wannenheizung', uiState(kf.evaporatorBaseHeater.value), 'heating.evaporators.0.heater.base') : '');
+
+                const speed = kf.compressorSpeed ? `
+                    <div class="hz-lead">
+                        ${uiReadout('Drehzahl', speedValue !== 0 ? formatNum(speedValue, 0) : '--', speedValue !== 0 ? speedUnit : '', {
+                            ...(rpmPercentage !== null ? { sub: `${rpmPercentage} % des Drehzahlbereichs` } : {}),
+                            history: 'compressor_speed', historyValue: speedValue, historyDigits: 0,
+                            historyScale: kf.compressorSpeed.unit === 'revolutionsPerSecond' ? 60 : 1 })}
+                        ${rpmPercentage !== null ? uiMeter(rpmPercentage, 'ok') : ''}
                     </div>
-                    ${kf.compressorSpeed ? `
-                        <div class="status-item">
-                            <span class="status-label">Drehzahl</span>
-                            <span class="status-value">
-                                ${speedValue !== 0 ? formatNum(speedValue, 0) + ' ' + speedUnit : '--'}
-                                ${rpmPercentage !== null ? `<span style="color: #10b981; margin-left: 8px;">(${rpmPercentage}%)</span>` : ''}
-                            </span>
-                        </div>
-                    ` : ''}
-                    ${kf.compressorPower ? `
-                        <div class="status-item">
-                            <span class="status-label">Leistung</span>
-                            <span class="status-value">${(() => {
-                                if (!isValidNumericValue(kf.compressorPower)) return '--';
-                                if (!kf.compressorPower.value) return '--';
-                                const powerW = unwrapValue(kf.compressorPower.value);
-                                return formatNum(powerW, 0) + ' W';
-                            })()}</span>
-                        </div>
-                    ` : ''}
+                ` : '';
 
-					${kf.compressorHeatPower ? `
-                        <div class="status-item">
-                            <span class="status-label">therm. Leistung</span>
-                            <span class="status-value">${(() => {
-                                if (!isValidNumericValue(kf.compressorHeatPower)) return '--';
-                                if (!kf.compressorHeatPower.value) return '--';
-                                const powerW = unwrapValue(kf.compressorHeatPower.value);
-                                return formatNum(powerW, 0) + ' kW';
-                            })()}</span>
-                        </div>
-                    ` : ''}
-
-                    ${kf.compressorHeatPercentPower ? `
-                        <div class="status-item">
-                            <span class="status-label">aktuelle th. Leistung</span>
-                            <span class="status-value">${(() => {
-                                if (compressorHeatingNow == -1) return '--';
-                                return formatNum(compressorHeatingNow, 1) + ' kW';
-                            })()}</span>
-                        </div>
-                    ` : ''}
-					
-					
-					
-					
-					${kf.compressorCurrent ? `
-                        <div class="status-item">
-                            <span class="status-label">Stromaufnahme</span>
-                            <span class="status-value">${isValidNumericValue(kf.compressorCurrent) ? formatValue(kf.compressorCurrent) : '--'}</span>
-                        </div>
-                    ` : ''}
-
-
-
-                    ${kf.compressorPressure ? `
-                        <div class="status-item">
-                            <span class="status-label">Einlassdruck</span>
-                            <span class="status-value">${isValidNumericValue(kf.compressorPressure) ? formatValue(kf.compressorPressure) : '--'}</span>
-                        </div>
-                    ` : ''}
-                    ${kf.compressorOilTemp ? `
-                        <div class="status-item">
-                            <span class="status-label">Öltemperatur</span>
-                            <span class="status-value">${isValidNumericValue(kf.compressorOilTemp) ? formatValue(kf.compressorOilTemp) : '--'}</span>
-                        </div>
-                    ` : ''}
-                    ${kf.compressorMotorTemp ? `
-                        <div class="status-item">
-                            <span class="status-label">Motorraumtemperatur</span>
-                            <span class="status-value">${isValidNumericValue(kf.compressorMotorTemp) ? formatValue(kf.compressorMotorTemp) : '--'}</span>
-                        </div>
-                    ` : ''}
-                    ${kf.compressorInletTemp ? `
-                        <div class="status-item">
-                            <span class="status-label">Einlasstemperatur</span>
-                            <span class="status-value">${isValidNumericValue(kf.compressorInletTemp) ? formatValue(kf.compressorInletTemp) : '--'}</span>
-                        </div>
-                    ` : ''}
-                    ${kf.compressorOutletTemp ? `
-                        <div class="status-item">
-                            <span class="status-label">Auslasstemperatur</span>
-                            <span class="status-value">${isValidNumericValue(kf.compressorOutletTemp) ? formatValue(kf.compressorOutletTemp) : '--'}</span>
-                        </div>
-                    ` : ''}
-                    ${compressorHours > 0 ? `
-                        <div class="status-item">
-                            <span class="status-label">Betriebsstunden Verdichter</span>
-                            <span class="status-value">${formatNum(compressorHours, 0)} Std.</span>
-                        </div>
-                    ` : ''}
-                    ${compressorStarts > 0 ? `
-                        <div class="status-item">
-                            <span class="status-label">Anzahl Verdichterstarts</span>
-                            <span class="status-value">${compressorStarts}</span>
-                        </div>
-                    ` : ''}
-                    ${avgRuntime > 0 ? `
-                        <div class="status-item">
-                            <span class="status-label">Durchschnittl. mittlere Laufzeit</span>
-                            <span class="status-value">${formatNum(avgRuntime)} Std.</span>
-                        </div>
-                    ` : ''}
-                    ${cyclesPerDay !== null ? `
-                        <div class="status-item">
-                            <span class="status-label">Durchschnittl. Takte</span>
-                            <span class="status-value">${formatNum(cyclesPerDay, 1)} T/Tag</span>
-                        </div>
-                    ` : ''}
-                    ${kf.fanRing ? `
-                        <div class="status-item">
-                            <span class="status-label">Ventilatorringheizung</span>
-                            <span class="status-value">
-                                <button id="fanRingToggle" class="toggle-btn ${kf.fanRing.value ? 'active' : ''}" ${window.currentDeviceReadOnly ? 'disabled' : ''}
-                                    data-current="${kf.fanRing.value ? 'true' : 'false'}">
-                                    ${kf.fanRing.value ? '🟢 An' : '⚪ Aus'}
-                                </button>
-                            </span>
-                        </div>
-                    ` : ''}
-                    ${kf.condensatePan ? `
-                        <div class="status-item">
-                            <span class="status-label">Wannenheizung</span>
-                            <span class="status-value">
-                                <button id="condensatePanToggle" class="toggle-btn ${kf.condensatePan.value ? 'active' : ''}" ${window.currentDeviceReadOnly ? 'disabled' : ''}
-                                    data-current="${kf.condensatePan.value ? 'true' : 'false'}">
-                                    ${kf.condensatePan.value ? '🟢 An' : '⚪ Aus'}
-                                </button>
-                            </span>
-                        </div>
-                    ` : (kf.evaporatorBaseHeater ? `
-                        <div class="status-item" title="heating.evaporators.0.heater.base">
-                            <span class="status-label">Wannenheizung</span>
-                            <span class="status-value">${kf.evaporatorBaseHeater.value ? '🟢 An' : '⚪ Aus'}</span>
-                        </div>
-                    ` : '')}
-                `;
-            } else if (hasBurner) {
-                title = '🔥 Brenner';
-                const modulation = kf.burnerModulation ? kf.burnerModulation.value : 0;
-                const isRunning = modulation > 0;
-
-                content = `
-                    <div class="status-item">
-                        <span class="status-label">Status</span>
-                        <span class="status-value">${isRunning ? '🟢 An' : '⚪ Aus'}</span>
-                    </div>
-                    <div class="status-item">
-                        <span class="status-label">Modulation</span>
-                        <span class="status-value">${formatValue(kf.burnerModulation)}</span>
-                    </div>
-                `;
+                cards += uiCard('Verdichter', `
+                    ${speed}
+                    ${uiKvList(rows +
+                        (runtime ? uiKvGroup('Laufzeit') + runtime : '') +
+                        (heaters ? uiKvGroup('Begleitheizungen') + heaters : ''))}
+                `, { icon: 'fan', actions: stateChip(isRunning) });
             }
 
-            return `
-                <div class="card">
-                    <div class="card-header">
-                        <h2>${title}</h2>
+            if (hasBurner) {
+                const modulation = kf.burnerModulation ? kf.burnerModulation.value : 0;
+                const isRunning = modulation > 0;
+                const hours = rawFeatureProperty('heating.burners.0.statistics', 'hours');
+                const starts = rawFeatureProperty('heating.burners.0.statistics', 'starts');
+
+                let runtime = '';
+                runtime += typeof hours === 'number' && hours > 0 ? uiKv('Betriebsstunden', `${formatNum(hours, 0)} Std.`) : '';
+                runtime += typeof starts === 'number' && starts > 0 ? uiKv('Brennerstarts', starts) : '';
+                runtime += hours > 0 && starts > 0 ? uiKv('Mittlere Laufzeit', `${formatNum(hours / starts)} Std.`, 'Betriebsstunden je Start') : '';
+
+                cards += uiCard('Brenner', `
+                    <div class="hz-lead">
+                        ${uiFeatureReadout('Modulation', kf.burnerModulation, { history: 'burner_modulation', historyDigits: 0 })}
+                        ${typeof modulation === 'number' ? uiMeter(modulation, 'ok') : ''}
                     </div>
-                    <div class="status-list">
-                        ${content}
-                    </div>
-                </div>
-            `;
+                    ${runtime ? uiKvList(uiKvGroup('Laufzeit') + runtime) : ''}
+                `, { icon: 'heating', actions: stateChip(isRunning) });
+            }
+
+            return cards;
         }
 
         // Render heating circuit card for a specific circuit
         function renderHeatingCircuitCard(features, circuitId, deviceInfo) {
             const circuitPrefix = `heating.circuits.${circuitId}`;
             const readOnlyAttr = window.currentDeviceReadOnly ? 'disabled' : '';
-            console.log(`🔄 renderHeatingCircuitCard called for circuit ${circuitId} (prefix: ${circuitPrefix})`);
 
             // Extract circuit-specific features
             const find = (exactNames) => {
@@ -866,12 +604,11 @@
             const heatingCurveSlope = findNested(`${circuitPrefix}.heating.curve`, 'slope');
             const heatingCurveShift = findNested(`${circuitPrefix}.heating.curve`, 'shift');
             const supplyTempMax = findNested(`${circuitPrefix}.temperature.levels`, 'max');
+            const supplyTempMin = findNested(`${circuitPrefix}.temperature.levels`, 'min');
 
             // Get burner demand temperature (only for circuit 0 = Heizkreis 1)
             // Only show if isEnabled is true
             const burnerDemandTemp = (circuitId === 0) ? findRawFeature('heating.burners.0.demand.temperature') : null;
-
-            console.log(`  └─ Heating curve data - slope: ${heatingCurveSlope}, shift: ${heatingCurveShift}, supplyTempMax: ${supplyTempMax}`);
 
             // Get program temperatures (normal, comfort, reduced) - these are nested properties
             const normalTemp = findNested(`${circuitPrefix}.operating.programs.normal`, 'temperature');
@@ -940,15 +677,77 @@
             const currentMode = operatingMode ? operatingMode.value : '';
             const currentProgram = operatingProgram ? operatingProgram.value : '';
             const programDisplay = programNames[currentProgram] || currentProgram;
-            const modeDisplay = modeNames[currentMode] || currentMode;
 
-            let html = `
-                <div class="card wide">
-                    <div class="card-header">
-                        <h2>🏠 ${displayName}</h2>
-                    </div>
-                    <div class="status-list">
-            `;
+            // --- Measured values ---
+            let readouts = '';
+            if (circuitTemp) {
+                // The recording has the supply of circuits 0 to 3
+                readouts += uiFeatureReadout('Vorlauf', circuitTemp,
+                    /^[0-3]$/.test(String(circuitId)) ? { history: `heating_circuit_${circuitId}_supply_temp` } : {});
+            }
+            // Burner demand temperature (Solltemperatur) - only for circuit 0
+            if (burnerDemandTemp) {
+                readouts += uiFeatureReadout('Solltemperatur', burnerDemandTemp, { setpoint: true });
+            }
+            // Room temperature sensor
+            if (roomTemp) {
+                readouts += uiFeatureReadout('Raumtemperatur', roomTemp);
+            }
+            // Active program
+            if (operatingProgram) {
+                readouts += uiReadout('Aktives Programm', escapeHtml(programDisplay), '', { text: true });
+            }
+            // Circulation pump status (only show if feature has status property)
+            if (circuitPump) {
+                const pumpStatus = circuitPump.value;
+                const pumpText = pumpStatus === 'on' ? 'Ein' : (pumpStatus === 'off' ? 'Aus' : escapeHtml(pumpStatus));
+                readouts += uiReadout('Umwälzpumpe', pumpText, '', { text: true, lamp: pumpStatus === 'on' ? 'on' : undefined });
+            }
+
+            // Humidity dewpoint sensor (for cooling systems)
+            const humidityDewpoint = find([`${circuitPrefix}.sensors.humidity.dewpoint`]);
+            if (humidityDewpoint) {
+                let statusText = '';
+                let lamp;
+
+                // Check if it's a nested object with properties
+                if (typeof humidityDewpoint.value === 'object' && humidityDewpoint.value !== null) {
+                    const statusProp = humidityDewpoint.value.status;
+                    const valueProp = humidityDewpoint.value.value;
+
+                    // Three states as before: connected (green), not connected (grey), switched on (warning)
+                    if (statusProp && statusProp.value) {
+                        statusText = statusProp.value === 'connected' ? 'Verbunden' : 'Nicht verbunden';
+                        lamp = statusProp.value === 'connected' ? 'on' : undefined;
+                    }
+
+                    if (valueProp && valueProp.value) {
+                        statusText += ` (${valueProp.value === 'on' ? 'EIN' : 'AUS'})`;
+                        if (valueProp.value === 'on') {
+                            lamp = 'warn';
+                        }
+                    }
+                } else if (humidityDewpoint.value !== null && humidityDewpoint.value !== undefined) {
+                    // Direct value (e.g., "on" or "off")
+                    statusText = humidityDewpoint.value === 'on' ? 'EIN' : 'AUS';
+                    lamp = humidityDewpoint.value === 'on' ? 'warn' : undefined;
+                }
+
+                if (statusText) {
+                    readouts += uiReadout('Feuchteanbauschalter', statusText, '', { text: true, lamp });
+                }
+            }
+
+            // --- Controls ---
+            const numberOptions = (from, to, selectedValue, suffix) => {
+                let options = '';
+                for (let value = from; value <= to; value++) {
+                    options += `<option value="${value}" ${selectedValue === value ? 'selected' : ''}>${value}${suffix}</option>`;
+                }
+                return options;
+            };
+
+            let operation = '';
 
             // Operating mode with dropdown
             if (operatingMode) {
@@ -964,473 +763,199 @@
                     availableModes.push('heatingCooling');
                 }
 
-                html += `
-                    <div class="status-item">
-                        <span class="status-label">Betriebsart</span>
-                        <span class="status-value">
-                            <select ${readOnlyAttr} onchange="changeHeatingMode(${circuitId}, this.value)" style="background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.2); border-radius: 4px; padding: 4px 8px; cursor: pointer;">
-                `;
-                for (const mode of availableModes) {
-                    const selected = mode === currentMode ? 'selected' : '';
-                    html += `<option value="${mode}" ${selected}>${modeNames[mode] || mode}</option>`;
-                }
-                html += `
-                            </select>
-                        </span>
-                    </div>
-                `;
-            }
-
-            // Active program
-            if (operatingProgram) {
-                html += `
-                    <div class="status-item">
-                        <span class="status-label">Aktives Programm</span>
-                        <span class="status-value">${programDisplay}</span>
-                    </div>
-                `;
+                operation += uiField('Betriebsart', uiSelect(
+                    `${readOnlyAttr} id="heatingModeSelect_${circuitId}" onchange="changeHeatingMode(${circuitId}, this.value)"`,
+                    availableModes.map(mode => `<option value="${mode}" ${mode === currentMode ? 'selected' : ''}>${modeNames[mode] || mode}</option>`).join('')));
             }
 
             // Room temperature setpoints - simplified to 3 main programs
             // Priority: Use heating variant if both exist
-            const reducedProg = reducedHeatingTemp || reducedTemp;
-            const reducedApiName = reducedHeatingTemp ? 'reducedHeating' : 'reduced';
-            const normalProg = normalHeatingTemp || normalTemp;
-            const normalApiName = normalHeatingTemp ? 'normalHeating' : 'normal';
-            const comfortProg = comfortHeatingTemp || comfortTemp;
-            const comfortApiName = comfortHeatingTemp ? 'comfortHeating' : 'comfort';
-
-            console.log(`Circuit ${circuitId} room temps:`, {
-                reducedTemp: reducedTemp?.value,
-                reducedHeatingTemp: reducedHeatingTemp?.value,
-                normalTemp: normalTemp?.value,
-                normalHeatingTemp: normalHeatingTemp?.value,
-                comfortTemp: comfortTemp?.value,
-                comfortHeatingTemp: comfortHeatingTemp?.value
-            });
-
-            if (reducedProg) {
-                html += `
-                    <div class="status-item">
-                        <span class="status-label">Raumtemperatur Reduziert</span>
-                        <span class="status-value">
-                            <select ${readOnlyAttr} onchange="changeRoomTemp(${circuitId}, '${reducedApiName}', this.value)" style="background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.2); border-radius: 4px; padding: 4px 8px; cursor: pointer;">
-                `;
-                for (let temp = 3; temp <= 37; temp++) {
-                    const selected = Math.round(reducedProg.value) === temp ? 'selected' : '';
-                    html += `<option value="${temp}" ${selected}>${temp}°C</option>`;
-                }
-                html += `
-                            </select>
-                        </span>
-                    </div>
-                `;
+            const programs = [
+                ['Raum reduziert', reducedHeatingTemp || reducedTemp, reducedHeatingTemp ? 'reducedHeating' : 'reduced'],
+                ['Raum normal', normalHeatingTemp || normalTemp, normalHeatingTemp ? 'normalHeating' : 'normal'],
+                ['Raum Komfort', comfortHeatingTemp || comfortTemp, comfortHeatingTemp ? 'comfortHeating' : 'comfort']
+            ];
+            for (const [label, program, apiName] of programs) {
+                if (!program) continue;
+                operation += uiField(label, uiSelect(
+                    `${readOnlyAttr} id="roomTempSelect_${circuitId}_${apiName}" onchange="changeRoomTemp(${circuitId}, '${apiName}', this.value)"`,
+                    numberOptions(3, 37, Math.round(program.value), ' °C')));
             }
 
-            if (normalProg) {
-                html += `
-                    <div class="status-item">
-                        <span class="status-label">Raumtemperatur Normal</span>
-                        <span class="status-value">
-                            <select ${readOnlyAttr} onchange="changeRoomTemp(${circuitId}, '${normalApiName}', this.value)" style="background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.2); border-radius: 4px; padding: 4px 8px; cursor: pointer;">
-                `;
-                for (let temp = 3; temp <= 37; temp++) {
-                    const selected = Math.round(normalProg.value) === temp ? 'selected' : '';
-                    html += `<option value="${temp}" ${selected}>${temp}°C</option>`;
-                }
-                html += `
-                            </select>
-                        </span>
-                    </div>
-                `;
-            }
-
-            if (comfortProg) {
-                html += `
-                    <div class="status-item">
-                        <span class="status-label">Raumtemperatur Komfort</span>
-                        <span class="status-value">
-                            <select ${readOnlyAttr} onchange="changeRoomTemp(${circuitId}, '${comfortApiName}', this.value)" style="background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.2); border-radius: 4px; padding: 4px 8px; cursor: pointer;">
-                `;
-                for (let temp = 3; temp <= 37; temp++) {
-                    const selected = Math.round(comfortProg.value) === temp ? 'selected' : '';
-                    html += `<option value="${temp}" ${selected}>${temp}°C</option>`;
-                }
-                html += `
-                            </select>
-                        </span>
-                    </div>
-                `;
-            }
-
-            // Circuit temperature
-            if (circuitTemp) {
-                html += `
-                    <div class="status-item">
-                        <span class="status-label">Vorlauftemperatur</span>
-                        <span class="status-value">${formatValue(circuitTemp)}</span>
-                    </div>
-                `;
-            }
-
-            // Burner demand temperature (Solltemperatur) - only for Vitocal circuit 0
-            if (burnerDemandTemp) {
-                html += `
-                    <div class="status-item">
-                        <span class="status-label">Solltemperatur</span>
-                        <span class="status-value">${formatValue(burnerDemandTemp)}</span>
-                    </div>
-                `;
-            }
-
-            // Room temperature sensor
-            if (roomTemp) {
-                html += `
-                    <div class="status-item">
-                        <span class="status-label">Raumtemperatur (Ist)</span>
-                        <span class="status-value">${formatValue(roomTemp)}</span>
-                    </div>
-                `;
-            }
-
-            // Circulation pump status (only show if feature has status property)
-            if (circuitPump) {
-                const pumpStatus = circuitPump.value;
-                const statusDisplay = pumpStatus === 'on' ? '🔄 Ein' : (pumpStatus === 'off' ? '⚪ Aus' : pumpStatus);
-                html += `
-                    <div class="status-item">
-                        <span class="status-label">Umwälzpumpe</span>
-                        <span class="status-value">${statusDisplay}</span>
-                    </div>
-                `;
-            }
-
-            // Humidity dewpoint sensor (for cooling systems)
-            const humidityDewpoint = find([`${circuitPrefix}.sensors.humidity.dewpoint`]);
-            if (humidityDewpoint) {
-                let statusText = '';
-                let statusClass = '';
-
-                // Check if it's a nested object with properties
-                if (typeof humidityDewpoint.value === 'object' && humidityDewpoint.value !== null) {
-                    const statusProp = humidityDewpoint.value.status;
-                    const valueProp = humidityDewpoint.value.value;
-
-                    if (statusProp && statusProp.value) {
-                        statusText = statusProp.value === 'connected' ? 'Verbunden' : 'Nicht verbunden';
-                        statusClass = statusProp.value === 'connected' ? 'sensor-connected' : 'sensor-disconnected';
-                    }
-
-                    if (valueProp && valueProp.value) {
-                        const valueText = valueProp.value === 'on' ? 'EIN' : 'AUS';
-                        statusText += ` (${valueText})`;
-                        if (valueProp.value === 'on') {
-                            statusClass = 'sensor-active';
-                        }
-                    }
-                } else if (humidityDewpoint.value !== null && humidityDewpoint.value !== undefined) {
-                    // Direct value (e.g., "on" or "off")
-                    const valueText = humidityDewpoint.value === 'on' ? 'EIN' : 'AUS';
-                    statusText = valueText;
-                    statusClass = humidityDewpoint.value === 'on' ? 'sensor-active' : 'sensor-disconnected';
-                }
-
-                if (statusText) {
-                    html += `
-                        <div class="status-item">
-                            <span class="status-label">Feuchteanbauschalter</span>
-                            <span class="status-value ${statusClass}">${statusText}</span>
-                        </div>
-                    `;
-                }
-            }
+            let curve = '';
 
             // Heating curve with editable dropdowns
             if (heatingCurveSlope) {
                 // Generate slope options from 0.2 to 3.5 in 0.1 steps
-                const slopeOptions = [];
+                let slopeOptions = '';
                 for (let i = 2; i <= 35; i++) {
                     const val = i / 10;
                     const selected = Math.abs(heatingCurveSlope.value - val) < 0.01 ? 'selected' : '';
-                    slopeOptions.push(`<option value="${val}" ${selected}>${val}</option>`);
+                    slopeOptions += `<option value="${val}" ${selected}>${formatNum(val)}</option>`;
                 }
-                html += `
-                    <div class="status-item">
-                        <span class="status-label">Heizkurve Neigung</span>
-                        <span class="status-value">
-                            <select ${readOnlyAttr} onchange="changeHeatingCurve(${circuitId}, 'slope', this.value)" style="background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.2); border-radius: 4px; padding: 4px 8px; cursor: pointer;">
-                                ${slopeOptions.join('')}
-                            </select>
-                        </span>
-                    </div>
-                `;
+                curve += uiField('Neigung', uiSelect(
+                    `${readOnlyAttr} id="heatingCurveSlopeSelect_${circuitId}" onchange="changeHeatingCurve(${circuitId}, 'slope', this.value)"`, slopeOptions));
             }
 
             if (heatingCurveShift) {
-                // Generate shift options from -13 to 40 in 1 step
-                const shiftOptions = [];
-                for (let i = -13; i <= 40; i++) {
-                    const selected = heatingCurveShift.value === i ? 'selected' : '';
-                    shiftOptions.push(`<option value="${i}" ${selected}>${i}</option>`);
-                }
-                html += `
-                    <div class="status-item">
-                        <span class="status-label">Heizkurve Niveau</span>
-                        <span class="status-value">
-                            <select ${readOnlyAttr} onchange="changeHeatingCurve(${circuitId}, 'shift', this.value)" style="background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.2); border-radius: 4px; padding: 4px 8px; cursor: pointer;">
-                                ${shiftOptions.join('')}
-                            </select>
-                        </span>
-                    </div>
-                `;
+                // Shift options from -13 to 40 in 1 step
+                curve += uiField('Niveau', uiSelect(
+                    `${readOnlyAttr} id="heatingCurveShiftSelect_${circuitId}" onchange="changeHeatingCurve(${circuitId}, 'shift', this.value)"`,
+                    numberOptions(-13, 40, heatingCurveShift.value, '')));
             }
 
             // Supply temperature limit
             if (supplyTempMax) {
-                html += `
-                    <div class="status-item">
-                        <span class="status-label">Vorlauftemperaturbegrenzung (max)</span>
-                        <span class="status-value">
-                            <select ${readOnlyAttr} onchange="changeSupplyTempMax(${circuitId}, this.value)" style="background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.2); border-radius: 4px; padding: 4px 8px; cursor: pointer;">
-                `;
-                for (let i = 10; i <= 90; i++) {
-                    const selected = Math.round(supplyTempMax.value) === i ? 'selected' : '';
-                    html += `<option value="${i}" ${selected}>${i}°C</option>`;
-                }
-                html += `
-                            </select>
-                        </span>
-                    </div>
-                `;
+                curve += uiField('Vorlauf maximal', uiSelect(
+                    `${readOnlyAttr} id="supplyTempMaxSelect_${circuitId}" onchange="changeSupplyTempMax(${circuitId}, this.value)"`,
+                    numberOptions(10, 90, Math.round(supplyTempMax.value), ' °C')));
+            }
+            // Lower limit: shown only, there is no command for it here
+            if (supplyTempMin && typeof supplyTempMin.value === 'number') {
+                curve += uiField('Vorlauf minimal',
+                    `<input type="text" class="vc-input" value="${escapeHtml(formatNum(supplyTempMin.value, 0))} °C" disabled>`);
             }
 
-            html += `
+            const hasChart = heatingCurveSlope || heatingCurveShift;
+            const modeChip = operatingMode
+                ? (currentMode === 'standby'
+                    ? uiChip(modeNames[currentMode])
+                    : uiChip(`${uiLamp('on')}${escapeHtml(modeNames[currentMode] || currentMode)}`, 'ok'))
+                : '';
+
+            return uiCard(escapeHtml(displayName), `
+                ${readouts ? `<div class="vc-readouts">${readouts}</div>` : ''}
+                <div class="hz-circuit${hasChart ? ' has-chart' : ''}">
+                    <div class="hz-circuit__controls">
+                        ${operation ? `
+                            <div>
+                                <div class="vc-label hz-grouplabel">Betrieb</div>
+                                <div class="vc-fields">${operation}</div>
+                            </div>
+                        ` : ''}
+                        ${curve ? `
+                            <div>
+                                <div class="vc-label hz-grouplabel">Heizkurve</div>
+                                <div class="vc-fields">${curve}</div>
+                            </div>
+                        ` : ''}
                     </div>
-            `;
-
-            // Add heating curve chart for circuits with heating curve data
-            if (heatingCurveSlope || heatingCurveShift) {
-                html += `
-                    <div id="heatingCurveChart_${circuitId}" style="width: 100%; height: 400px; margin-top: 15px;"></div>
-                `;
-            }
-
-            html += `
+                    ${hasChart ? `
+                        <div class="hz-curvebox">
+                            <div class="hz-curve" id="heatingCurveChart_${circuitId}"></div>
+                            <p class="hz-curve__formula" id="heatingCurveFormula_${circuitId}"></p>
+                        </div>
+                    ` : ''}
                 </div>
-            `;
-
-            return html;
+            `, { icon: 'rooms', actions: modeChip });
         }
 
         function renderHotWater(kf, scheduleHtml = '') {
             const readOnlyAttr = window.currentDeviceReadOnly ? 'disabled' : '';
             if (!kf.dhwTemp && !kf.dhwTarget && !kf.dhwStatus) return '';
 
-            // Map API modes to user-friendly labels and vice versa
-            const modeMapping = {
-                'eco': 'Eco',
-                'efficient': 'Eco',
-                'efficientWithMinComfort': 'Komfort',
-                'balanced': 'Balanced',
-                'comfort': 'Komfort',
-                'off': 'Aus'
-            };
-
-            // Get current mode and convert to display mode
             const currentApiMode = kf.dhwStatus ? kf.dhwStatus.value : '';
-            const currentDisplayMode = modeMapping[currentApiMode] || currentApiMode;
+            const temperatureOptions = (selectedValue) => Array.from({length: 51}, (_, i) => i + 10).map(temp =>
+                `<option value="${temp}" ${Math.round(selectedValue) === temp ? 'selected' : ''}>${temp} °C</option>`).join('');
 
-            return `
-                <div class="card">
-                    <div class="card-header">
-                        <h2>💧 Warmwasser</h2>
-                    </div>
-                    <div class="status-list">
-                        ${kf.dhwStatus ? `
-            <div class="status-item">
-                <span class="status-label">Betriebsart</span>
-                <span class="status-value">
-                    <select ${readOnlyAttr} id="dhwModeSelect" onchange="changeDhwMode(this.value)" style="background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.2); border-radius: 4px; padding: 4px 8px; cursor: pointer;">
-                        <option value="efficient" ${currentApiMode === 'efficient' ? 'selected' : ''}>Eco</option>
-                        <option value="efficientWithMinComfort" ${currentApiMode === 'efficientWithMinComfort' ? 'selected' : ''}>Komfort</option>
-                        <option value="balanced" ${currentApiMode === 'balanced' ? 'selected' : ''}>Balanced</option>
-                        <option value="off" ${currentApiMode === 'off' ? 'selected' : ''}>Aus</option>
-                    </select>
-                </span>
-            </div>
-                        ` : ''}
-                        ${kf.dhwTemp ? `
-            <div class="status-item">
-                <span class="status-label">Ist-Temperatur</span>
-                <span class="status-value">${formatValue(kf.dhwTemp)}</span>
-            </div>
-                        ` : ''}
-                        ${kf.dhwCylinderMiddleTemp ? `
-            <div class="status-item">
-                <span class="status-label">Mittlere Speichertemperatur</span>
-                <span class="status-value">${formatValue(kf.dhwCylinderMiddleTemp)}</span>
-            </div>
-                        ` : ''}
-                        ${kf.dhwTarget ? `
-            <div class="status-item">
-                <span class="status-label">Soll-Temperatur</span>
-                <span class="status-value">
-                    <select ${readOnlyAttr} id="dhwTargetSelect" onchange="changeDhwTemperature(this.value)" style="background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.2); border-radius: 4px; padding: 4px 8px; cursor: pointer;">
-                        ${Array.from({length: 51}, (_, i) => i + 10).map(temp => `
-                            <option value="${temp}" ${Math.round(kf.dhwTarget.value) === temp ? 'selected' : ''}>${temp}°C</option>
-                        `).join('')}
-                    </select>
-                </span>
-            </div>
-                        ` : ''}
-                        ${kf.dhwTarget2 ? `
-            <div class="status-item">
-                <span class="status-label">Soll-Temperatur 2</span>
-                <span class="status-value">
-                    <select ${readOnlyAttr} id="dhwTarget2Select" onchange="changeDhwTemperature2(this.value)" style="background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.2); border-radius: 4px; padding: 4px 8px; cursor: pointer;">
-                        ${Array.from({length: 51}, (_, i) => i + 10).map(temp => `
-                            <option value="${temp}" ${Math.round(kf.dhwTarget2.value) === temp ? 'selected' : ''}>${temp}°C</option>
-                        `).join('')}
-                    </select>
-                </span>
-            </div>
-                        ` : ''}
-                        ${kf.dhwHysteresisSwitchOn ? `
-            <div class="status-item">
-                <span class="status-label">Hysterese Ein</span>
-                <span class="status-value">
-                    <select ${readOnlyAttr} id="dhwHysteresisOnSelect" onchange="changeDhwHysteresis('on', this.value)" style="background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.2); border-radius: 4px; padding: 4px 8px; cursor: pointer;">
-                        ${Array.from({length: 19}, (_, i) => 1 + (i * 0.5)).map(val => `
-                            <option value="${val}" ${kf.dhwHysteresisSwitchOn.value === val ? 'selected' : ''}>${val}K</option>
-                        `).join('')}
-                    </select>
-                </span>
-            </div>
-                        ` : ''}
-                        ${kf.dhwHysteresisSwitchOff ? `
-            <div class="status-item">
-                <span class="status-label">Hysterese Aus</span>
-                <span class="status-value">
-                    <select ${readOnlyAttr} id="dhwHysteresisOffSelect" onchange="changeDhwHysteresis('off', this.value)" style="background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.2); border-radius: 4px; padding: 4px 8px; cursor: pointer;">
-                        <option value="0" ${kf.dhwHysteresisSwitchOff.value === 0 ? 'selected' : ''}>0K</option>
-                        <option value="0.5" ${kf.dhwHysteresisSwitchOff.value === 0.5 ? 'selected' : ''}>0.5K</option>
-                        <option value="1" ${kf.dhwHysteresisSwitchOff.value === 1 ? 'selected' : ''}>1K</option>
-                        <option value="1.5" ${kf.dhwHysteresisSwitchOff.value === 1.5 ? 'selected' : ''}>1.5K</option>
-                        <option value="2" ${kf.dhwHysteresisSwitchOff.value === 2 ? 'selected' : ''}>2K</option>
-                        <option value="2.5" ${kf.dhwHysteresisSwitchOff.value === 2.5 ? 'selected' : ''}>2.5K</option>
-                    </select>
-                </span>
-            </div>
-                        ` : ''}
-                    </div>
-                    <div style="margin-top: 15px; padding: 0 15px 15px 15px;">
-                        <button ${window.currentDeviceReadOnly ? 'disabled' : ''} onclick="startOneTimeCharge()" style="width: 100%; padding: 10px; background: rgba(59, 130, 246, 0.8); color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: 600; font-size: 14px;">
-                            🔥 Einmalige Warmwassererwärmung starten
-                        </button>
-                    </div>
-                    ${scheduleHtml}
+            // --- Measured value with its setpoints on a scale of 30 to 70 °C (as on the overview) ---
+            const position = (value) => Math.max(0, Math.min(100, ((value - 30) / 40) * 100)) + '%';
+            const actual = kf.dhwTemp && typeof kf.dhwTemp.value === 'number' ? kf.dhwTemp.value : null;
+            const target = kf.dhwTarget && typeof kf.dhwTarget.value === 'number' ? kf.dhwTarget.value : null;
+            // Heating starts switchOnValue below the setpoint and stops switchOffValue above it
+            // (older devices only know one value, the start); the band on the scale shows that range
+            const numeric = (entry) => entry && typeof entry.value === 'number' ? entry.value : null;
+            const switchOn = numeric(kf.dhwHysteresisSwitchOn) ?? numeric(kf.dhwHysteresis);
+            const band = target !== null && switchOn !== null
+                ? { on: target - switchOn, off: target + (numeric(kf.dhwHysteresisSwitchOff) ?? 0) } : null;
+            const bandText = band ? `Erwärmung beginnt bei ${formatNum(band.on)} °C und endet bei ${formatNum(band.off)} °C` : '';
+
+            const status = `
+                <div class="hz-dhw__status">
+                    ${kf.dhwTemp ? uiFeatureReadout('Speichertemperatur', kf.dhwTemp, { size: 'xl', history: 'dhw_temp' }) : ''}
+                    ${actual !== null || target !== null ? `
+                        <div>
+                            <div class="vc-tape"${band ? ` title="${bandText}"` : ''}>
+                                ${band ? `<span class="vc-tape__band" style="--from: ${position(band.on)}; --to: ${position(band.off)}"></span>` : ''}
+                                ${target !== null ? `<span class="vc-tape__target" style="--target: ${position(target)}"></span>` : ''}
+                                ${actual !== null ? `<span class="vc-tape__thumb" style="--actual: ${position(actual)}"></span>` : ''}
+                            </div>
+                            <div class="vc-tape__scale"><span>30</span><span>50</span><span>70 °C</span></div>
+                            ${band ? `<div class="vc-tape__range">Ein ${formatNum(band.on)} · Aus ${formatNum(band.off)} °C</div>` : ''}
+                        </div>
+                    ` : ''}
+                    ${kf.dhwCylinderMiddleTemp ? `<div class="vc-readouts">${uiFeatureReadout('Speicher Mitte', kf.dhwCylinderMiddleTemp, { size: 'sm', title: 'Mittlere Speichertemperatur', history: 'dhw_cylinder_middle_temp' })}</div>` : ''}
                 </div>
             `;
-        }
 
-        function renderHeatingCurve(kf) {
-            const readOnlyAttr = window.currentDeviceReadOnly ? 'disabled' : '';
-            console.log('🔍 renderHeatingCurve called');
-            console.log('heatingCurveSlope:', kf.heatingCurveSlope);
-            console.log('heatingCurveShift:', kf.heatingCurveShift);
-
-            if (!kf.heatingCurveSlope && !kf.heatingCurveShift) {
-                console.warn('⚠️ No heating curve data available');
-                return '';
+            // --- Controls ---
+            let fields = '';
+            if (kf.dhwStatus) {
+                fields += uiField('Betriebsart', uiSelect(`${readOnlyAttr} id="dhwModeSelect" onchange="changeDhwMode(this.value)"`, `
+                    <option value="efficient" ${currentApiMode === 'efficient' ? 'selected' : ''}>Eco</option>
+                    <option value="efficientWithMinComfort" ${currentApiMode === 'efficientWithMinComfort' ? 'selected' : ''}>Komfort</option>
+                    <option value="balanced" ${currentApiMode === 'balanced' ? 'selected' : ''}>Balanced</option>
+                    <option value="off" ${currentApiMode === 'off' ? 'selected' : ''}>Aus</option>
+                `));
+            }
+            if (kf.dhwTarget) {
+                fields += uiField('Solltemperatur', uiSelect(
+                    `${readOnlyAttr} id="dhwTargetSelect" onchange="changeDhwTemperature(this.value)"`, temperatureOptions(kf.dhwTarget.value)));
+            }
+            if (kf.dhwTarget2) {
+                fields += uiField('Solltemperatur 2', uiSelect(
+                    `${readOnlyAttr} id="dhwTarget2Select" onchange="changeDhwTemperature2(this.value)"`, temperatureOptions(kf.dhwTarget2.value)));
+            }
+            if (kf.dhwHysteresisSwitchOn) {
+                fields += uiField('Hysterese Ein', uiSelect(
+                    `${readOnlyAttr} id="dhwHysteresisOnSelect" onchange="changeDhwHysteresis('on', this.value)"`,
+                    Array.from({length: 19}, (_, i) => 1 + (i * 0.5)).map(val =>
+                        `<option value="${val}" ${kf.dhwHysteresisSwitchOn.value === val ? 'selected' : ''}>${formatNum(val)} K</option>`).join('')),
+                    'Erwärmung beginnt so weit unter Soll');
+            }
+            if (kf.dhwHysteresisSwitchOff) {
+                fields += uiField('Hysterese Aus', uiSelect(
+                    `${readOnlyAttr} id="dhwHysteresisOffSelect" onchange="changeDhwHysteresis('off', this.value)"`,
+                    [0, 0.5, 1, 1.5, 2, 2.5].map(val =>
+                        `<option value="${val}" ${kf.dhwHysteresisSwitchOff.value === val ? 'selected' : ''}>${formatNum(val)} K</option>`).join('')),
+                    'Erwärmung endet so weit über Soll');
             }
 
-            const slope = kf.heatingCurveSlope ? kf.heatingCurveSlope.value : 1.0;
-            const shift = kf.heatingCurveShift ? kf.heatingCurveShift.value : 0;
+            const chips = (isDhwCharging(kf) ? uiChip(`${uiLamp('on')}Wird erwärmt`, 'ok') : '') +
+                (rawFeatureProperty('heating.dhw.oneTimeCharge', 'active') === true ? uiChip('Einmalige Erwärmung läuft', 'accent') : '');
 
-            console.log('✅ Heating curve values - slope:', slope, 'shift:', shift);
-            const currentOutsideTemp = kf.outsideTemp ? kf.outsideTemp.value : null;
-            const currentSupplyTemp = kf.supplyTemp ? kf.supplyTemp.value : null;
-            const maxSupplyTemp = kf.supplyTempMax ? kf.supplyTempMax.value : null;
-            const minSupplyTemp = kf.supplyTempMin ? kf.supplyTempMin.value : null;
-
-            let settings = '';
-            if (kf.heatingCurveSlope) {
-                // Generate slope options from 0.2 to 3.5 in 0.1 steps
-                const slopeOptions = [];
-                for (let i = 2; i <= 35; i++) {
-                    const val = i / 10;
-                    slopeOptions.push(`<option value="${val}" ${Math.abs(kf.heatingCurveSlope.value - val) < 0.01 ? 'selected' : ''}>${val}</option>`);
-                }
-                settings += `
-                    <div class="status-item">
-                        <span class="status-label">Neigung</span>
-                        <span class="status-value">
-                            <select ${readOnlyAttr} id="heatingCurveSlopeSelect" onchange="changeHeatingCurve('slope', this.value)" style="background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.2); border-radius: 4px; padding: 4px 8px; cursor: pointer;">
-                                ${slopeOptions.join('')}
-                            </select>
-                        </span>
+            return uiCard('Warmwasser', `
+                <div class="hz-dhw">
+                    ${status}
+                    <div class="hz-dhw__controls">
+                        ${fields ? `<div class="vc-fields">${fields}</div>` : ''}
+                        <div>
+                            <button type="button" class="vc-btn" ${readOnlyAttr} onclick="startOneTimeCharge()">
+                                ${uiIcon('heating')}<span>Einmalige Erwärmung starten</span>
+                            </button>
+                        </div>
                     </div>
-                `;
-            }
-            if (kf.heatingCurveShift) {
-                // Generate shift options from -13 to 40 in 1 step
-                const shiftOptions = [];
-                for (let i = -13; i <= 40; i++) {
-                    shiftOptions.push(`<option value="${i}" ${kf.heatingCurveShift.value === i ? 'selected' : ''}>${i}</option>`);
-                }
-                settings += `
-                    <div class="status-item">
-                        <span class="status-label">Niveau (Verschiebung)</span>
-                        <span class="status-value">
-                            <select ${readOnlyAttr} id="heatingCurveShiftSelect" onchange="changeHeatingCurve('shift', this.value)" style="background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.2); border-radius: 4px; padding: 4px 8px; cursor: pointer;">
-                                ${shiftOptions.join('')}
-                            </select>
-                        </span>
-                    </div>
-                `;
-            }
-            if (kf.supplyTempMax) {
-                // Generate max temp options from 10 to 70 in 1°C steps
-                const maxTempOptions = [];
-                for (let i = 10; i <= 70; i++) {
-                    maxTempOptions.push(`<option value="${i}" ${Math.round(kf.supplyTempMax.value) === i ? 'selected' : ''}>${i}°C</option>`);
-                }
-                settings += `
-                    <div class="status-item">
-                        <span class="status-label">Vorlauftemperaturbegrenzung (max)</span>
-                        <span class="status-value">
-                            <select ${readOnlyAttr} id="supplyTempMaxSelect" onchange="changeSupplyTempMax(this.value)" style="background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.2); border-radius: 4px; padding: 4px 8px; cursor: pointer;">
-                                ${maxTempOptions.join('')}
-                            </select>
-                        </span>
-                    </div>
-                `;
-            }
-            if (kf.supplyTempMin) {
-                settings += `
-                    <div class="status-item">
-                        <span class="status-label">Vorlauftemperatur (min)</span>
-                        <span class="status-value">${formatValue(kf.supplyTempMin)}</span>
-                    </div>
-                `;
-            }
-
-            return `
-                <div class="card wide">
-                    <div class="card-header">
-                        <h2>📐 Heizkurve</h2>
-                    </div>
-                    <div class="status-list" style="margin-bottom: 15px;">
-                        ${settings}
-                    </div>
-                    <div id="heatingCurveChart" style="width: 100%; height: 400px;"></div>
                 </div>
-            `;
+                ${scheduleHtml}
+            `, { icon: 'water', actions: chips });
         }
 
+        // Shared tooltip of the heating curve charts
+        function heatingCurveTooltip() {
+            let tooltip = document.getElementById('heatingCurveTooltip');
+            if (!tooltip) {
+                tooltip = document.createElement('div');
+                tooltip.id = 'heatingCurveTooltip';
+                tooltip.className = 'hz-tooltip';
+                tooltip.hidden = true;
+                document.body.appendChild(tooltip);
+            }
+            return tooltip;
+        }
+
+        // Draws the heating curve of a circuit. Colours come from the design tokens (set as styles, so that
+        // the chart follows a change of the theme without being redrawn).
         function renderHeatingCurveChart(circuitId) {
-            console.log('📈 Starting to render heating curve chart for circuit', circuitId);
-
             // Helper function to unwrap nested value objects
             const unwrapValue = (val) => {
                 while (val && typeof val === 'object' && val.value !== undefined) {
@@ -1443,21 +968,20 @@
             const chartElement = document.getElementById(chartId);
 
             if (!chartElement) {
-                console.error('❌ Chart element not found:', chartId);
+                console.error('Chart element not found:', chartId);
                 return;
             }
 
             // Check if D3 is loaded
             if (typeof d3 === 'undefined') {
-                console.error('❌ D3.js is not loaded');
-                chartElement.innerHTML = '<div style="color: #ef4444; padding: 20px; text-align: center;">D3.js konnte nicht geladen werden.</div>';
+                console.error('D3.js is not loaded');
+                chartElement.innerHTML = '<div class="vc-card__note is-error">D3.js konnte nicht geladen werden.</div>';
                 return;
             }
-            console.log('✅ D3.js is loaded, version:', d3.version);
 
             const data = window.heatingCurveData && window.heatingCurveData[circuitId];
             if (!data) {
-                console.error('❌ No heating curve data available for circuit', circuitId);
+                console.error('No heating curve data available for circuit', circuitId);
                 return;
             }
 
@@ -1465,15 +989,11 @@
 
             // Ensure numeric values (unwrap if still objects)
             if (typeof currentSupply === 'object' && currentSupply !== null) {
-                console.warn('⚠️ currentSupply is an object, attempting to unwrap:', currentSupply);
                 currentSupply = unwrapValue(currentSupply);
             }
             if (typeof currentOutside === 'object' && currentOutside !== null) {
-                console.warn('⚠️ currentOutside is an object, attempting to unwrap:', currentOutside);
                 currentOutside = unwrapValue(currentOutside);
             }
-
-            console.log('Chart parameters:', {slope, shift, currentOutside, currentSupply, maxSupply, minSupply, roomTempSetpoint});
 
             // Clear any existing content
             chartElement.innerHTML = '';
@@ -1500,11 +1020,10 @@
             }
 
             // Setup dimensions
-            const margin = {top: 20, right: 30, bottom: 50, left: 60};
+            const margin = {top: 16, right: 16, bottom: 44, left: 48};
             const width = chartElement.clientWidth - margin.left - margin.right;
-            const height = 400 - margin.top - margin.bottom;
-
-            console.log(`📏 Chart dimensions for circuit ${circuitId}: clientWidth=${chartElement.clientWidth}, width=${width}, height=${height}`);
+            const height = chartElement.clientHeight - margin.top - margin.bottom;
+            if (width <= 0 || height <= 0) return;
 
             // Create SVG
             const svg = d3.select('#' + chartId)
@@ -1514,15 +1033,24 @@
                 .append('g')
                 .attr('transform', 'translate(' + margin.left + ',' + margin.top + ')');
 
-            // Scales (X-axis reversed: 20°C left, -30°C right)
+            // The current point must lie inside the chart, even on a warm or a very cold day
+            const hasNow = typeof currentOutside === 'number' && typeof currentSupply === 'number';
+
+            // Scales (X-axis reversed: 20°C left, -30°C right, wider if the current point needs it)
+            const xHigh = hasNow ? Math.max(20, Math.ceil(currentOutside / 5) * 5) : 20;
+            const xLow = hasNow ? Math.min(-30, Math.floor(currentOutside / 5) * 5) : -30;
             const xScale = d3.scaleLinear()
-                .domain([20, -30])
+                .domain([xHigh, xLow])
                 .range([0, width]);
 
             // Dynamic Y-axis based on min/max supply temperature
             // Add 5°C padding for better visibility
-            const yMin = minSupply !== null ? Math.max(0, minSupply - 5) : 20;
-            const yMax = maxSupply !== null ? maxSupply + 5 : 70;
+            let yMin = minSupply !== null ? Math.max(0, minSupply - 5) : 20;
+            let yMax = maxSupply !== null ? maxSupply + 5 : 70;
+            if (hasNow) {
+                yMin = Math.min(yMin, Math.floor(currentSupply / 5) * 5 - 5);
+                yMax = Math.max(yMax, Math.ceil(currentSupply / 5) * 5 + 5);
+            }
 
             const yScale = d3.scaleLinear()
                 .domain([yMin, yMax])
@@ -1530,23 +1058,23 @@
 
             // Grid lines
             svg.append('g')
-                .attr('class', 'grid')
-                .attr('opacity', 0.1)
+                .attr('class', 'hz-curve__grid')
                 .call(d3.axisLeft(yScale)
+                    .ticks(6)
                     .tickSize(-width)
                     .tickFormat(''));
 
             svg.append('g')
-                .attr('class', 'grid')
-                .attr('opacity', 0.1)
+                .attr('class', 'hz-curve__grid')
                 .attr('transform', 'translate(0,' + height + ')')
                 .call(d3.axisBottom(xScale)
+                    .ticks(10)
                     .tickSize(-height)
                     .tickFormat(''));
 
             // Generate curve data
             const curveData = [];
-            for (let temp = -30; temp <= 20; temp += 0.5) {
+            for (let temp = xLow; temp <= xHigh; temp += 0.5) {
                 curveData.push({
                     outside: temp,
                     supply: calculateSupplyTemp(temp)
@@ -1559,142 +1087,112 @@
                 .y(d => yScale(d.supply))
                 .curve(d3.curveMonotoneX);
 
-            // Draw the curve
-            svg.append('path')
-                .datum(curveData)
-                .attr('fill', 'none')
-                .attr('stroke', '#667eea')
-                .attr('stroke-width', 3)
-                .attr('d', line);
-
             // Draw max supply temp reference line
             if (maxSupply !== null) {
                 svg.append('line')
+                    .attr('class', 'hz-curve__limit hz-curve__limit--max')
                     .attr('x1', 0)
                     .attr('x2', width)
                     .attr('y1', yScale(maxSupply))
-                    .attr('y2', yScale(maxSupply))
-                    .attr('stroke', '#ef4444')
-                    .attr('stroke-width', 2)
-                    .attr('stroke-dasharray', '5,5')
-                    .attr('opacity', 0.7);
+                    .attr('y2', yScale(maxSupply));
 
                 svg.append('text')
-                    .attr('x', width - 5)
+                    .attr('class', 'hz-curve__limitlabel hz-curve__limitlabel--max')
+                    .attr('x', width - 4)
                     .attr('y', yScale(maxSupply) - 5)
                     .attr('text-anchor', 'end')
-                    .attr('fill', '#ef4444')
-                    .attr('font-size', '11px')
-                    .attr('font-weight', 'bold')
-                    .text('Max: ' + maxSupply + '°C');
+                    .text('Max. ' + maxSupply + ' °C');
             }
 
             // Draw min supply temp reference line
             if (minSupply !== null) {
                 svg.append('line')
+                    .attr('class', 'hz-curve__limit hz-curve__limit--min')
                     .attr('x1', 0)
                     .attr('x2', width)
                     .attr('y1', yScale(minSupply))
-                    .attr('y2', yScale(minSupply))
-                    .attr('stroke', '#3b82f6')
-                    .attr('stroke-width', 2)
-                    .attr('stroke-dasharray', '5,5')
-                    .attr('opacity', 0.7);
+                    .attr('y2', yScale(minSupply));
 
                 svg.append('text')
-                    .attr('x', width - 5)
-                    .attr('y', yScale(minSupply) + 15)
+                    .attr('class', 'hz-curve__limitlabel hz-curve__limitlabel--min')
+                    .attr('x', width - 4)
+                    .attr('y', yScale(minSupply) + 14)
                     .attr('text-anchor', 'end')
-                    .attr('fill', '#3b82f6')
-                    .attr('font-size', '11px')
-                    .attr('font-weight', 'bold')
-                    .text('Min: ' + minSupply + '°C');
+                    .text('Min. ' + minSupply + ' °C');
             }
 
-            // Draw current point if available
-            if (currentOutside !== null && currentSupply !== null) {
-                svg.append('circle')
-                    .attr('cx', xScale(currentOutside))
-                    .attr('cy', yScale(currentSupply))
-                    .attr('r', 6)
-                    .attr('fill', '#f59e0b')
-                    .attr('stroke', '#fff')
-                    .attr('stroke-width', 2);
-
-                svg.append('text')
-                    .attr('x', xScale(currentOutside) + 10)
-                    .attr('y', yScale(currentSupply) - 10)
-                    .attr('fill', '#f59e0b')
-                    .attr('font-size', '12px')
-                    .attr('font-weight', 'bold')
-                    .text('Aktuell: ' + currentOutside.toFixed(1) + '°C / ' + currentSupply.toFixed(1) + '°C');
-            }
+            // Draw the curve: a setpoint, therefore in the setpoint colour
+            svg.append('path')
+                .datum(curveData)
+                .attr('class', 'hz-curve__line')
+                .attr('d', line);
 
             // X-Axis
             svg.append('g')
+                .attr('class', 'hz-curve__axis')
                 .attr('transform', 'translate(0,' + height + ')')
-                .call(d3.axisBottom(xScale).ticks(10))
-                .attr('color', '#a0a0b0');
+                .call(d3.axisBottom(xScale).ticks(10));
 
             svg.append('text')
+                .attr('class', 'hz-curve__axislabel')
                 .attr('x', width / 2)
-                .attr('y', height + 40)
+                .attr('y', height + 36)
                 .attr('text-anchor', 'middle')
-                .attr('fill', '#e0e0e0')
-                .attr('font-size', '14px')
                 .text('Außentemperatur (°C)');
 
             // Y-Axis
             svg.append('g')
-                .call(d3.axisLeft(yScale).ticks(10))
-                .attr('color', '#a0a0b0');
+                .attr('class', 'hz-curve__axis')
+                .call(d3.axisLeft(yScale).ticks(6));
 
             svg.append('text')
+                .attr('class', 'hz-curve__axislabel')
                 .attr('transform', 'rotate(-90)')
                 .attr('x', -height / 2)
-                .attr('y', -45)
+                .attr('y', -34)
                 .attr('text-anchor', 'middle')
-                .attr('fill', '#e0e0e0')
-                .attr('font-size', '14px')
                 .text('Vorlauftemperatur (°C)');
 
-            // Formula text - Viessmann official formula (simplified display)
+            // Formula text - Viessmann official formula (simplified display), below the chart
             const RTSoll = roomTempSetpoint || 20;
-            const shiftText = shift >= 0 ? '+ ' + shift : '- ' + Math.abs(shift);
-            svg.append('text')
-                .attr('x', 10)
-                .attr('y', 15)
-                .attr('fill', '#667eea')
-                .attr('font-size', '11px')
-                .attr('font-family', 'monospace')
-                .text('VL = ' + RTSoll + ' ' + shiftText + ' - ' + slope.toFixed(1) + ' × DAR × (1.4347 + 0.021×DAR + 247.9×10⁻⁶×DAR²)   mit DAR = AT - ' + RTSoll);
+            const shiftText = shift >= 0 ? '+ ' + shift : '− ' + Math.abs(shift);
+            const formulaElement = document.getElementById('heatingCurveFormula_' + circuitId);
+            if (formulaElement) {
+                formulaElement.textContent = 'VL = ' + RTSoll + ' ' + shiftText + ' − ' + formatNum(slope) +
+                    ' × DAR × (1,4347 + 0,021 × DAR + 247,9 × 10⁻⁶ × DAR²), mit DAR = AT − ' + RTSoll;
+            }
+
+            // Draw current point if available: a measured value, therefore in the colour of measured values
+            if (hasNow) {
+                const x = xScale(currentOutside);
+                const y = yScale(currentSupply);
+                const labelLeft = x > width - 190;
+
+                svg.append('circle')
+                    .attr('class', 'hz-curve__now')
+                    .attr('cx', x)
+                    .attr('cy', y)
+                    .attr('r', 6);
+
+                svg.append('text')
+                    .attr('class', 'hz-curve__nowlabel')
+                    .attr('x', labelLeft ? x - 10 : x + 10)
+                    .attr('y', y - 10)
+                    .attr('text-anchor', labelLeft ? 'end' : 'start')
+                    .text('Aktuell ' + formatNum(currentOutside) + ' °C / ' + formatNum(currentSupply) + ' °C');
+            }
 
             // Add hover functionality
-            // Create tooltip
-            const tooltip = d3.select('body')
-                .append('div')
-                .style('position', 'absolute')
-                .style('background', 'rgba(0, 0, 0, 0.8)')
-                .style('color', '#fff')
-                .style('padding', '8px 12px')
-                .style('border-radius', '4px')
-                .style('font-size', '12px')
-                .style('pointer-events', 'none')
-                .style('opacity', 0)
-                .style('z-index', 1000);
+            const tooltip = heatingCurveTooltip();
 
             // Create hover line and circle
             const hoverLine = svg.append('line')
-                .attr('stroke', '#667eea')
-                .attr('stroke-width', 1)
-                .attr('stroke-dasharray', '3,3')
+                .attr('class', 'hz-curve__hoverline')
                 .style('opacity', 0);
 
             const hoverCircle = svg.append('circle')
+                .attr('class', 'hz-curve__hoverdot')
                 .attr('r', 5)
-                .attr('fill', '#667eea')
-                .attr('stroke', '#fff')
-                .attr('stroke-width', 2)
                 .style('opacity', 0);
 
             // Invisible overlay to capture mouse events
@@ -1722,121 +1220,62 @@
                         .style('opacity', 1);
 
                     // Update tooltip
-                    tooltip
-                        .style('opacity', 1)
-                        .html(`
-                            <strong>Außentemperatur:</strong> ${outsideTemp.toFixed(1)}°C<br>
-                            <strong>Vorlauftemperatur:</strong> ${supplyTemp.toFixed(1)}°C
-                        `)
-                        .style('left', (event.pageX + 15) + 'px')
-                        .style('top', (event.pageY - 15) + 'px');
+                    tooltip.hidden = false;
+                    tooltip.innerHTML = `Außen <strong>${formatNum(outsideTemp)} °C</strong><br>Vorlauf <strong>${formatNum(supplyTemp)} °C</strong>`;
+                    tooltip.style.left = (event.pageX + 15) + 'px';
+                    tooltip.style.top = (event.pageY - 15) + 'px';
                 })
                 .on('mouseout', function() {
                     hoverLine.style('opacity', 0);
                     hoverCircle.style('opacity', 0);
-                    tooltip.style('opacity', 0);
+                    tooltip.hidden = true;
                 });
-
-            console.log('✅ Heating curve chart rendered successfully');
         }
 
-        function renderConsumption(kf) {
-            let consumption = '';
+        // The charts are drawn for the width of their card: draw them again when it changes
+        let heatingCurveResizeTimer = null;
+        window.addEventListener('resize', () => {
+            clearTimeout(heatingCurveResizeTimer);
+            heatingCurveResizeTimer = setTimeout(() => {
+                document.querySelectorAll('[id^="heatingCurveChart_"]').forEach(element => {
+                    renderHeatingCurveChart(parseInt(element.id.split('_')[1]));
+                });
+            }, 200);
+        });
 
-            // Power consumption
-            if (kf.powerConsumptionToday) {
-                consumption += `
-                    <div class="status-item">
-                        <span class="status-label">Stromverbrauch heute</span>
-                        <span class="status-value">${formatValue(kf.powerConsumptionToday)}</span>
-                    </div>
-                `;
-            }
-            if (kf.powerConsumptionHeatingToday) {
-                consumption += `
-                    <div class="status-item">
-                        <span class="status-label">Heizung-Stromverbrauch heute</span>
-                        <span class="status-value">${formatValue(kf.powerConsumptionHeatingToday)}</span>
-                    </div>
-                `;
-            }
-            if (kf.powerConsumptionDhwToday) {
-                consumption += `
-                    <div class="status-item">
-                        <span class="status-label">WW-Stromverbrauch heute</span>
-                        <span class="status-value">${formatValue(kf.powerConsumptionDhwToday)}</span>
-                    </div>
-                `;
-            }
-
-            if (!consumption) return '';
-
-            return `
-                <div class="card">
-                    <div class="card-header">
-                        <h2>📊 Verbrauch heute</h2>
-                    </div>
-                    <div class="status-list">
-                        ${consumption}
-                    </div>
-                </div>
-            `;
-        }
-
-// moved consumption functions to dashboard-render-consumption
-
+        // Hydraulics and the smaller components of the device
         function renderAdditionalSensors(kf) {
             let sensors = '';
 
             if (kf.volumetricFlow) {
-                sensors += `
-                    <div class="status-item">
-                        <span class="status-label">Volumenstrom</span>
-                        <span class="status-value">${formatNum(kf.volumetricFlow.value, 0)} ${kf.volumetricFlow.unit || 'l/h'}</span>
-                    </div>
-                `;
+                sensors += uiKv('Volumenstrom', `${formatNum(kf.volumetricFlow.value, 0)} ${formatUnit(kf.volumetricFlow.unit) || 'l/h'}`);
             }
 
             if (kf.pressure) {
-                sensors += `
-                    <div class="status-item">
-                        <span class="status-label">Druck</span>
-                        <span class="status-value">${formatNum(kf.pressure.value)} ${kf.pressure.unit || 'bar'}</span>
-                    </div>
-                `;
+                sensors += uiKv('Anlagendruck', `${formatNum(kf.pressure.value)} ${formatUnit(kf.pressure.unit) || 'bar'}`);
             }
 
             if (kf.pumpInternal) {
-                sensors += `
-                    <div class="status-item">
-                        <span class="status-label">Interne Pumpe</span>
-                        <span class="status-value">${formatNum(kf.pumpInternal.value, 0)} ${kf.pumpInternal.unit || '%'}</span>
-                    </div>
-                `;
+                sensors += uiKv('Interne Pumpe', `${formatNum(kf.pumpInternal.value, 0)} ${formatUnit(kf.pumpInternal.unit) || '%'}`);
+            }
+
+            // Brine heat pumps; so far only in the schema
+            if (kf.primaryRotation && isValidNumericValue(kf.primaryRotation)) {
+                sensors += uiKv('Primärkreispumpe', `${formatNum(kf.primaryRotation.value, 0)} ${formatUnit(kf.primaryRotation.unit) || '%'}`);
             }
 
             if (kf.fan0) {
-                sensors += `
-                    <div class="status-item">
-                        <span class="status-label">Lüfter 1</span>
-                        <span class="status-value">${formatNum(kf.fan0.value, 0)} ${kf.fan0.unit || '%'}</span>
-                    </div>
-                `;
+                sensors += uiKv('Lüfter 1', `${formatNum(kf.fan0.value, 0)} ${formatUnit(kf.fan0.unit) || '%'}`);
             }
 
             if (kf.fan1) {
-                sensors += `
-                    <div class="status-item">
-                        <span class="status-label">Lüfter 2</span>
-                        <span class="status-value">${formatNum(kf.fan1.value, 0)} ${kf.fan1.unit || '%'}</span>
-                    </div>
-                `;
+                sensors += uiKv('Lüfter 2', `${formatNum(kf.fan1.value, 0)} ${formatUnit(kf.fan1.unit) || '%'}`);
             }
 
             // 4/3-Way Valve Position
             if (kf.fourWayValve) {
                 const valveLabels = {
-					'climateCircuitTwoDefrostDomesticHotWater': 'Warmwasser',
+                    'climateCircuitTwoDefrostDomesticHotWater': 'Warmwasser',
                     'domesticHotWater': 'Warmwasser',
                     'heating': 'Heizen',
                     'cooling': 'Kühlen',
@@ -1847,98 +1286,38 @@
                     'climatCircuitTwoDefrost': 'Integrierter Pufferspeicher'
                 };
                 const valveValue = kf.fourWayValve.value;
-                const valveDisplay = valveLabels[valveValue] || valveValue;
-                sensors += `
-                    <div class="status-item">
-                        <span class="status-label">4/3-Wege-Ventil</span>
-                        <span class="status-value">${valveDisplay}</span>
-                    </div>
-                `;
+                sensors += uiKv('4/3-Wege-Ventil', escapeHtml(valveLabels[valveValue] || valveValue));
             }
 
             // Secondary Heater (only show if it has an actual value)
             if (kf.secondaryHeater?.value) {
-                const heaterStatus = kf.secondaryHeater.value;
-                const heaterState = kf.secondaryHeaterState?.value;
-                const isInactive = (v) => !v || v === 'off' || v === 'standby';
-                // Active if either status or state reports activity
-                const isActive = !isInactive(heaterStatus) || !isInactive(heaterState);
-                const heaterLabels = {
-                    'heating': 'Heizen',
-                    'standby': 'Standby',
-                    'on': 'Ein',
-                    'off': 'Aus'
-                };
-                const heaterValue = isInactive(heaterStatus) && isActive ? heaterState : heaterStatus;
-                const heaterDisplay = heaterLabels[heaterValue] || heaterValue;
-                sensors += `
-                    <div class="status-item">
-                        <span class="status-label">Zusatzheizung</span>
-                        <span class="status-value">${isActive ? '🟢' : '⚪'} ${heaterDisplay}</span>
-                    </div>
-                `;
+                const heater = secondaryHeaterState(kf);
+                sensors += uiKv('Zusatzheizung', `<span class="vc-state">${uiLamp(heater.isActive ? 'on' : '')}${escapeHtml(heater.label)}</span>`);
             }
 
             if (typeof kf.secondaryHeaterTemp?.value === 'number') {
-                sensors += `
-                    <div class="status-item">
-                        <span class="status-label">Zusatzheizung Temperatur</span>
-                        <span class="status-value">${formatNum(kf.secondaryHeaterTemp.value)} °C</span>
-                    </div>
-                `;
+                sensors += uiKv('Zusatzheizung Temperatur', `${formatNum(kf.secondaryHeaterTemp.value)} °C`);
             }
 
             // Noise Reduction (heat pump) - Read-only display
             if (kf.noiseReductionMode) {
-                const currentApiMode = kf.noiseReductionMode.value;
                 const modeLabels = {
                     'notReduced': 'Aus',
                     'slightlyReduced': 'Leicht reduziert',
                     'maxReduced': 'Maximal reduziert'
                 };
-                const modeLabel = modeLabels[currentApiMode] || currentApiMode;
-                sensors += `
-                    <div class="status-item">
-                        <span class="status-label">Geräuschreduzierung</span>
-                        <span class="status-value">${modeLabel}</span>
-                    </div>
-                `;
+                const currentApiMode = kf.noiseReductionMode.value;
+                sensors += uiKv('Geräuschreduzierung', escapeHtml(modeLabels[currentApiMode] || currentApiMode));
             }
 
             if (!sensors) return '';
 
-            return `
-                <div class="card">
-                    <div class="card-header">
-                        <h2>🔧 Weitere Komponenten</h2>
-                    </div>
-                    <div class="status-list">
-                        ${sensors}
-                    </div>
-                </div>
-            `;
+            return uiCard('Hydraulik & Komponenten', uiKvList(sensors), { icon: 'settings' });
         }
 
         function renderHybridProControlInfo(kf) {
             // Get saved settings if available
             const saved = window.savedHybridProControlSettings || {};
-
-            // Debug logging
-            console.log('=== Hybrid Pro Control Debug ===');
-            console.log('Current kf values:', {
-                hybridElectricityPriceLow: kf.hybridElectricityPriceLow,
-                hybridElectricityPriceNormal: kf.hybridElectricityPriceNormal,
-                hybridHeatPumpEnergyFactor: kf.hybridHeatPumpEnergyFactor,
-                hybridFossilEnergyFactor: kf.hybridFossilEnergyFactor,
-                hybridFossilPriceLow: kf.hybridFossilPriceLow,
-                hybridFossilPriceNormal: kf.hybridFossilPriceNormal,
-                hybridControlStrategy: kf.hybridControlStrategy
-            });
-            console.log('Saved settings:', saved);
-
-            // Debug: Search for any control strategy fields
-            console.log('All kf keys with "strategy":', Object.keys(kf).filter(k => k.toLowerCase().includes('strategy')));
-            console.log('All kf keys with "control":', Object.keys(kf).filter(k => k.toLowerCase().includes('control')));
 
             // Simple number formatter for hybrid values (not feature objects)
             const formatNumber = (num) => {
@@ -1946,22 +1325,20 @@
                     return null;
                 }
                 const n = parseFloat(num);
-                // For prices and energy factors, show up to 3 decimal places but remove trailing zeros
-                return n.toFixed(4).replace(/\.?0+$/, '');
+                // For prices and energy factors, show up to 4 decimal places but remove trailing zeros
+                return n.toFixed(4).replace(/\.?0+$/, '').replace('.', ',');
             };
 
             // Prefer saved settings, fallback to API values
             const getDisplayValue = (savedVal, apiVal) => {
                 // If saved value exists and is not 0, use it
                 if (savedVal !== undefined && savedVal !== null && savedVal !== 0) {
-                    console.log('Using saved value:', savedVal);
                     return formatNumber(savedVal);
                 }
                 // Otherwise use API value
                 else if (apiVal) {
                     // apiVal can be an object with a 'value' property or just a number
                     const numVal = (typeof apiVal === 'object' && apiVal.value !== undefined) ? apiVal.value : apiVal;
-                    console.log('Using API value:', numVal, 'from apiVal:', apiVal);
                     return formatNumber(numVal);
                 }
                 return null;
@@ -1994,73 +1371,15 @@
                 return '';
             }
 
+            const row = (label, value, unit = '') => value ? uiKv(label, `${value}${unit ? ` <small>${unit}</small>` : ''}`) : '';
+
             let hybrid = '';
-
-            // Stromtarif Niedrig
-            const elLow = getDisplayValue(saved.electricityPriceLow, kf.hybridElectricityPriceLow);
-            if (elLow) {
-                hybrid += `
-                    <div class="status-item">
-                        <span class="status-label">Stromtarif Niedrig</span>
-                        <span class="status-value">${elLow} EUR/kWh</span>
-                    </div>
-                `;
-            }
-
-            // Stromtarif Normal
-            const elNorm = getDisplayValue(saved.electricityPriceNormal, kf.hybridElectricityPriceNormal);
-            if (elNorm) {
-                hybrid += `
-                    <div class="status-item">
-                        <span class="status-label">Stromtarif Normal</span>
-                        <span class="status-value">${elNorm} EUR/kWh</span>
-                    </div>
-                `;
-            }
-
-            // Primärenergiefaktor WP
-            const hpFactor = getDisplayValue(saved.heatPumpEnergyFactor, kf.hybridHeatPumpEnergyFactor);
-            if (hpFactor) {
-                hybrid += `
-                    <div class="status-item">
-                        <span class="status-label">Primärenergiefaktor WP</span>
-                        <span class="status-value">${hpFactor}</span>
-                    </div>
-                `;
-            }
-
-            // Primärenergiefaktor Fossil
-            const fosFactor = getDisplayValue(saved.fossilEnergyFactor, kf.hybridFossilEnergyFactor);
-            if (fosFactor) {
-                hybrid += `
-                    <div class="status-item">
-                        <span class="status-label">Primärenergiefaktor Fossil</span>
-                        <span class="status-value">${fosFactor}</span>
-                    </div>
-                `;
-            }
-
-            // Fossil Tarif Niedrig
-            const fosPriceLow = getDisplayValue(saved.fossilPriceLow, kf.hybridFossilPriceLow);
-            if (fosPriceLow) {
-                hybrid += `
-                    <div class="status-item">
-                        <span class="status-label">Fossil Tarif Niedrig</span>
-                        <span class="status-value">${fosPriceLow} EUR/kWh</span>
-                    </div>
-                `;
-            }
-
-            // Fossil Tarif Normal
-            const fosPriceNorm = getDisplayValue(saved.fossilPriceNormal, kf.hybridFossilPriceNormal);
-            if (fosPriceNorm) {
-                hybrid += `
-                    <div class="status-item">
-                        <span class="status-label">Fossil Tarif Normal</span>
-                        <span class="status-value">${fosPriceNorm} EUR/kWh</span>
-                    </div>
-                `;
-            }
+            hybrid += row('Stromtarif niedrig', getDisplayValue(saved.electricityPriceLow, kf.hybridElectricityPriceLow), 'EUR/kWh');
+            hybrid += row('Stromtarif normal', getDisplayValue(saved.electricityPriceNormal, kf.hybridElectricityPriceNormal), 'EUR/kWh');
+            hybrid += row('Primärenergiefaktor Wärmepumpe', getDisplayValue(saved.heatPumpEnergyFactor, kf.hybridHeatPumpEnergyFactor));
+            hybrid += row('Primärenergiefaktor fossil', getDisplayValue(saved.fossilEnergyFactor, kf.hybridFossilEnergyFactor));
+            hybrid += row('Fossiler Tarif niedrig', getDisplayValue(saved.fossilPriceLow, kf.hybridFossilPriceLow), 'EUR/kWh');
+            hybrid += row('Fossiler Tarif normal', getDisplayValue(saved.fossilPriceNormal, kf.hybridFossilPriceNormal), 'EUR/kWh');
 
             // Regelstrategie (nur aus gespeicherten Einstellungen, nicht aus API)
             const strategyMap = {
@@ -2070,334 +1389,159 @@
             };
 
             if (saved.controlStrategy) {
-                const strategy = strategyMap[saved.controlStrategy] || saved.controlStrategy;
-                hybrid += `
-                    <div class="status-item">
-                        <span class="status-label">Regelstrategie</span>
-                        <span class="status-value">${strategy}</span>
-                    </div>
-                `;
+                hybrid += uiKv('Regelstrategie', escapeHtml(strategyMap[saved.controlStrategy] || saved.controlStrategy));
             }
 
             if (!hybrid) return '';
 
-            return `
-                <div class="card">
-                    <div class="card-header">
-                        <h2>☀️ Hybrid Pro Control</h2>
-                    </div>
-                    <div class="status-list">
-                        ${hybrid}
-                    </div>
-                </div>
-            `;
+            const device = window.currentDeviceInfo;
+            const editButton = device && !window.currentDeviceReadOnly ? `
+                <button type="button" class="vc-btn vc-btn--sm" onclick="openHybridProControlModal('${device.installationId}', '${device.deviceId}', '${device.gatewaySerial}')">
+                    ${uiIcon('edit')}<span>Bearbeiten</span>
+                </button>
+            ` : '';
+
+            return uiCard('Hybrid Pro Control', uiKvList(hybrid), { actions: editButton });
         }
 
         function renderRefrigerantCircuit(kf) {
             // Only for heat pumps
             if (!kf.evaporatorTemp && !kf.condensorTemp && !kf.inverterTemp) return '';
 
+            const sensor = (label, value) => value && isValidNumericValue(value) ? uiKv(label, formatValue(value)) : '';
+
             let circuit = '';
+            circuit += sensor('Verdampfer', kf.evaporatorTemp);
+            circuit += sensor('Verdampfer Überhitzung', kf.evaporatorOverheat);
+            circuit += sensor('Verflüssiger', kf.condensorTemp);
+            circuit += sensor('Economizer', kf.economizerTemp);
+            circuit += sensor('Wechselrichter', kf.inverterTemp);
+            // Brine/water heat pumps and expansion valves
+            circuit += sensor('Heißgas', kf.hotGasTemp);
+            circuit += sensor('Heißgasdruck', kf.hotGasPressure);
+            circuit += sensor('Sauggas', kf.suctionGasTemp);
+            circuit += sensor('Sauggasdruck', kf.suctionGasPressure);
+            circuit += sensor('Flüssiggas', kf.liquidGasTemp);
+            circuit += sensor('Expansionsventil 1', kf.expansionValve_0);
+            circuit += sensor('Expansionsventil 2', kf.expansionValve_1);
 
-            if (kf.evaporatorTemp && isValidNumericValue(kf.evaporatorTemp)) {
-                circuit += `
-                    <div class="status-item">
-                        <span class="status-label">Verdampfer</span>
-                        <span class="status-value">${formatValue(kf.evaporatorTemp)}</span>
-                    </div>
-                `;
-            }
+            if (!circuit) return '';
 
-            if (kf.evaporatorOverheat && isValidNumericValue(kf.evaporatorOverheat)) {
-                circuit += `
-                    <div class="status-item">
-                        <span class="status-label">Verdampfer Überhitzung</span>
-                        <span class="status-value">${formatValue(kf.evaporatorOverheat)}</span>
-                    </div>
-                `;
-            }
-
-            if (kf.condensorTemp && isValidNumericValue(kf.condensorTemp)) {
-                circuit += `
-                    <div class="status-item">
-                        <span class="status-label">Verflüssiger</span>
-                        <span class="status-value">${formatValue(kf.condensorTemp)}</span>
-                    </div>
-                `;
-            }
-
-            if (kf.economizerTemp && isValidNumericValue(kf.economizerTemp)) {
-                circuit += `
-                    <div class="status-item">
-                        <span class="status-label">Economizer</span>
-                        <span class="status-value">${formatValue(kf.economizerTemp)}</span>
-                    </div>
-                `;
-            }
-
-            if (kf.inverterTemp && isValidNumericValue(kf.inverterTemp)) {
-                circuit += `
-                    <div class="status-item">
-                        <span class="status-label">Wechselrichter</span>
-                        <span class="status-value">${formatValue(kf.inverterTemp)}</span>
-                    </div>
-                `;
-            }
-
-            return `
-                <div class="card">
-                    <div class="card-header">
-                        <h2>🔧 Kältekreislauf</h2>
-                    </div>
-                    <div class="status-list">
-                        ${circuit}
-                    </div>
-                </div>
-            `;
+            return uiCard('Kältekreis', uiKvList(circuit), { icon: 'refresh' });
         }
 
-        function renderSystemStatus(kf) {
-            let status = '';
-
-            if (kf.operatingMode) {
-                // Map API modes to German labels
-                const modeLabels = {
-                    'heating': 'Heizen',
-                    'standby': 'Standby',
-                    'cooling': 'Kühlen',
-                    'heatingCooling': 'Heizen/Kühlen'
-                };
-                const currentMode = kf.operatingMode.value;
-
-                status += `
-                    <div class="status-item">
-                        <span class="status-label">Betriebsmodus</span>
-                        <span class="status-value">
-                            <select ${window.currentDeviceReadOnly ? 'disabled' : ''} id="heatingModeSelect" onchange="changeHeatingMode(this.value)" style="background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.2); border-radius: 4px; padding: 4px 8px; cursor: pointer;">
-                                <option value="heating" ${currentMode === 'heating' ? 'selected' : ''}>Heizen</option>
-                                <option value="standby" ${currentMode === 'standby' ? 'selected' : ''}>Standby</option>
-                                <option value="cooling" ${currentMode === 'cooling' ? 'selected' : ''}>Kühlen</option>
-                                <option value="heatingCooling" ${currentMode === 'heatingCooling' ? 'selected' : ''}>Heizen/Kühlen</option>
-                            </select>
-                        </span>
-                    </div>
-                `;
-            }
-
-            if (!status) return '';
-
-            return `
-                <div class="card">
-                    <div class="card-header">
-                        <h2>⚙️ Systemstatus</h2>
-                        <span class="badge badge-success">Normal</span>
-                    </div>
-                    <div class="status-list">
-                        ${status}
-                    </div>
-                </div>
-            `;
-        }
-
+        // Device information, annual performance factors and load classes of the compressors
         function renderDeviceInfo(kf) {
-            if (!kf.deviceSerial && !kf.deviceType && !kf.deviceVariant && !kf.scop && !kf.compressorStats) return '';
+            let cards = '';
 
+            // Basic device info
             let info = '';
             let devVariant = '';
 
-            // Basic device info
             if (kf.deviceVariant) {
                 devVariant = kf.deviceVariant.value;
-                info += `
-                    <div class="status-item">
-                        <span class="status-label">Modell</span>
-                        <span class="status-value">${devVariant}</span>
-                    </div>
-                `;
+                info += uiKv('Modell', escapeHtml(devVariant));
             }
 
             if (kf.deviceType) {
-                info += `
-                    <div class="status-item">
-                        <span class="status-label">Typ</span>
-                        <span class="status-value">${kf.deviceType.value}</span>
-                    </div>
-                `;
+                info += uiKv('Typ', escapeHtml(kf.deviceType.value));
             }
 
             if (kf.deviceSerial) {
-                info += `
-                    <div class="status-item">
-                        <span class="status-label">Seriennummer</span>
-                        <span class="status-value" style="font-family: monospace;">${kf.deviceSerial.value}</span>
-                    </div>
-                `;
+                info += uiKv('Seriennummer', `<span class="vc-mono">${escapeHtml(kf.deviceSerial.value)}</span>`);
             }
 
-            if (kf.deviceWiFi) {
-                let wifiStrength = kf.deviceWiFi.value.strength.value;
+            const wifi = kf.deviceWiFi?.value?.strength?.value;
+            if (typeof wifi === 'number') {
                 // Only apply -20 dBm offset for Vitocal devices
-                if (devVariant && devVariant.toLowerCase().includes("vitocal")) {
-                    wifiStrength = wifiStrength - 20.0;
-                }
+                const wifiStrength = devVariant && String(devVariant).toLowerCase().includes('vitocal') ? wifi - 20.0 : wifi;
                 // Filter out invalid values (< -115 dBm is unrealistic for WiFi)
                 if (wifiStrength > -115) {
-                    info += `
-                        <div class="status-item">
-                            <span class="status-label">WiFi Pegel</span>
-                            <span class="status-value" style="font-family: monospace;">${wifiStrength} dBm</span>
-                        </div>
-                    `;
+                    info += uiKv('WLAN-Pegel', `${wifiStrength} dBm`);
                 }
+            }
+
+            if (info) {
+                cards += uiCard('Geräteinformationen', uiKvList(info), { icon: 'info' });
             }
 
             // JAZ / COP / SCOP / SPF values (Coefficient of Performance)
             if (kf.copTotal || kf.copHeating || kf.copDhw || kf.copCooling || kf.scop || kf.scopHeating || kf.scopDhw || kf.seerCooling) {
-                info += `
-                    <div class="status-item" style="grid-column: 1 / -1; border-top: 1px solid rgba(255,255,255,0.1); margin-top: 10px; padding-top: 10px;">
-                        <span class="status-label" style="font-weight: 600; color: #667eea;">interne Geräte-JAZ</span>
+                // COP, or SCOP/SEER as fallback
+                const factors = [
+                    ['Gesamt', kf.copTotal || kf.scop],
+                    ['Heizen', kf.copHeating || kf.scopHeating],
+                    ['Warmwasser', kf.copDhw || kf.scopDhw],
+                    ['Kühlen', kf.copCooling || kf.seerCooling]
+                ].filter(([, value]) => value);
+
+                cards += uiCard('Jahresarbeitszahl', `
+                    <div class="vc-readouts">
+                        ${factors.map(([label, value], index) => uiReadout(label, formatNum(value.value), '', index === 0 ? {} : { size: 'sm' })).join('')}
                     </div>
-                `;
-
-                // JAZ Gesamt (COP or SCOP fallback)
-                if (kf.copTotal || kf.scop) {
-                    const value = kf.copTotal || kf.scop;
-                    info += `
-                        <div class="status-item">
-            <span class="status-label">JAZ Gesamt</span>
-            <span class="status-value">${formatNum(value.value)}</span>
-                        </div>
-                    `;
-                }
-
-                // JAZ Heizen (COP or SCOP fallback)
-                if (kf.copHeating || kf.scopHeating) {
-                    const value = kf.copHeating || kf.scopHeating;
-                    info += `
-                        <div class="status-item">
-            <span class="status-label">JAZ Heizen</span>
-            <span class="status-value">${formatNum(value.value)}</span>
-                        </div>
-                    `;
-                }
-
-                // JAZ Warmwasser (COP or SCOP fallback)
-                if (kf.copDhw || kf.scopDhw) {
-                    const value = kf.copDhw || kf.scopDhw;
-                    info += `
-                        <div class="status-item">
-            <span class="status-label">JAZ Warmwasser</span>
-            <span class="status-value">${formatNum(value.value)}</span>
-                        </div>
-                    `;
-                }
-
-                // JAZ Kühlen (COP or SEER fallback)
-                if (kf.copCooling || kf.seerCooling) {
-                    const value = kf.copCooling || kf.seerCooling;
-                    info += `
-                        <div class="status-item">
-            <span class="status-label">JAZ Kühlen</span>
-            <span class="status-value">${formatNum(value.value)}</span>
-                        </div>
-                    `;
-                }
+                    <p class="vc-card__note">Vom Gerät selbst ermittelt.</p>
+                `, { icon: 'chart' });
             }
 
             // Compressor statistics (Lastklassen / Load classes)
-            // Helper function to render load class statistics
             function renderCompressorStats(statsObj, compressorIndex) {
-                let html = '';
                 const stats = statsObj.value;
+                if (!stats || typeof stats !== 'object') return '';
 
-                if (stats && typeof stats === 'object') {
-                    // Check if this has the nested structure (hours/starts from heating.compressors.X.statistics)
-                    // These are shown in the Kompressor card, so skip them here
-                    const hasHoursStarts = stats.hours && stats.hours.value !== undefined;
+                // Check if this has the nested structure (hours/starts from heating.compressors.X.statistics)
+                // These are shown in the compressor card, so skip them here
+                if (stats.hours && stats.hours.value !== undefined) return '';
 
-                    if (!hasHoursStarts) {
-                        // This is the load class data (heating.compressors.X.statistics with loadClassOne, etc.)
-                        html += `
-            <div class="status-item" style="grid-column: 1 / -1; border-top: 1px solid rgba(255,255,255,0.1); margin-top: 10px; padding-top: 10px;">
-                <span class="status-label" style="font-weight: 600; color: #667eea;">Aufteilung Kompressor-Lastklassen${compressorIndex > 0 ? ' - Kompressor ' + (compressorIndex + 1) : ''}</span>
-            </div>
-                        `;
+                // Try different property name patterns for load classes
+                const loadClassPatterns = [
+                    ['hoursLoadClassOne', 'hoursLoadClassTwo', 'hoursLoadClassThree', 'hoursLoadClassFour', 'hoursLoadClassFive'],
+                    ['loadClassOne', 'loadClassTwo', 'loadClassThree', 'loadClassFour', 'loadClassFive'],
+                    ['hoursLoadClass1', 'hoursLoadClass2', 'hoursLoadClass3', 'hoursLoadClass4', 'hoursLoadClass5'],
+                    ['class1', 'class2', 'class3', 'class4', 'class5'],
+                    ['one', 'two', 'three', 'four', 'five']
+                ];
+                const foundPattern = loadClassPatterns.find(pattern => stats[pattern[0]] !== undefined);
 
-                        // Try different property name patterns for load classes
-                        const loadClassPatterns = [
-            ['hoursLoadClassOne', 'hoursLoadClassTwo', 'hoursLoadClassThree', 'hoursLoadClassFour', 'hoursLoadClassFive'],
-            ['loadClassOne', 'loadClassTwo', 'loadClassThree', 'loadClassFour', 'loadClassFive'],
-            ['hoursLoadClass1', 'hoursLoadClass2', 'hoursLoadClass3', 'hoursLoadClass4', 'hoursLoadClass5'],
-            ['class1', 'class2', 'class3', 'class4', 'class5'],
-            ['one', 'two', 'three', 'four', 'five']
-                        ];
-
-                        let foundPattern = null;
-                        for (const pattern of loadClassPatterns) {
-            // Check both direct values and nested structure
-            if (stats[pattern[0]] !== undefined) {
-                foundPattern = pattern;
-                break;
-            }
-            if (stats[pattern[0]] && stats[pattern[0]].value !== undefined) {
-                foundPattern = pattern;
-                break;
-            }
-                        }
-
-                        if (foundPattern) {
-            foundPattern.forEach((key, index) => {
-                let value = null;
-                // Handle both direct values and nested structure
-                if (stats[key] !== undefined) {
-                    if (typeof stats[key] === 'object' && stats[key].value !== undefined) {
-                        value = stats[key].value;
-                    } else {
-                        value = stats[key];
+                const classes = [];
+                (foundPattern || []).forEach((key, index) => {
+                    // Handle both direct values and nested structure
+                    let value = null;
+                    if (stats[key] !== undefined) {
+                        value = typeof stats[key] === 'object' && stats[key] !== null && stats[key].value !== undefined ? stats[key].value : stats[key];
                     }
-                }
+                    if (value !== null) classes.push({ number: index + 1, hours: value });
+                });
 
-                if (value !== null) {
-                    html += `
-                        <div class="status-item">
-                            <span class="status-label">Stunden Lastklasse ${['eins', 'zwei', 'drei', 'vier', 'fünf'][index]}</span>
-                            <span class="status-value">${value} h</span>
-                        </div>
-                    `;
-                }
-            });
-                        }
-                    }
-                }
-                return html;
+                const maxHours = Math.max(1, ...classes.map(entry => typeof entry.hours === 'number' ? entry.hours : 0));
+                const title = 'Lastklassen' + (compressorIndex > 0 ? ' Verdichter ' + (compressorIndex + 1) : '');
+
+                return uiCard(title, `
+                    <div class="hz-bars">
+                        ${classes.map(entry => `
+                            <div class="hz-bars__row" title="Stunden Lastklasse ${entry.number}">
+                                <span class="hz-bars__label">Klasse ${entry.number}</span>
+                                ${uiMeter(typeof entry.hours === 'number' ? entry.hours / maxHours * 100 : 0)}
+                                <span class="hz-bars__value">${escapeHtml(entry.hours)} h</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                    <p class="vc-card__note">Betriebsstunden des Verdichters je Lastklasse.</p>
+                `, { icon: 'chart' });
             }
 
             // Render all available compressor statistics
             // Prefer load statistics (heating.compressors.X.statistics.load) which contain the load classes
             // Fall back to regular statistics (heating.compressors.X.statistics) if load stats not available
             if (kf.compressorStatsLoad0) {
-                console.log('📊 Compressor 0 Load Statistics:', kf.compressorStatsLoad0.value);
-                info += renderCompressorStats(kf.compressorStatsLoad0, 0);
+                cards += renderCompressorStats(kf.compressorStatsLoad0, 0);
             } else if (kf.compressorStats0) {
-                console.log('📊 Compressor 0 Statistics:', kf.compressorStats0.value);
-                info += renderCompressorStats(kf.compressorStats0, 0);
+                cards += renderCompressorStats(kf.compressorStats0, 0);
             }
             if (kf.compressorStatsLoad1) {
-                console.log('📊 Compressor 1 Load Statistics:', kf.compressorStatsLoad1.value);
-                info += renderCompressorStats(kf.compressorStatsLoad1, 1);
+                cards += renderCompressorStats(kf.compressorStatsLoad1, 1);
             } else if (kf.compressorStats1) {
-                console.log('📊 Compressor 1 Statistics:', kf.compressorStats1.value);
-                info += renderCompressorStats(kf.compressorStats1, 1);
+                cards += renderCompressorStats(kf.compressorStats1, 1);
             }
 
-            return `
-                <div class="card">
-                    <div class="card-header">
-                        <h2>ℹ️ Geräteinformationen</h2>
-                    </div>
-                    <div class="status-list">
-                        ${info}
-                    </div>
-                </div>
-            `;
+            return cards;
         }
