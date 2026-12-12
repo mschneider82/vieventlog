@@ -540,7 +540,11 @@
         roomsCard.chip(rooms.length + (rooms.length === 1 ? ' Raum' : ' Räume'));
 
         const degrees = (value) => ({ value, unit: 'celsius' });
-        roomsCard.fill(rows(rooms.slice(0, MAX_ROWS).map((room) => {
+        // Sorted by name like the rooms page (#316); the API delivers them by room number
+        const title = (room) => room.roomName || 'Raum ' + room.roomId;
+        const sorted = [...rooms].sort((a, b) =>
+            title(a).localeCompare(title(b), 'de', { sensitivity: 'base', numeric: true }) || a.roomId - b.roomId);
+        roomsCard.fill(rows(sorted.slice(0, MAX_ROWS).map((room) => {
             const details = [];
             if (typeof room.humidity === 'number') details.push(number(room.humidity, 0) + ' % Feuchte');
             if (room.windowOpen) details.push('Fenster offen');
@@ -552,7 +556,7 @@
             }
             return row({
                 lamp: room.windowOpen || room.condensationRisk ? 'warn' : undefined,
-                title: room.roomName || 'Raum ' + room.roomId,
+                title: title(room),
                 sub: details.join(' · '),
                 value,
             });

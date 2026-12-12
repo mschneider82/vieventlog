@@ -126,6 +126,12 @@
         };
     }
 
+    // Rooms sorted by the name that is shown, for the cards and the lamp tooltip (#316)
+    function byName(rooms) {
+        return [...rooms].sort((a, b) =>
+            roomNames(a).shown.localeCompare(roomNames(b).shown, 'de', { sensitivity: 'base', numeric: true }) || a.roomId - b.roomId);
+    }
+
     // ------------------------------------------------------------------
     // Messages
     // ------------------------------------------------------------------
@@ -751,7 +757,7 @@
     // Tooltip of the rooms lamp: each room with actual and set temperature and the demand it reports
     function roomList(rooms) {
         const demandWords = { heating: 'heizt', cooling: 'kühlt', energySaving: 'Energiesparen' };
-        return 'Ist / Soll und gemeldeter Bedarf:\n' + rooms.map((room) => {
+        return 'Ist / Soll und gemeldeter Bedarf:\n' + byName(rooms).map((room) => {
             const actual = isNum(room.temperature) && room.temperatureStatus === 'connected' ? number(room.temperature, 1) : '–';
             const target = isNum(room.heatingSetpoint) ? number(room.heatingSetpoint, 1) : '–';
             const demand = room.operatingState ? demandWords[room.operatingState] || room.operatingState : 'keiner gemeldet';
@@ -883,9 +889,7 @@
                 ], retryButton('Erneut prüfen')));
             }
         } else if (rooms.length) {
-            // Sorted by the name that is shown
-            const sortedRooms = [...rooms].sort((a, b) =>
-                roomNames(a).shown.localeCompare(roomNames(b).shown, 'de', { sensitivity: 'base', numeric: true }) || a.roomId - b.roomId);
+            const sortedRooms = byName(rooms);
             add('rm-sec-rooms', 'Räume', section('rm-sec-rooms', 'Räume', 'rooms', sortedRooms.length, null,
                 grid(sortedRooms.map((room) => renderRoomCard(room)))));
         } else if (!roomsError) {
