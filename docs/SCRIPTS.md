@@ -62,7 +62,7 @@ stehen ebenfalls zur Verfügung (siehe expr-Dokumentation). Schleifen gibt es ni
 | `dhwMode()` | Warmwasser-Betriebsart, z.B. "efficient", "off". |  |
 | `feature(name)` | Wert (properties.value) eines beliebigen Viessmann-Features oder nil. Feature-Namen siehe Dashboard / /api/features. | `feature("heating.circuits.0.heating.curve") ?? 0` |
 | `featureProp(name, property)` | Beliebige Eigenschaft eines Features, z.B. slope der Heizkurve oder active des Verdichters. | `featureProp("heating.circuits.0.heating.curve", "slope")` |
-| `history(column, minutes, agg)` | Aggregat einer Spalte der Temperatur-Historie dieses Geräts über die letzten Minuten. agg: "avg", "min", "max", "sum", "count", "last". Spalten wie outside_temp, dhw_temp, supply_temp, compressor_power (W), thermal_power (kW), compressor_active, volumetric_flow (l/h), internal_pump_target/internal_pump_current (Pumpenleistung Soll/Ist in %). Benötigt aktiviertes Temperatur-Logging. | `history("outside_temp", 120, "avg") > 18` |
+| `history(column, minutes, agg)` | Aggregat einer Spalte der Temperatur-Historie dieses Geräts über die letzten Minuten. agg: "avg", "min", "max", "sum", "count", "last". Spalten wie outside_temp, dhw_temp, supply_temp, compressor_power (W), thermal_power (kW), compressor_active, volumetric_flow (l/h), internal_pump_target/internal_pump_current (Pumpenleistung Soll/Ist in %), four_way_valve (Stellung des 4/3-Wege-Ventils als Text, z.B. "climateCircuitOne" Heizen, "domesticHotWater" Warmwasser). Benötigt aktiviertes Temperatur-Logging. | `history("outside_temp", 120, "avg") > 18` |
 
 ## Wetter
 
@@ -259,22 +259,28 @@ if t > 16 {
 }
 ```
 
-**Wartungshinweis Filter** (Zeitplan `0 * * * *`, benötigt Datenaufzeichnung): Ein verschmutzter Filter in der
-Außeneinheit lässt den Volumenstrom schleichend sinken. Das Skript vergleicht den höchsten Volumenstrom der letzten 24 Stunden
-(Pumpe auf voller Drehzahl) mit einem Referenzwert und zeigt einen Hinweis an, bis der Wert wieder normal ist:
+**Wartungshinweis Filter** (Zeitplan `*/15 * * * *`, benötigt Datenaufzeichnung): Ein verschmutzter Filter in der
+Außeneinheit lässt den Volumenstrom schleichend sinken. Das Skript vergleicht den mittleren Volumenstrom der letzten 30 Minuten
+mit einem Referenzwert, aber nur, wenn der Verdichter durchlief und das 4/3-Wege-Ventil auf Heizen stand (#317), und zeigt einen
+Hinweis an, bis der Wert wieder normal ist. Meldet die Anlage die Ventilstellung nicht (im Log nie „nur Heizen: true“), die
+Bedingung `heating` herausnehmen:
 
 ```
-let ref = 1400; // Volumenstrom in l/h bei sauberem Filter, z.B. aus dem Verlauf auf der Heizungsseite
-let flow = history("volumetric_flow", 1440, "max");
-let drop = flow == nil ? 0 : (1 - flow / ref) * 100;
-log("Volumenstrom:", flow, "l/h, Abfall:", round(drop), "%");
-if drop >= 25 {
-  setWarning("filter", "Der Volumenstrom ist gegenüber dem Referenzwert um " + string(round(drop)) +
+let ref = 1400; // Volumenstrom in l/h im Heizbetrieb bei sauberem Filter, z.B. aus dem Verlauf auf der Heizungsseite
+// Nur auswerten, wenn der Verdichter die letzten 30 Minuten durchlief (beim Takten ist der Volumenstrom zeitweise 0)
+// und das 4/3-Wege-Ventil die ganze Zeit auf Heizen stand (Warmwasser und Abtauen haben einen anderen Volumenstrom)
+let running = history("compressor_active", 30, "min") == 1;
+let heating = history("four_way_valve", 30, "min") == "climateCircuitOne" && history("four_way_valve", 30, "max") == "climateCircuitOne";
+let flow = history("volumetric_flow", 30, "avg");
+let drop = running && heating && flow != nil ? (1 - flow / ref) * 100 : nil;
+log("Volumenstrom:", flow, "l/h, Abfall:", drop == nil ? "–" : round(drop), "%, Verdichter lief:", running, ", nur Heizen:", heating);
+if drop != nil && drop >= 25 {
+  setWarning("filter", "Der Volumenstrom ist im Heizbetrieb gegenüber dem Referenzwert um " + string(round(drop)) +
     " % gesunken. Bitte Filter der Außeneinheit und Hydraulik prüfen.", "maintenance")
-} else if drop < 15 {
+} else if drop != nil && drop < 15 {
   clearWarning("filter")
 } else {
-  false
+  false // Verdichter aus, Warmwasser, Abtauen oder Übergangsbereich: Hinweis unverändert lassen
 }
 ```
 

@@ -1098,17 +1098,22 @@ Skripte können eigene Hinweise dauerhaft oben auf jeder Seite anzeigen, z.B. we
 - Mit **✕** im Banner lässt sich ein Hinweis ausblenden. Er erscheint erst wieder, wenn das Skript ihn entfernt und später erneut setzt.
 
 ```
-// Wartungshinweis Filter (Zeitplan 0 * * * *, benötigt Datenaufzeichnung)
-let ref = 1400; // Volumenstrom in l/h bei sauberem Filter
-let flow = history("volumetric_flow", 1440, "max");
-let drop = flow == nil ? 0 : (1 - flow / ref) * 100;
-if drop >= 25 {
-  setWarning("filter", "Der Volumenstrom ist gegenüber dem Referenzwert um " + string(round(drop)) +
+// Wartungshinweis Filter (Zeitplan */15 * * * *, benötigt Datenaufzeichnung)
+let ref = 1400; // Volumenstrom in l/h im Heizbetrieb bei sauberem Filter, z.B. aus dem Verlauf auf der Heizungsseite
+// Nur auswerten, wenn der Verdichter die letzten 30 Minuten durchlief (beim Takten ist der Volumenstrom zeitweise 0)
+// und das 4/3-Wege-Ventil die ganze Zeit auf Heizen stand (Warmwasser und Abtauen haben einen anderen Volumenstrom)
+let running = history("compressor_active", 30, "min") == 1;
+let heating = history("four_way_valve", 30, "min") == "climateCircuitOne" && history("four_way_valve", 30, "max") == "climateCircuitOne";
+let flow = history("volumetric_flow", 30, "avg");
+let drop = running && heating && flow != nil ? (1 - flow / ref) * 100 : nil;
+log("Volumenstrom:", flow, "l/h, Abfall:", drop == nil ? "–" : round(drop), "%, Verdichter lief:", running, ", nur Heizen:", heating);
+if drop != nil && drop >= 25 {
+  setWarning("filter", "Der Volumenstrom ist im Heizbetrieb gegenüber dem Referenzwert um " + string(round(drop)) +
     " % gesunken. Bitte Filter der Außeneinheit und Hydraulik prüfen.", "maintenance")
-} else if drop < 15 {
+} else if drop != nil && drop < 15 {
   clearWarning("filter")
 } else {
-  false
+  false // Verdichter aus, Warmwasser, Abtauen oder Übergangsbereich: Hinweis unverändert lassen
 }
 ```
 
