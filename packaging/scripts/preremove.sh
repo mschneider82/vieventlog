@@ -9,9 +9,7 @@ if [ "$1" = "remove" ] || [ "$1" = "deconfigure" ]; then
     fi
 fi
 
-# Service deaktivieren
-if [ "$1" = "remove" ]; then
-    systemctl disable vicockpit.service >/dev/null 2>&1 || true
-fi
+# Der Autostart bleibt beim Entfernen erhalten (wie bei Debian üblich): Nach einer
+# Neuinstallation läuft der Dienst wieder. Erst purge entfernt ihn (postremove, #309)
 
 exit 0
