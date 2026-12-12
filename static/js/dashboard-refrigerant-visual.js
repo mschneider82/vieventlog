@@ -8,7 +8,7 @@
 // Linear approximation ρ(T) ≈ 1000 - 0.3 × T. Deliberately kept: it has always been the one in effect
 // (an exact DIN table in dashboard-core.js was overridden by it and has been removed).
 function getWaterDensity(tempC) {
-    return 1000 - 0.3 * tempC;
+    return window.ViCockpit.waterDensity(tempC);
 }
 
 // Diagram types; the keys are stored in the device settings (plantSchema, handlers_devices.go)
@@ -232,6 +232,9 @@ function renderRefrigerantCircuitVisual(kf, schema) {
         power: num(kf.compressorPower),
         secondarySupply: num(kf.secondarySupplyTemp),
         circuitSupply: num(kf.supplyTemp),
+        // Common supply behind the heating rod (heating.boiler.sensors.temperature.commonSupply)
+        commonSupply: typeof raw('heating.boiler.sensors.temperature.commonSupply', 'value') === 'number'
+            ? raw('heating.boiler.sensors.temperature.commonSupply', 'value') : null,
         returnTemp: num(kf.returnTemp),
         flow: num(kf.volumetricFlow),
         pressure: num(kf.pressure),
@@ -523,6 +526,7 @@ function renderRefrigerantCircuitVisual(kf, schema) {
         ${dhwExists ? tank(dhwX, 'Warmwasser', v.dhw, 'dhw_temp', dhwCharging ? 'on' : '', dhwNote) : ''}
         ${spot(790, 66, 'Vorlauf', amount(v.secondarySupply, '°C'), { series: 'hp_secondary_circuit_supply_temp', title: 'Vorlauftemperatur Sekundärkreis' })}
         ${hasBuffer ? spot(950 + wx, 66, 'Heizkreis', amount(v.circuitSupply, '°C'), { align: 'middle', series: 'heating_circuit_0_supply_temp', title: 'Vorlauftemperatur Heizkreis 1' }) : ''}
+        ${!hasBuffer && v.commonSupply !== null ? spot(950 + wx, 66, 'Gemeinsam', amount(v.commonSupply, '°C'), { align: 'middle', series: 'boiler_temp', title: 'Gemeinsame Vorlauftemperatur hinter dem Heizstab' }) : ''}
         ${spot(800, 296, 'Rücklauf', amount(v.returnTemp, '°C'), { series: 'return_temp', title: 'Rücklauftemperatur' })}
         ${spot(850, 372, 'Pumpe', amount(v.pump, '%', 0), { align: 'middle', series: 'internal_pump_current', title: 'Drehzahl interne Pumpe' })}
         ${spot(938 + wx, 372, 'Durchfluss', amount(v.flow, 'l/h', 0), { align: 'middle', series: 'volumetric_flow', title: 'Volumenstrom' })}

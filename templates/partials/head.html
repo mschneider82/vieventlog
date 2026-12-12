@@ -2,6 +2,11 @@
      so that the navigation styles win over the page's own element styles. */}}
 {{define "vc-head"}}
     <link rel="icon" type="image/svg+xml" href="/static/img/vicockpit.svg">
+    {{/* Home screen: iOS ignores the SVG and would draw a letter of the title, Android Chrome takes
+         the same PNG; both would suggest the page title ("Übersicht") as the name */}}
+    <link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png">
+    <meta name="apple-mobile-web-app-title" content="ViCockpit">
+    <meta name="application-name" content="ViCockpit">
     <script>
         // Theme and navigation width are set before the first paint
         (function () {

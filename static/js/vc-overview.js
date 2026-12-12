@@ -141,11 +141,27 @@
                 const features = await fetchJSON(featuresUrl(house, device));
                 const index = new Map();
                 (features.rawFeatures || []).forEach((feature) => index.set(feature.feature, feature.properties || {}));
-                return { device, index };
+                return { device, index, settings: index.has('heating.compressors.0') ? await deviceSettings(house, device) : null };
             } catch (err) {
                 return { device, index: new Map(), error: err.message };
             }
         }));
+    }
+
+    // Device settings (power correction, buffer) as the heating page uses them; null without
+    async function deviceSettings(house, device) {
+        if (!house.accountId) return null;
+        try {
+            const data = await fetchJSON('/api/device-settings/get?accountId=' + encodeURIComponent(house.accountId) +
+                '&installationId=' + encodeURIComponent(house.installationId) + '&deviceId=' + encodeURIComponent(device.deviceId));
+            // Same names as in window.deviceSettingsCache of the heating page (dashboard-controls.js)
+            return data && data.success ? {
+                powerCorrectionFactor: data.compressorPowerCorrectionFactor || 1.0,
+                hasHotWaterBuffer: data.hasHotWaterBuffer,
+            } : null;
+        } catch (err) {
+            return null;
+        }
     }
 
     // First property with a value among the given feature names
@@ -358,6 +374,39 @@
         return el;
     }
 
+    // Thermal power, electrical power and COP of a heat pump while it runs, computed like on the
+    // heating page (vc-power.js), each with its recorded curve (#314)
+    function powerReadouts(house, history, entry) {
+        const power = window.ViCockpit.heatPumpPower(window.ViCockpit.powerKeyFeatures(entry.index), entry.settings);
+        if (!power.shown) return [];
+        const recorded = history ? history.get(deviceKey(entry.device)) : null;
+        const item = (label, value, unit, digits, column, scale, sub) => {
+            const el = h('div', { class: 'vc-readout' },
+                h('div', { class: 'vc-label', text: label }),
+                h('div', { class: 'vc-readout__value' }, number(value, digits),
+                    unit ? h('span', { class: 'vc-readout__unit', text: unit }) : null),
+                sub ? h('div', { class: 'vc-readout__sub', text: sub }) : null);
+            if (recorded && recorded.length) {
+                el.append(window.ViCockpit.spark({
+                    points: window.ViCockpit.sparkPoints(recorded, column).map((point) => ({ t: point.t, v: point.v * scale })),
+                    value, unit, label, digits,
+                    href: heatingHref(house, entry.device) + '&series=' + encodeURIComponent(column) + '#verlauf',
+                }));
+            }
+            return el;
+        };
+        const cf = power.correctionFactor;
+        const readouts = [];
+        if (power.thermalW !== null) readouts.push(item('Thermische Leistung', power.thermalW / 1000, 'kW', 2, 'thermal_power', 1, 'berechnet'));
+        // The recording keeps the uncorrected power in W; its curve gets the same factor and unit
+        const corrected = cf != 1.0 ? 'korrigiert' : null;
+        readouts.push(power.electricalW < 1000
+            ? item('Elektrische Leistung', power.electricalW, 'W', 0, 'compressor_power', cf, corrected)
+            : item('Elektrische Leistung', power.electricalW / 1000, 'kW', 2, 'compressor_power', cf / 1000, corrected));
+        if (power.cop !== null) readouts.push(item('Arbeitszahl momentan', power.cop, '', 2, 'cop', 1 / cf, 'berechnet'));
+        return readouts;
+    }
+
     function renderHeating(house, heatingCard, dhwCard, entries, lamps, history) {
         const sources = entries.map(heatSource);
         const hybrid = sources.some((s) => s.compressor) && sources.some((s) => s.burner || s.secondary);
@@ -385,6 +434,8 @@
         if (buffer) readouts.push(measured(house, history, 'Puffer', buffer));
         readouts.push(readout('Betriebsart', firstProp(entries, base + '.operating.modes.active'),
             program ? 'Programm ' + plain(program) : null));
+        const pump = entries.find((entry) => !entry.error && entry.index.has('heating.compressors.0'));
+        if (pump) readouts.push(...powerReadouts(house, history, pump));
 
         heatingCard.fill(
             h('div', { class: 'vc-readouts' }, readouts),
@@ -657,7 +708,7 @@
             const heating = areaOf('heating');
             if (heating) {
                 const heatingCard = areaCard('heating', main);
-                const dhwCard = add(card('dhw', 'Warmwasser', 'water', { href: link('heating') }), side);
+                const dhwCard = add(card('dhw', 'Warmwasser', 'water', { href: link('heating') + '#warmwasser' }), side);
                 task(heatingCard, async () => {
                     // The history comes from the local database and is there long before the features
                     const [entries, history] = await Promise.all([

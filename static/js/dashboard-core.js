@@ -453,68 +453,10 @@
             return val;
         }
 
-        // Zentrale Spreizungs-Berechnung für alle Dashboard-Komponenten
-        // Verwendet je nach Einstellung Sekundärkreis (ODU/mit Puffer) oder Heizkreis (IDU/ohne Puffer)
-        // Fallback auf BoilerTemp (z.B. 250-A mit Puffer)
+        // Zentrale Spreizungs-Berechnung für alle Dashboard-Komponenten; gemeinsam mit der Übersicht
+        // in vc-power.js (#314)
         function calculateSpreizung(kf, hasHotWaterBuffer) {
-            let spreizung = null;
-            let supplyTemp = null;
-            let returnTemp = null;
-            let usedBoilerFallback = false;
-            let label = 'Spreizung';
-
-//  the values as set up in dashboard-render-engine.js 
-//      kf.supplyTemp: find(['heating.circuits.0.sensors.temperature.supply']),                  // Vorlauf zum Heizkreis IDU
-//      kf.secondarySupplyTemp: find(['heating.secondaryCircuit.sensors.temperature.supply']),   // Vorlauf von ODU zur IDU
-//
-//      kf.returnTemp: find(['heating.sensors.temperature.return']),                             // Rücklauf IDU  --> = Zulauf Wärmetauscher ODU
-
-            // default to ODU secondary circuit
-            if (kf.secondarySupplyTemp && kf.returnTemp) {
-                const supplyVal = unwrapValue(kf.secondarySupplyTemp.value);
-                const returnVal = unwrapValue(kf.returnTemp.value);
-                if (typeof supplyVal === 'number' && typeof returnVal === 'number') {
-                    spreizung = supplyVal - returnVal;
-                    supplyTemp = supplyVal;
-                    returnTemp = returnVal;
-                    label = 'Spreizung Sekundärkreis';
-                }
-            }
-            // kf.secondarySupplyTemp not set: use alternativ kf.supplyTemp
-            // systems without buffer always use kf.supplyTemp (i.e.circuit0)
-            if ((supplyTemp === null ) || (hasHotWaterBuffer == false)){
-                if (kf.supplyTemp && kf.returnTemp) {
-                    const supplyVal = unwrapValue(kf.supplyTemp.value);
-                    const returnVal = unwrapValue(kf.returnTemp.value);
-                    if (typeof supplyVal === 'number' && typeof returnVal === 'number') {
-                        spreizung = supplyVal - returnVal;
-                        supplyTemp = supplyVal;
-                        returnTemp = returnVal;
-                        label = 'Spreizung Heizkreis';
-                    }
-                }
-            }
-            
-            // Fallback für 250-A und ähnliche Anlagen:
-            // wenn Wärmeerzeuge höher, dann verwende BoilerTemp statt supplyTemp
-            if (kf.boilerTemp && supplyTemp !== null && returnTemp !== null) {
-                const boilerVal = unwrapValue(kf.boilerTemp.value);
-                if (typeof boilerVal === 'number' && boilerVal > supplyTemp) {
-                    spreizung = boilerVal - returnTemp;
-                    supplyTemp = boilerVal;
-                    usedBoilerFallback = true;
-                    label = 'Spreizung W.-Erzeuger';
-                }
-            }
-
-            return {
-                spreizung: spreizung,
-                supplyTemp: supplyTemp,
-                returnTemp: returnTemp,
-                usedBoilerFallback: usedBoilerFallback,
-                label: label,
-                isValid: spreizung !== null && spreizung > 0
-            };
+            return window.ViCockpit.spread(kf, hasHotWaterBuffer);
         }
 
         function formatValue(featureValue) {

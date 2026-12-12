@@ -384,15 +384,15 @@
                 // Temperatures
                 outsideTemp: find(['heating.sensors.temperature.outside'], ['outside']),
                 calculatedOutsideTemp: find(['heating.calculated.temperature.outside']),
-                supplyTemp: find(['heating.circuits.0.sensors.temperature.supply']),
-                returnTemp: find(['heating.sensors.temperature.return']),
+                supplyTemp: find(window.ViCockpit.POWER_FEATURES.supplyTemp),
+                returnTemp: find(window.ViCockpit.POWER_FEATURES.returnTemp),
                 primarySupplyTemp: find(['heating.primaryCircuit.sensors.temperature.supply']),
                 primaryReturnTemp: find(['heating.primaryCircuit.sensors.temperature.return']),
-                secondarySupplyTemp: find(['heating.secondaryCircuit.sensors.temperature.supply']),
+                secondarySupplyTemp: find(window.ViCockpit.POWER_FEATURES.secondarySupplyTemp),
  // not an API Data Point               secondaryReturnTemp: find(['heating.secondaryCircuit.sensors.temperature.return', 'heating.sensors.temperature.return']),
                 bufferTemp: find(['heating.buffer.sensors.temperature.main', 'heating.bufferCylinder.sensors.temperature.main']),
                 bufferTempTop: find(['heating.buffer.sensors.temperature.top', 'heating.bufferCylinder.sensors.temperature.top']),
-                boilerTemp: find(['heating.boiler.sensors.temperature.commonSupply', 'heating.boiler.temperature.current', 'heating.boiler.temperature']),
+                boilerTemp: find(window.ViCockpit.POWER_FEATURES.boilerTemp),
                 roomTemp: find(['heating.circuits.0.sensors.temperature.room']),
                 circuitTemp: find(['heating.circuits.0.temperature']),
 
@@ -419,7 +419,7 @@
                 // Compressor (heat pump - Vitocal)
                 compressorActive: findNested('heating.compressors.0', 'active'),
                 compressorSpeed: find(['heating.compressors.0.speed.current']),
-                compressorPower: find(['heating.inverters.0.sensors.power.output']),
+                compressorPower: find(window.ViCockpit.POWER_FEATURES.compressorPower),
                 compressorCurrent: find(['heating.inverters.0.sensors.power.current']),
                 compressorInletTemp: find(['heating.compressors.0.sensors.temperature.inlet']),
                 compressorOutletTemp: find(['heating.compressors.0.sensors.temperature.outlet']),
@@ -432,8 +432,8 @@
                 compressorHeatPercentPower: find(['heating.compressors.0.sensors.power']),
 
                 // Fallback features for Oplink devices (current consumption/production)
-                compressorPowerConsumptionCurrent: find(['heating.compressors.0.power.consumption.current']),
-                compressorHeatProductionCurrent: find(['heating.compressors.0.heat.production.current']),
+                compressorPowerConsumptionCurrent: find(window.ViCockpit.POWER_FEATURES.compressorPowerConsumptionCurrent),
+                compressorHeatProductionCurrent: find(window.ViCockpit.POWER_FEATURES.compressorHeatProductionCurrent),
 
                 // Noise reduction (heat pump - Vitocal)
                 // Many heat pumps report this feature disabled and without value (#298), find() then returns nothing
@@ -444,7 +444,7 @@
 //RS  doesn't fit data structure             gasConsumption: find(['heating.gas.consumption.heating']),
 
                 // Additional sensors
-                volumetricFlow: find(['heating.sensors.volumetricFlow.allengra']),
+                volumetricFlow: find(window.ViCockpit.POWER_FEATURES.volumetricFlow),
                 pressure: find(['heating.sensors.pressure.supply']),
                 pumpInternal: find(['heating.boiler.pumps.internal.current']),
                 fan0: find(['heating.primaryCircuit.fans.0.current']),

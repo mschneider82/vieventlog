@@ -380,50 +380,10 @@
             }
 
             // --- Leistung (Energiecockpit) ---
-            // Try to calculate thermal power and COP (either from flow or from direct features)
-            let electricalPowerW = null;
-            let thermalPowerW = null;
-
-            // Try flow-based calculation first (primary method)
-            if (kf.volumetricFlow) { // thermal power doesn't need compressor power
-                // Use central spreizung calculation
-                const spreizungResult = calculateSpreizung(kf, hasHotWaterBuffer);
-
-                if (spreizungResult.isValid && typeof volumetricFlowValue === 'number') {
-                    // Calculate water density based on supply temperature
-                    const waterDensity = getWaterDensity(spreizungResult.supplyTemp); // kg/m³
-                    const specificHeatCapacity = 4180; // J/(kg·K)
-
-                    // Convert volumetric flow from l/h to m³/s
-                    const volumetricFlowM3s = volumetricFlowValue / 3600000;
-
-                    // Calculate mass flow: ṁ = ρ × V̇
-                    const massFlow = waterDensity * volumetricFlowM3s; // kg/s
-
-                    // Calculate thermal power: Q = ṁ × c × ΔT
-                    thermalPowerW = massFlow * specificHeatCapacity * spreizungResult.spreizung; // W
-
-                    // Get electrical power with correction factor
-                    if (kf.compressorPower && kf.compressorPower.value !== undefined) {
-                        electricalPowerW = unwrapValue(kf.compressorPower.value) * correctionFactor; // W (corrected)
-                    }
-                }
-            }
-
-            // Fallback for Oplink devices: use direct current features if flow-based calculation failed
-            if (thermalPowerW === null && kf.compressorHeatProductionCurrent) {
-                const heatProductionValue = unwrapValue(kf.compressorHeatProductionCurrent.value);
-                if (typeof heatProductionValue === 'number') {
-                    thermalPowerW = heatProductionValue; // Already in Watt
-                }
-            }
-
-            if (electricalPowerW === null && kf.compressorPowerConsumptionCurrent) {
-                const powerConsumptionValue = unwrapValue(kf.compressorPowerConsumptionCurrent.value);
-                if (typeof powerConsumptionValue === 'number') {
-                    electricalPowerW = powerConsumptionValue * 1000 * correctionFactor; // kW to W (with correction)
-                }
-            }
+            // Thermal power, electrical power and COP, computed the same way as in the overview (vc-power.js)
+            const heatPumpPower = window.ViCockpit.heatPumpPower(kf, deviceSettings);
+            const electricalPowerW = heatPumpPower.electricalW;
+            const thermalPowerW = heatPumpPower.thermalW;
 
             // Display the power instrument if we have values (from either method)
             if (electricalPowerW !== null && electricalPowerW > 0) {
