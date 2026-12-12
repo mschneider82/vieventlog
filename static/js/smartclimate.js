@@ -805,7 +805,7 @@
                 label: 'Batterien',
                 state: low.length ? 'warn' : 'on',
                 value: low.length ? several(low, (device) => device.name + ' ' + number(device.battery, 0) + ' %', 'von ' + batteries.length + ' schwach') : 'In Ordnung',
-                title: low.length ? weakList('Batterie höchstens 20 %', low, 'battery') : undefined,
+                title: low.length ? weakList('Schwache Batterie (20 % oder weniger)', low, 'battery') : undefined,
             });
         }
 
@@ -816,7 +816,7 @@
                 label: 'Funk',
                 state: low.length ? 'warn' : 'on',
                 value: low.length ? several(low, (device) => device.name + ' ' + number(device.signalStrength, 0) + ' %', 'von ' + signals.length + ' schwach') : 'In Ordnung',
-                title: low.length ? weakList('Zigbee-Signal höchstens ' + SIGNAL_WEAK + ' %', low, 'signalStrength') : undefined,
+                title: low.length ? weakList('Schwaches Zigbee-Signal (' + SIGNAL_WEAK + ' % oder weniger)', low, 'signalStrength') : undefined,
             });
         }
 
