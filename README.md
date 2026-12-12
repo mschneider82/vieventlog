@@ -1101,12 +1101,14 @@ Skripte können eigene Hinweise dauerhaft oben auf jeder Seite anzeigen, z.B. we
 // Wartungshinweis Filter (Zeitplan */15 * * * *, benötigt Datenaufzeichnung)
 let ref = 1400; // Volumenstrom in l/h im Heizbetrieb bei sauberem Filter, z.B. aus dem Verlauf auf der Heizungsseite
 // Nur auswerten, wenn der Verdichter die letzten 30 Minuten durchlief (beim Takten ist der Volumenstrom zeitweise 0)
-// und das 4/3-Wege-Ventil die ganze Zeit auf Heizen stand (Warmwasser und Abtauen haben einen anderen Volumenstrom)
+// und, falls die Anlage die Stellung des 4/3-Wege-Ventils meldet, das Ventil die ganze Zeit auf Heizen stand
 let running = history("compressor_active", 30, "min") == 1;
-let heating = history("four_way_valve", 30, "min") == "climateCircuitOne" && history("four_way_valve", 30, "max") == "climateCircuitOne";
-let flow = history("volumetric_flow", 30, "avg");
+let valve = history("four_way_valve", 30, "max");
+let heating = valve == nil || (valve == "climateCircuitOne" && history("four_way_valve", 30, "min") == valve);
+// Median statt Mittelwert: einzelne Spitzen und kurze Warmwasser-Phasen verschieben ihn nicht
+let flow = history("volumetric_flow", 30, "median");
 let drop = running && heating && flow != nil ? (1 - flow / ref) * 100 : nil;
-log("Volumenstrom:", flow, "l/h, Abfall:", drop == nil ? "–" : round(drop), "%, Verdichter lief:", running, ", nur Heizen:", heating);
+log("Volumenstrom (Median):", flow, "l/h, Abfall:", drop == nil ? "–" : round(drop), "%, Verdichter lief:", running, ", Ventil:", valve ?? "nicht aufgezeichnet");
 if drop != nil && drop >= 25 {
   setWarning("filter", "Der Volumenstrom ist im Heizbetrieb gegenüber dem Referenzwert um " + string(round(drop)) +
     " % gesunken. Bitte Filter der Außeneinheit und Hydraulik prüfen.", "maintenance")

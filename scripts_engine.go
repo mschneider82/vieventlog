@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"math"
 	"net/http"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -343,6 +345,35 @@ func (rc *scriptRun) action(fn string, args []any, unchanged bool, h http.Handle
 
 var scriptHistoryColumn = regexp.MustCompile(`^[a-z0-9_]+$`)
 
+// scriptHistoryMedian is history(col, minutes, "median"): the middle of the recorded values since the given
+// time (mean of the two middle ones for an even count), nil without values. SQLite has no median.
+// col must have been checked against scriptHistoryColumn and the table.
+func scriptHistoryMedian(ctx context.Context, db *sql.DB, col, installationID, gatewayID, deviceID, since string) (any, error) {
+	rows, err := db.QueryContext(ctx, fmt.Sprintf("SELECT %s FROM temperature_snapshots WHERE installation_id = ? AND gateway_id = ? AND device_id = ? AND timestamp >= ? AND %s IS NOT NULL", col, col),
+		installationID, gatewayID, deviceID, since)
+	if err != nil {
+		return nil, nil // No data in this period
+	}
+	defer rows.Close()
+	var values []float64
+	for rows.Next() {
+		var v float64
+		if err := rows.Scan(&v); err != nil {
+			return nil, fmt.Errorf("median gibt es nur für Spalten mit Zahlen, nicht für %q", col)
+		}
+		values = append(values, v)
+	}
+	if len(values) == 0 {
+		return nil, nil
+	}
+	sort.Float64s(values)
+	mid := len(values) / 2
+	if len(values)%2 == 1 {
+		return values[mid], nil
+	}
+	return (values[mid-1] + values[mid]) / 2, nil
+}
+
 func scriptFunctions() []scriptFunc {
 	circuitFeature := func(args []any, i int, pattern string) (string, int, error) {
 		c, err := argFloat(args, i, "circuit")
@@ -426,7 +457,8 @@ func scriptFunctions() []scriptFunc {
 				return rc.featureProp(name, prop)
 			}},
 		{Name: "history", Category: "Werte", Sig: "history(column, minutes, agg)",
-			Desc: "Aggregat einer Spalte der Temperatur-Historie dieses Geräts über die letzten Minuten. agg: \"avg\", \"min\", \"max\", \"sum\", \"count\", \"last\". " +
+			Desc: "Aggregat einer Spalte der Temperatur-Historie dieses Geräts über die letzten Minuten. agg: \"avg\", \"min\", \"max\", \"sum\", \"count\", \"last\", " +
+				"\"median\" (mittlerer Wert, unempfindlich gegen einzelne Ausreißer). " +
 				"Spalten wie outside_temp, dhw_temp, supply_temp, compressor_power (W), thermal_power (kW), compressor_active, volumetric_flow (l/h), " +
 				"internal_pump_target/internal_pump_current (Pumpenleistung Soll/Ist in %), four_way_valve (Stellung des 4/3-Wege-Ventils als Text, " +
 				"z.B. \"climateCircuitOne\" Heizen, \"domesticHotWater\" Warmwasser). Benötigt aktiviertes Temperatur-Logging.",
@@ -458,8 +490,10 @@ func scriptFunctions() []scriptFunc {
 					query = fmt.Sprintf("SELECT %s(%s) FROM temperature_snapshots WHERE installation_id = ? AND gateway_id = ? AND device_id = ? AND timestamp >= ?", strings.ToUpper(agg), col)
 				case "last":
 					query = fmt.Sprintf("SELECT %s FROM temperature_snapshots WHERE installation_id = ? AND gateway_id = ? AND device_id = ? AND timestamp >= ? AND %s IS NOT NULL ORDER BY timestamp DESC LIMIT 1", col, col)
+				case "median":
+					return scriptHistoryMedian(rc.ctx, db, col, rc.device.InstallationID, rc.device.GatewaySerial, rc.device.DeviceID, since)
 				default:
-					return nil, fmt.Errorf("agg muss avg, min, max, sum, count oder last sein")
+					return nil, fmt.Errorf("agg muss avg, min, max, sum, count, last oder median sein")
 				}
 				var v any
 				err = db.QueryRowContext(rc.ctx, query, rc.device.InstallationID, rc.device.GatewaySerial, rc.device.DeviceID, since).Scan(&v)

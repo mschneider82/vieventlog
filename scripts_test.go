@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -152,5 +153,69 @@ func TestScriptFetchIsRateLimited(t *testing.T) {
 	rc = &scriptRun{ctx: context.Background(), device: device, dryRun: true, now: time.Now(), state: map[string]any{}, stateSet: map[string]bool{}}
 	if v, err := rc.firstFeatureValue("heating.dhw.temperature.main"); err != nil || !sameNumber(v, 48) {
 		t.Fatalf("expected cached value 48, got %v, %v", v, err)
+	}
+}
+
+// TestScriptHistoryMedian: history(col, minutes, "median") ignores single spikes (#317)
+func TestScriptHistoryMedian(t *testing.T) {
+	dbMutex.Lock()
+	oldDB, oldInit := eventDB, dbInitialized
+	eventDB, dbInitialized = nil, false
+	dbMutex.Unlock()
+	t.Cleanup(func() {
+		dbMutex.Lock()
+		if eventDB != nil {
+			eventDB.Close()
+		}
+		eventDB, dbInitialized = oldDB, oldInit
+		dbMutex.Unlock()
+	})
+	if err := InitEventDatabase(filepath.Join(t.TempDir(), "test.db")); err != nil {
+		t.Fatal(err)
+	}
+
+	now := time.Date(2026, 12, 12, 18, 0, 0, 0, time.UTC)
+	save := func(device string, minutesAgo int, flow float64) {
+		t.Helper()
+		valve := "climateCircuitOne"
+		if err := SaveTemperatureSnapshot(&TemperatureSnapshot{
+			Timestamp: now.Add(-time.Duration(minutesAgo) * time.Minute), InstallationID: "inst", GatewayID: "gw", DeviceID: device,
+			AccountID: "a", AccountName: "A", SampleInterval: 10, VolumetricFlow: &flow, FourWayValve: &valve,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	median := func(col string, minutes int) any {
+		t.Helper()
+		since := now.Add(-time.Duration(minutes) * time.Minute).UTC().Format(time.RFC3339)
+		v, err := scriptHistoryMedian(context.Background(), eventDB, col, "inst", "gw", "0", since)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+
+	// One spike of almost 2000 l/h among normal values; older rows and another device do not count
+	for i, flow := range []float64{1070, 1075, 1990, 1080, 1300} {
+		save("0", i*10, flow)
+	}
+	save("0", 120, 500)
+	save("1", 5, 100)
+	if got := median("volumetric_flow", 60); got != 1080.0 {
+		t.Errorf("median of 5 values = %v, want 1080", got)
+	}
+	save("0", 55, 1072)
+	if got := median("volumetric_flow", 60); got != (1075.0+1080.0)/2 {
+		t.Errorf("median of 6 values = %v, want 1077.5", got)
+	}
+	if got := median("volumetric_flow", 1); got != 1070.0 {
+		t.Errorf("median of the last minute = %v, want 1070", got)
+	}
+	if got := median("compressor_power", 60); got != nil {
+		t.Errorf("median without values = %v, want nil", got)
+	}
+	since := now.Add(-time.Hour).UTC().Format(time.RFC3339)
+	if _, err := scriptHistoryMedian(context.Background(), eventDB, "four_way_valve", "inst", "gw", "0", since); err == nil {
+		t.Error("median of a text column should fail")
 	}
 }
