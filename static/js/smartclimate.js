@@ -90,10 +90,15 @@
         return 'low';
     }
 
+    // Zigbee signal (device.zigbee.lqi.strength) in percent. Viessmann does not say from when it is
+    // weak; up to 30 % (as in ViEventLog) flagged working meshes that lie at 30–40 % (#312). Weak is
+    // now up to 20 %, about LQI 50 of 255, a common rule of thumb for Zigbee.
+    const SIGNAL_WEAK = 20;
+
     function getSignalClass(signal) {
         if (!isNum(signal)) return '';
         if (signal > 60) return 'good';
-        if (signal > 30) return 'medium';
+        if (signal > SIGNAL_WEAK) return 'medium';
         return 'low';
     }
 
@@ -811,7 +816,7 @@
                 label: 'Funk',
                 state: low.length ? 'warn' : 'on',
                 value: low.length ? several(low, (device) => device.name + ' ' + number(device.signalStrength, 0) + ' %', 'von ' + signals.length + ' schwach') : 'In Ordnung',
-                title: low.length ? weakList('Zigbee-Signal höchstens 30 %', low, 'signalStrength') : undefined,
+                title: low.length ? weakList('Zigbee-Signal höchstens ' + SIGNAL_WEAK + ' %', low, 'signalStrength') : undefined,
             });
         }
 
